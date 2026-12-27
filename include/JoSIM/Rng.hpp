@@ -5,7 +5,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
+#include <utility>
 
 namespace JoSIM {
 
@@ -29,6 +31,11 @@ class Rng {
     // The next `count` numbers of the same sequence, several at a time where the
     // CPU allows it. They then differ from single ones by rounding only.
     static void             normals_noise(double* values, size_t count, NoiseStream stream = NoiseStream::Thermal);
+
+    // For a caller that draws the numbers of normals_noise() itself and ahead of time: the one left over from the last
+    // call, if any, and the two numbers that come from two raw ones where normals_noise() treats them singly.
+    static std::optional<double>     take_spare(NoiseStream stream);
+    static std::pair<double, double> normal_pair(uint64_t first, uint64_t second);
 
     // Deterministic N(mean, sigma) from the spread stream.
     static double           normal_spread(double mean, double sigma);

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -66,78 +67,104 @@ static inline std::string upper_copy(std::string s) {
     return s;
 }
 
-void Function::parse_function(const std::string& str_in, const Input& iObj, const string_o& subckt) {
-    segment_ = 0;
-    const std::string str = trim_copy(str_in);
-    const std::string u   = upper_copy(str);
+namespace {
+const std::vector<std::pair<std::string, FunctionType>> waveforms = {
+        {"PWL", FunctionType::PWL},       {"PULSE", FunctionType::PULSE}, {"SIN", FunctionType::SINUSOID},
+        {"SINE", FunctionType::SINUSOID}, {"EXP", FunctionType::EXP},     {"PWS", FunctionType::PWS},
+        {"CUS", FunctionType::CUS},       {"NOISE", FunctionType::NOISE}, {"PNOISE", FunctionType::PNOISE},
+        {"FNOISE", FunctionType::FNOISE}, {"ICNOISE", FunctionType::ICNOISE}};
 
-    const size_t      lp  = u.find('(');
+std::optional<FunctionType> waveform_type(const std::string& name) {
+    for (const auto& known : waveforms) {
+        if (known.first == name) { return known.second; }
+    }
+    return std::nullopt;
+}
+} // namespace
 
-    // ---- Only attempt DC / bare-number parsing when there is NO '(' ----
-    if (lp == std::string::npos) {
-        // "DC <value>" or bare numeric
-        tokens_t w = Misc::tokenize(str, " \t,");
-        if (!w.empty() && u.rfind("DC", 0) == 0) {
-            if (!std::isnan(parse_param(w.back(), iObj.parameters, subckt))) {
-                fType_ = FunctionType::DC;
-                parse_dc(w, iObj, subckt);
-                return;
+// "DC 0 SIN(0 1M 5G)" is a waveform, "2*(IB+1U)", "DC SQRT(2)" and "1M (bias)" are constants. What follows a semicolon
+// is meant as a comment.
+SourceDefinition::SourceDefinition(const std::string& definition) {
+    const std::string text = definition.substr(0, definition.find(';')), separators = " \t,", capitals = upper_copy(text);
+    const auto        words      = [&](const std::string& from, size_t first, size_t last) {
+        return Misc::tokenize(from.substr(first, last - first), separators);
+    };
+    const auto joined = [](const tokens_t& list) { return trim_copy(Misc::vector_to_string(list)); };
+    const auto inWord = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+    size_t     begin  = capitals.find_first_not_of(separators);
+    const bool dc     = begin != std::string::npos && capitals.compare(begin, 2, "DC") == 0
+                    && (begin + 2 == text.size() || !inWord(capitals[begin + 2]));
+    if (dc) {
+        begin = capitals.find_first_not_of(separators, begin + 2);
+        if (begin != std::string::npos && text[begin] == '=') { begin = capitals.find_first_not_of(separators, begin + 1); }
+    }
+    if (begin == std::string::npos) { return; }
+    const size_t open = text.find('(', begin);
+    if (open != std::string::npos) {
+        tokens_t   others = words(capitals, begin, open);
+        const bool named  = !others.empty() && !std::isdigit(static_cast<unsigned char>(others.back().front()))
+                        && std::all_of(others.back().begin(), others.back().end(), inWord);
+        if (named && (!dc || waveform_type(others.back()))) {
+            name = others.back();
+            others.pop_back();
+            // SPICE has the value for the operating point here, which a transient analysis does not need.
+            if (others.size() == 1) { others.clear(); }
+            size_t end   = open;
+            int    depth = 0;
+            do { depth += (text[end] == '(') - (text[end] == ')'); } while (depth > 0 && ++end < text.size());
+            closed = end < text.size();
+            values = text.substr(open + 1, end - open - 1);
+            if (closed) {
+                const auto after = words(text, end + 1, text.size());
+                others.insert(others.end(), after.begin(), after.end());
             }
-        }
-
-        if (!w.empty() && !std::isnan(parse_param(w.back(), iObj.parameters, subckt))) {
-            fType_ = FunctionType::DC;
-            parse_dc(w, iObj, subckt);
+            unused = joined(others);
             return;
         }
+    }
+    auto all = words(text, begin, text.size());
+    values   = all.front();
+    all.erase(all.begin());
+    unused = joined(all);
+}
 
-        Errors::function_errors(FunctionErrors::UNKNOWN_FUNCTION, str);
+void Function::parse_function(const std::string& definition, const Input& iObj, const string_o& subckt, const std::string& line) {
+    segment_ = 0;
+    const SourceDefinition source(definition);
+    const auto             fail = [&](FunctionErrors error, const std::string& reason) {
+        Errors::function_errors(error, reason + "\nLine: " + trim_copy(line.empty() ? definition : line));
+    };
+    if (source.name.empty()) {
+        if (source.values.empty()) { fail(FunctionErrors::UNKNOWN_FUNCTION, "The source has no value."); }
+        const auto word = upper_copy(source.values);
+        if (waveform_type(word) && !source.unused.empty()) {
+            fail(FunctionErrors::UNKNOWN_FUNCTION, "The values of " + word + " have to be in parentheses.");
+        }
+        const double value = parse_param(source.values, iObj.parameters, subckt);
+        if (std::isnan(value)) { fail(FunctionErrors::UNKNOWN_FUNCTION, source.values + " is not a value."); }
+        fType_ = FunctionType::DC;
+        ampValues_.emplace_back(value);
         return;
     }
-
-    // ---- Parenthesized function path ----
-    const size_t rp = u.rfind(')');
-    if (rp == std::string::npos || rp <= lp + 1) {
-        Errors::function_errors(FunctionErrors::PARENTHESIS, str);
-        return;
+    const auto type = waveform_type(source.name);
+    if (!type) { fail(FunctionErrors::UNKNOWN_FUNCTION, "There is no waveform called " + source.name + "."); }
+    const tokens_t t = Misc::tokenize(source.values, " ,");
+    if (!source.closed || t.empty()) {
+        fail(FunctionErrors::PARENTHESIS, "The parentheses of " + source.name + (source.closed ? " are empty." : " are not closed."));
     }
-
-    const std::string name   = Misc::tokenize(trim_copy(u.substr(0, lp))).back();
-    const std::string inside = str.substr(lp + 1, rp - lp - 1);
-    tokens_t          t      = Misc::tokenize(inside, " ,");
-
-    if (name == "PNOISE") {
-        fType_ = FunctionType::PNOISE;
-        parse_pnoise(t, iObj, subckt);
-    } else if (name == "FNOISE") {
-        fType_ = FunctionType::FNOISE;
-        parse_fnoise(t, iObj, subckt);
-    } else if (name == "ICNOISE") {
-        fType_ = FunctionType::ICNOISE;
-        parse_icnoise(t, iObj, subckt);
-    } else if (name == "NOISE") {
-        fType_ = FunctionType::NOISE;
-        parse_noise(t, iObj, subckt);
-    } else if (name == "PWL") {
-        fType_ = FunctionType::PWL;
-        parse_pwl(t, iObj, subckt);
-    } else if (name == "PULSE") {
-        fType_ = FunctionType::PULSE;
-        parse_pulse(t, iObj, subckt);
-    } else if (name == "SIN" || name == "SINE") {
-        fType_ = FunctionType::SINUSOID;
-        parse_sin(t, iObj, subckt);
-    } else if (name == "CUS") {
-        fType_ = FunctionType::CUS;
-        parse_cus(t, iObj, subckt);
-    } else if (name == "PWS") {
-        fType_ = FunctionType::PWS;
-        parse_pwl(t, iObj, subckt);
-    } else if (name == "EXP") {
-        fType_ = FunctionType::EXP;
-        parse_exp(t, iObj, subckt);
-    } else {
-        Errors::function_errors(FunctionErrors::UNKNOWN_FUNCTION, str);
+    fType_ = *type;
+    switch (fType_) {
+        case FunctionType::PWL:
+        case FunctionType::PWS: parse_pwl(t, iObj, subckt); break;
+        case FunctionType::PULSE: parse_pulse(t, iObj, subckt); break;
+        case FunctionType::SINUSOID: parse_sin(t, iObj, subckt); break;
+        case FunctionType::EXP: parse_exp(t, iObj, subckt); break;
+        case FunctionType::CUS: parse_cus(t, iObj, subckt); break;
+        case FunctionType::NOISE: parse_noise(t, iObj, subckt); break;
+        case FunctionType::PNOISE: parse_pnoise(t, iObj, subckt); break;
+        case FunctionType::FNOISE: parse_fnoise(t, iObj, subckt); break;
+        case FunctionType::ICNOISE: parse_icnoise(t, iObj, subckt); break;
+        case FunctionType::DC: break;
     }
 }
 
@@ -150,7 +177,7 @@ void Function::parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s
     // Must have pairs
     if (t.size() < 2 || (t.size() % 2) != 0) {
         Errors::function_errors(FunctionErrors::TOO_FEW_VALUES,
-                                "Expected time/value pairs, got " + std::to_string(t.size()) + " tokens");
+                                std::to_string(t.size()) + (t.size() == 1 ? " number" : " numbers"));
         timeValues_.clear();
         ampValues_.clear();
         return;
@@ -166,7 +193,7 @@ void Function::parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s
 
     // If first time isn't 0, prepend (0, v0) instead of (0,0)
     if (t0 != 0.0) {
-        Errors::function_errors(FunctionErrors::INITIAL_VALUES, t.at(0) + " & " + t.at(1));
+        Errors::function_errors(FunctionErrors::INITIAL_VALUES, t.at(0));
         timesteps.push_back(0.0);
         values.push_back(v0);
     }
@@ -671,12 +698,6 @@ void Function::parse_icnoise(const tokens_t& t, const Input& iObj, const string_
     parse_pnoise(t, iObj, s);
     // (parse_pnoise() doesn't set fType_, but keep this explicit)
     fType_ = FunctionType::ICNOISE;
-}
-
-void Function::parse_dc(const tokens_t& t, const Input& iObj, const string_o& s) {
-    /* DC VALUE */
-    // Set amplitudes
-    ampValues_.emplace_back(parse_param(t.back(), iObj.parameters, s));
 }
 
 void Function::parse_exp(const tokens_t& t, const Input& iObj, const string_o& s) {

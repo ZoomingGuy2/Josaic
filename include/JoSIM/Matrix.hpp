@@ -19,11 +19,12 @@ class Matrix {
   private:
     std::vector<NodeConfig> nodeConfig, nodeConfig2;
     bool                    needsTR_ = true;
-    bool                    warnedAboutLines_ = false, warnedAboutNoise_ = false;
+    bool                    warnedAboutLines_ = false, warnedAboutNoise_ = false, warnedAboutWords_ = false;
     std::vector<size_t>      deviceOffsets_;
     void validate_inductor_coupling() const;
     void merge_parallel_capacitors(Input& iObj);
     void warn_about_rounded_lines(const Input& iObj);
+    void warn_about_unused_words(const Input& iObj);
 
   public:
     AnalysisType                             analysisType = AnalysisType::Phase;
@@ -43,11 +44,12 @@ class Matrix {
     Matrix() {};
     void create_matrix(Input& iObj);
 
-    // Back to an empty matrix, for another timestep. What the user has been told about the noise still holds.
+    // Back to an empty matrix, for another timestep. What the user has been told about noise and words still holds.
     void start_over() {
-        const bool told = warnedAboutNoise_;
+        const bool noise = warnedAboutNoise_, words = warnedAboutWords_;
         *this = Matrix{};
-        warnedAboutNoise_ = told;
+        warnedAboutNoise_ = noise;
+        warnedAboutWords_ = words;
     }
     void setup(Input& iObj);
     void create_components(Input& iObj);

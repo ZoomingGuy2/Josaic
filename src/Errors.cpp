@@ -133,7 +133,7 @@ void Errors::input_errors(InputErrors errorCode, string_o message) {
             warning_message(formattedMessage);
             break;
         case InputErrors::DUPLICATE_SUBCIRCUIT:
-            formattedMessage += "Subcircuit " + message.value_or("") + " already exist.\n";
+            formattedMessage += "Subcircuit " + message.value_or("") + " already exists.\n";
             formattedMessage += "Overwriting the existing definition.\n";
             formattedMessage += "Please avoid subcircuit redefinitions.";
             warning_message(formattedMessage);
@@ -234,7 +234,7 @@ void Errors::invalid_component_errors(ComponentErrors errorCode, string_o messag
             formattedMessage += "The program will now terminate. Please recheck the netlist.";
             throw std::runtime_error(formattedMessage);
         case ComponentErrors::INVALID_SUBCIRCUIT_NODES:
-            formattedMessage += "The nodes of " + message.value_or("") + " do not match the subcicuit nodes.\n";
+            formattedMessage += "The nodes of " + message.value_or("") + " do not match the subcircuit nodes.\n";
             formattedMessage += "Please recheck the nodes required by the subcircuit and try again.";
             throw std::runtime_error(formattedMessage);
         case ComponentErrors::TIME_ERROR:
@@ -255,7 +255,8 @@ void Errors::invalid_component_errors(ComponentErrors errorCode, string_o messag
             throw std::runtime_error(formattedMessage);
         case ComponentErrors::INVALID_TX_DEFINED:
             formattedMessage += "Invalid definition for transmission line found.\n";
-            formattedMessage += "Infringing line: " + message.value_or("");
+            formattedMessage += "Infringing line: " + message.value_or("") + "\n";
+            formattedMessage += "A line needs a delay and an impedance, both above zero and without spaces: TD=10p Z0=5";
             throw std::runtime_error(formattedMessage);
         case ComponentErrors::INVALID_TX_RESOLUTION:
             formattedMessage +=
@@ -265,12 +266,12 @@ void Errors::invalid_component_errors(ComponentErrors errorCode, string_o messag
             formattedMessage += "Infringing line: " + message.value_or("");
             throw std::runtime_error(formattedMessage);
         case ComponentErrors::MISSING_INDUCTOR:
-            formattedMessage += "Invalid mutual coupling defined.";
+            formattedMessage += "Invalid mutual coupling defined.\n";
             formattedMessage += "Missing inductor " + message.value_or("") + "\n";
             formattedMessage += "Please ensure that " + message.value_or("") + " exists.";
             throw std::runtime_error(formattedMessage);
         case ComponentErrors::UNKNOWN_DEVICE_TYPE:
-            formattedMessage += "Unkown device type " + message.value_or("") + "\n";
+            formattedMessage += "Unknown device type " + message.value_or("") + "\n";
             formattedMessage += "Please refer to the syntax guide for a list of device types.";
             throw std::runtime_error(formattedMessage);
         case ComponentErrors::SPECIAL_CHARS:
@@ -409,6 +410,11 @@ void Errors::control_errors(ControlErrors errorCode, string_o message) {
             formattedMessage += message.value_or("") + "\n";
             formattedMessage += "Please refer to the manual for proper syntax.";
             throw std::runtime_error(formattedMessage);
+        case ControlErrors::INVALID_SPREAD:
+            formattedMessage += "Invalid spread: " + message.value_or("") + "\n";
+            formattedMessage += "Give one value for everything, or R=, L=, C= and B= for resistors, inductors, capacitors and "
+                                "junctions, without spaces around the equals sign: .spread 0.1 B=0.05";
+            throw std::runtime_error(formattedMessage);
         case ControlErrors::IV_MODEL_NOT_FOUND:
             formattedMessage += "The requested model was not found.\n";
             formattedMessage += message.value_or("") + "\n";
@@ -488,10 +494,8 @@ void Errors::function_errors(FunctionErrors errorCode, string_o message) {
     std::string formattedMessage = "Function\n";
     switch (errorCode) {
         case FunctionErrors::INITIAL_VALUES:
-            formattedMessage += "Invalid PWL definition found.\n";
-            formattedMessage += "The value of " + message.value_or("") + " is expected to be 0\n";
-            formattedMessage += "Please refer to the PWL definition:\n";
-            formattedMessage += "PWL(0 V0 T1 V1 T2 V2 ... Tn Vn)";
+            formattedMessage += "The first time of a PWL or PWS source is " + message.value_or("") + " instead of 0.\n";
+            formattedMessage += "Until then the source has its first value.";
             warning_message(formattedMessage);
             break;
         case FunctionErrors::INVALID_PWL_PARAMETERS:
@@ -504,13 +508,13 @@ void Errors::function_errors(FunctionErrors errorCode, string_o message) {
             formattedMessage += "Total timesteps specified do not match the values specified.\n";
             formattedMessage += message.value_or("") + " specified.\n";
             formattedMessage += "Please refer to the PWL definition:\n";
-            formattedMessage += "PWL(0 0 T1 V1 T2 V2 ... Tn Vn)";
+            formattedMessage += "PWL(0 V0 T1 V1 T2 V2 ... Tn Vn)";
             throw std::runtime_error(formattedMessage);
         case FunctionErrors::TOO_FEW_VALUES:
             formattedMessage += "Total values specified do not match the timesteps specified.\n";
             formattedMessage += message.value_or("") + " specified.\n";
             formattedMessage += "Please refer to the PWL definition:\n";
-            formattedMessage += "PWL(0 0 T1 V1 T2 V2 ... Tn Vn)";
+            formattedMessage += "PWL(0 V0 T1 V1 T2 V2 ... Tn Vn)";
             throw std::runtime_error(formattedMessage);
         case FunctionErrors::INITIAL_PULSE_VALUE:
             formattedMessage += "Invalid PULSE definition found.\n";
@@ -522,7 +526,7 @@ void Errors::function_errors(FunctionErrors errorCode, string_o message) {
             formattedMessage += "Total arguments specified do not match the required for PULSE.\n";
             formattedMessage += message.value_or("") + " specified.\n";
             formattedMessage += "Please refer to the PULSE definition:\n";
-            formattedMessage += "PULSE(0 V2 TD TR TF PW PER)";
+            formattedMessage += "PULSE(V1 V2 [TD [TR [TF [PW [PER]]]]])";
             throw std::runtime_error(formattedMessage);
         case FunctionErrors::PULSE_VPEAK_ZERO:
             formattedMessage += "PULSE peak voltage is 0.0, this renders the function redundant.\n";
@@ -570,7 +574,7 @@ void Errors::function_errors(FunctionErrors errorCode, string_o message) {
             throw std::runtime_error(formattedMessage);
         case FunctionErrors::CUS_SF_ZERO:
             formattedMessage += "CUS scale factor is 0.0, this renders the function redundant.\n";
-            formattedMessage += "Program will continue but SIN command is redundant.";
+            formattedMessage += "Program will continue but CUS command is redundant.";
             warning_message(formattedMessage);
             break;
         case FunctionErrors::CUS_WF_NOT_FOUND:
@@ -591,13 +595,13 @@ void Errors::function_errors(FunctionErrors errorCode, string_o message) {
             formattedMessage += "Total arguments specified do not match the required for NOISE.\n";
             formattedMessage += message.value_or("") + " specified.\n";
             formattedMessage += "Please refer to the NOISE definition:\n";
-            formattedMessage += "NOISE(0 VA TSTEP TD)";
+            formattedMessage += "NOISE(VA [TD [TSTEP]])";
             throw std::runtime_error(formattedMessage);
         case FunctionErrors::NOISE_TOO_MANY_ARGUMENTS:
             formattedMessage += "Total arguments specified do not match the required for NOISE.\n";
             formattedMessage += message.value_or("") + " specified.\n";
             formattedMessage += "Please refer to the NOISE definition:\n";
-            formattedMessage += "NOISE(0 VA TSTEP TD)";
+            formattedMessage += "NOISE(VA [TD [TSTEP]])";
             throw std::runtime_error(formattedMessage);
         case FunctionErrors::NOISE_VO_ZERO:
             formattedMessage += "NOISE initial value is not 0.0, this needs to be zero.\n";
@@ -610,25 +614,24 @@ void Errors::function_errors(FunctionErrors errorCode, string_o message) {
             warning_message(formattedMessage);
             break;
         case FunctionErrors::EXP_TOO_FEW_ARGUMENTS:
-            formattedMessage += "Total arguments specified do not match the required for NOISE.\n";
+            formattedMessage += "Total arguments specified do not match the required for EXP.\n";
             formattedMessage += message.value_or("") + " specified.\n";
-            formattedMessage += "Please refer to the NOISE definition:\n";
-            formattedMessage += "EXP(V1 V2 TD1[0.0] TAU1[TSTEP] TD2[TD1+TSTEP] TAU2[TSTEP])";
+            formattedMessage += "Please refer to the EXP definition:\n";
+            formattedMessage += "EXP(V1 V2 [TD1 [TAU1 [TD2 [TAU2]]]])";
             throw std::runtime_error(formattedMessage);
         case FunctionErrors::PARENTHESIS:
-            formattedMessage += "Function has unclosed parenthesis.\n";
-            formattedMessage += message.value_or("") + " specified.\n";
-            warning_message(formattedMessage);
-            break;
+            formattedMessage += message.value_or("");
+            throw std::runtime_error(formattedMessage);
         case FunctionErrors::INVALID_NOISE_PARAMETERS:
             formattedMessage += "Invalid noise source parameters.\n";
             formattedMessage += message.value_or("");
             throw std::runtime_error(formattedMessage);
         case FunctionErrors::UNKNOWN_FUNCTION:
-            formattedMessage += "Unknown function type found.\n";
-            formattedMessage += message.value_or("") + " specified.\n";
-            warning_message(formattedMessage);
-            break;
+            formattedMessage += message.value_or("") + "\n";
+            formattedMessage += "A source is a constant, such as DC 1m, or a waveform with its values in parentheses, such as "
+                                "PWL(0 0 10p 1m).\n";
+            formattedMessage += "Waveforms: PWL, PULSE, SIN, EXP, PWS, CUS, NOISE, PNOISE, FNOISE, ICNOISE.";
+            throw std::runtime_error(formattedMessage);
         default:
             formattedMessage += "Unknown function error: " + message.value_or("") + "\n";
             formattedMessage += "Please contact the developer.";

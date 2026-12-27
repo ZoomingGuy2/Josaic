@@ -93,13 +93,18 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
             }
             // Set the time delay (TD), this should be a value
             timeDelay_ = parse_param(s.first.at(i).substr(3), pm, s.second);
-            delaySteps_ = timeDelay_ / h;
-            timestepDelay_ = static_cast<int64_t>(std::round(delaySteps_));
-            fractionalDelay_ = accurateDelays
-                            && std::abs(delaySteps_ - static_cast<double>(timestepDelay_)) > 1e-9;
-            subStepDelay_ = fractionalDelay_ && delaySteps_ > 0.0 && delaySteps_ < 1.0;
         }
     }
+    // Without a delay no timestep is small enough, and without an impedance the line is a short circuit.
+    const auto positive = [](double value) { return std::isfinite(value) && value > 0; };
+    if (!positive(timeDelay_) || !positive(netlistInfo.value_)) {
+        Errors::invalid_component_errors(ComponentErrors::INVALID_TX_DEFINED, Misc::vector_to_string(s.first));
+    }
+    delaySteps_ = timeDelay_ / h;
+    timestepDelay_ = static_cast<int64_t>(std::round(delaySteps_));
+    fractionalDelay_ = accurateDelays
+                    && std::abs(delaySteps_ - static_cast<double>(timestepDelay_)) > 1e-9;
+    subStepDelay_ = fractionalDelay_ && delaySteps_ > 0.0 && delaySteps_ < 1.0;
     // Set the node configuration type
     indexInfo.nodeConfig_   = ncon;
     // Set current index and increment it

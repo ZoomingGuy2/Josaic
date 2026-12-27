@@ -146,20 +146,27 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
             firstAttribute = 4;
         }
     }
+    // The spread applies to AREA= and IC= on both sides of it, and to the default area if neither is given.
+    for (const auto& word : s.first) {
+        if (word.rfind("SPREAD=", 0) == 0) { spr = parse_param(word.substr(7), iObj.parameters, s.second); }
+    }
+    bool sized = false;
     for (size_t i = firstAttribute; i < s.first.size(); ++i) {
         auto& ti = s.first.at(i);
         if (ti.rfind("SPREAD=", 0) == 0) {
-            spr = parse_param(ti.substr(7), iObj.parameters, s.second);
+            continue;
         } else if (ti.rfind("TEMP=", 0) == 0) {
             temp_ = parse_param(ti.substr(5), iObj.parameters, s.second);
         } else if (ti.rfind("NEB=", 0) == 0) {
             neb_ = parse_param(ti.substr(4), iObj.parameters, s.second);
         } else if (ti.rfind("AREA=", 0) == 0) {
             area_ = spread.spread_value(parse_param(ti.substr(5), iObj.parameters, s.second), Spread::JJ, spr);
+            sized = true;
         } else if (ti.rfind("GC=", 0) == 0) {
             set_gate(ti.substr(3));
         } else if (ti.rfind("IC=", 0) == 0) {
             Ic_ = spread.spread_value(parse_param(ti.substr(3), iObj.parameters, s.second), Spread::JJ, spr);
+            sized = true;
         } else if (ti.rfind("ICNOISE=", 0) == 0) {
             std::string expr;
             size_t      j = i;
@@ -167,7 +174,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
                 Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION);
             } else {
                 Function f;
-                f.parse_function(expr, iObj, s.second);
+                f.parse_function(expr, iObj, s.second, Misc::vector_to_string(s.first));
                 icNoise = f; // std::optional<Function> icNoise; (in JJ.hpp)
                 i       = j; // skip consumed tokens
             }
@@ -176,6 +183,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
             t.emplace_back(ti);
         }
     }
+    if (!sized) { area_ = spread.spread_value(area_, Spread::JJ, spr); }
     if (!temp_ && iObj.globalTemp) { temp_ = iObj.globalTemp; }
     if (!neb_) { neb_ = iObj.neB; }
     // Set component timestep

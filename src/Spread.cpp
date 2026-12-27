@@ -13,25 +13,25 @@ using namespace JoSIM;
 
 void Spread::get_spreads(Input& iObj) {
     gspread_ = lspread_ = rspread_ = cspread_ = bspread_ = 1.0;
-    for (auto& i : iObj.controls) {
-        if (i.front() == "SPREAD") {
-            for (auto& j : tokens_t(i.begin() + 1, i.end())) {
-                if (j.at(0) == 'R') {
-                    auto t = Misc::tokenize(j, "=");
-                    if (t.size() == 2) { rspread_ = parse_param(t.back(), iObj.parameters); }
-                } else if (j.at(0) == 'L') {
-                    auto t = Misc::tokenize(j, "=");
-                    if (t.size() == 2) { lspread_ = parse_param(t.back(), iObj.parameters); }
-                } else if (j.at(0) == 'C') {
-                    auto t = Misc::tokenize(j, "=");
-                    if (t.size() == 2) { cspread_ = parse_param(t.back(), iObj.parameters); }
-                } else if (j.at(0) == 'B') {
-                    auto t = Misc::tokenize(j, "=");
-                    if (t.size() == 2) { bspread_ = parse_param(t.back(), iObj.parameters); }
-                } else {
-                    gspread_ = parse_param(j, iObj.parameters);
+    for (const auto& control : iObj.controls) {
+        if (control.front() != "SPREAD") { continue; }
+        for (size_t k = 1; k < control.size(); ++k) {
+            const auto& word   = control[k];
+            const auto  equals = word.find('=');
+            double*     spread = &gspread_;
+            if (equals != std::string::npos) {
+                switch (word.front()) {
+                    case 'R': spread = &rspread_; break;
+                    case 'L': spread = &lspread_; break;
+                    case 'C': spread = &cspread_; break;
+                    case 'B': spread = &bspread_; break;
+                    default: spread = nullptr;
+                }
+                if (!spread || equals + 1 == word.size()) {
+                    Errors::control_errors(ControlErrors::INVALID_SPREAD, Misc::vector_to_string(control));
                 }
             }
+            *spread = parse_param(equals == std::string::npos ? word : word.substr(equals + 1), iObj.parameters);
         }
     }
 }

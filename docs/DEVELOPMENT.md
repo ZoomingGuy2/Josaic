@@ -1,6 +1,6 @@
-# Building JoSIM
+# Building Josaic
 
-JoSIM requires a C++17 compiler, a C11 compiler, CMake 3.21 or newer and Python 3.
+Josaic requires a C++17 compiler, a C11 compiler, CMake 3.21 or newer and Python 3.
 KLU is the sparse solver used by both the executable and the C++ library.
 
 ## Build and test
@@ -124,7 +124,7 @@ and headers; solver dependencies, the spline library, generated code and tests
 are excluded. The second command checks the result against the project's
 coverage requirements.
 
-[Reference circuit data](https://github.com/JoeyDelp/JoSIM/tree/master/test/reference)
+[Reference circuit data](https://github.com/ZoomingGuy2/Josaic/tree/master/test/reference)
 and the scripts used to regenerate it are described in the test directory.
 The [Python utilities](python_utilities.md) have a separate set of dependencies.
 
@@ -166,6 +166,7 @@ solver. They are not part of the default build or of CTest.
 ```bash
 cmake --build build/dev --target josim-domain-fuzz
 build/dev/test/josim-domain-fuzz --count 20000 --jobs 8
+build/dev/test/josim-domain-fuzz --count 20000 --jobs 4 --threads 3 # one thread against several
 ```
 
 Repeat it with `--low-gaps`, `--large`, `--everything` and `--recording`;

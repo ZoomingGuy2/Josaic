@@ -267,7 +267,7 @@ void CliOptions::display_help() {
     std::cout << std::setw(16) << std::left << "--minimal" << std::setw(3) << std::left << "|"
               << " " << std::endl;
     std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    std::cout << std::setw(16) << std::left << "-j, --threads=" << "   Maximum workers for independent blocks (default 1); only with -b.\n";
+    std::cout << std::setw(16) << std::left << "-j, --threads=" << "   Threads that share the work of one simulation (default 1). Same results.\n";
     std::cout << std::setw(16) << std::left << "-c, --coupled-reduction" << "   Force coupled-inductor Schur reduction; automatic by default.\n";
     std::cout << std::setw(16) << std::left << "-r, --reference" << "   Force the full scalar reference path (no reduced block layout).\n";
     std::cout << std::setw(16) << std::left << "-b, --blocks" << "   Solve whole circuit blocks instead of small domains solved in advance.\n";

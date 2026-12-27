@@ -17,12 +17,18 @@
 #include <iostream>
 #include <locale>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 
 using namespace JoSIM;
+
+// What follows the label and the two nodes of a source.
+static std::string source_definition(const tokens_t& line) {
+    return Misc::vector_to_string(tokens_t(line.begin() + std::min<size_t>(3, line.size()), line.end()));
+}
 
 void Matrix::create_matrix(Input& iObj) {
     while (needsTR_) {
@@ -35,6 +41,7 @@ void Matrix::create_matrix(Input& iObj) {
         if (needsTR_) { reduce_step(iObj); }
     }
     warn_about_rounded_lines(iObj);
+    warn_about_unused_words(iObj);
     if (!warnedAboutNoise_) {
         const std::string advice = Noise::advice(components, iObj);
         warnedAboutNoise_ = !advice.empty();
@@ -109,6 +116,62 @@ void Matrix::warn_about_rounded_lines(const Input& iObj) {
         + (better > 0 ? "A timestep of " + ps(better) + " (first value of .tran) keeps every line within 1%. So does " + exact + "." : "This does not happen with " + exact + "."));
 }
 
+// An element reads its nodes, a value and a few attributes. Whatever else its line contains has no effect, although
+// "R1 1 0 2 * RX" and "I1 0 1 DC 1m * bias" look as if it had. Says so once, with the first few lines as examples.
+// NFREE after a resistance is a mark of some layout tools, like FCHECK after an inductance.
+void Matrix::warn_about_unused_words(const Input& iObj) {
+    if (warnedAboutWords_) { return; }
+    std::set<std::string> lines; // a line of a subcircuit counts once, however often the subcircuit is used
+    std::string           examples;
+    for (const auto& element : iObj.netlist.expNetlist) {
+        const auto& tokens = element.first;
+        std::string used, unused;
+        const auto  words = [&](size_t first, std::initializer_list<const char*> attributes) {
+            if (tokens.size() <= first) { return; }
+            used = tokens[first - 1];
+            for (size_t k = first; k < tokens.size(); ++k) {
+                if (std::none_of(attributes.begin(), attributes.end(), [&](const char* name) { return tokens[k].rfind(name, 0) == 0; })) { unused += tokens[k] + " "; }
+            }
+        };
+        switch (tokens.front().front()) {
+            case 'R': words(4, {"SPREAD=", "TEMP=", "NEB=", "NFREE"}); break;
+            case 'K': words(4, {}); break;
+            case 'E':
+            case 'F':
+            case 'G':
+            case 'H': words(6, {}); break;
+            case 'C':
+                if (tokens.size() <= 4) { break; }
+                used = tokens[3];
+                for (const auto& attribute : parameter_assignments(tokens, 4)) {
+                    if (attribute.first != "IC" && attribute.first != "SPREAD") { unused += attribute.first + "=" + attribute.second + " "; }
+                }
+                break;
+            case 'I':
+            case 'P':
+            case 'V': {
+                const SourceDefinition source(source_definition(tokens));
+                used   = source.name.empty() ? source.values : source.name + "(...)";
+                unused = source.unused.empty() ? "" : source.unused + " ";
+                break;
+            }
+            default: break;
+        }
+        // What follows a semicolon is meant as a comment.
+        unused.erase(std::min(unused.find(';'), unused.size()));
+        while (!unused.empty() && unused.back() == ' ') { unused.pop_back(); }
+        if (unused.empty()) { continue; }
+        const auto& label = tokens.front();
+        if (!lines.insert(label.substr(0, label.find('|')) + " " + used + " " + unused).second || lines.size() > 5) { continue; }
+        examples += "\n" + label + ": \"" + unused + "\" (used: " + used + ")";
+    }
+    if (lines.empty()) { return; }
+    warnedAboutWords_ = true;
+    Errors::warning_message("Components\nThese words in the netlist have no effect:" + examples
+        + (lines.size() > 5 ? "\nand " + std::to_string(lines.size() - 5) + " more lines like these" : "")
+        + "\nExpressions with spaces need braces, {2 * RX}. Attributes have no spaces, TEMP=4.2. Comments need a line of their own.");
+}
+
 void Matrix::setup(Input& iObj) {
     // Direct embedding callers use the same checked time grid as CLI callers.
     (void)iObj.transSim.simsize();
@@ -128,9 +191,9 @@ void Matrix::setup(Input& iObj) {
     nodeConfig2.resize(iObj.netlist.expNetlist.size(), NodeConfig::GND);
     int64_t cc = 0;
     for (auto& i : iObj.netlist.expNetlist) {
+        // Expand all inline parameters
+        expand_inline_parameters(i, iObj.parameters);
         if (i.first.at(0).at(0) != 'K') {
-            // Expand all inline parameters
-            expand_inline_parameters(i, iObj.parameters);
             // All devices should atleast have 4 parts
             if (i.first.size() < 4) {
                 // Complain if it doesnt
@@ -337,7 +400,7 @@ void Matrix::create_components(Input& iObj) {
                 components.currentsources.emplace_back(i, nodeConfig.at(cc), nm, lm, sourcegen.size());
                 // Add it to the global sources list
                 sourcegen.emplace_back();
-                sourcegen.back().parse_function(Misc::vector_to_string(i.first), iObj, i.second);
+                sourcegen.back().parse_function(source_definition(i.first), iObj, i.second, Misc::vector_to_string(i.first));
                 break;
                 // Capacitors
             case 'C':
@@ -353,7 +416,7 @@ void Matrix::create_components(Input& iObj) {
                 components.devices.emplace_back(std::in_place_type<PhaseSource>, i, nodeConfig.at(cc), nm, lm, nc, branchIndex, sourcegen.size());
                 // Add it to the global sources list
                 sourcegen.emplace_back();
-                sourcegen.back().parse_function(Misc::vector_to_string(i.first), iObj, i.second);
+                sourcegen.back().parse_function(source_definition(i.first), iObj, i.second, Misc::vector_to_string(i.first));
                 // Store this phase source component list index for reference
                 components.psIndices.emplace_back(components.devices.size() - 1);
                 break;
@@ -363,7 +426,7 @@ void Matrix::create_components(Input& iObj) {
                 components.devices.emplace_back(std::in_place_type<VoltageSource>, i, nodeConfig.at(cc), nm, lm, nc, branchIndex, sourcegen.size());
                 // Add it to the global sources list
                 sourcegen.emplace_back();
-                sourcegen.back().parse_function(Misc::vector_to_string(i.first), iObj, i.second);
+                sourcegen.back().parse_function(source_definition(i.first), iObj, i.second, Misc::vector_to_string(i.first));
                 // Store this voltage source component list index for reference
                 components.vsIndices.emplace_back(components.devices.size() - 1);
                 //}
@@ -487,6 +550,14 @@ void Matrix::handle_mutual_inductance(Input& iObj) {
         auto&  ind2   = std::get<Inductor>(components.devices.at(ind2Index));
         // Calculate the coupling factor
         double cf     = parse_param(s.first.at(3), iObj.parameters, s.second);
+        // Two inductors cannot share more than all of their flux. The rest is for factors that were calculated.
+        if (!(std::abs(cf) <= 1 + 1e-9)) {
+            std::ostringstream factor;
+            factor.imbue(std::locale::classic());
+            factor << cf;
+            Errors::invalid_component_errors(ComponentErrors::MUT_ERROR, Misc::vector_to_string(s.first)
+                + "\nThe coupling factor must lie between -1 and 1. Here it is " + factor.str() + ".");
+        }
         // Calculate the mutual inductance for this pair
         double mutual = cf * (nonlinear ? std::sqrt(ind1.netlistInfo.value_) * std::sqrt(ind2.netlistInfo.value_)
                                         : std::sqrt(ind1.netlistInfo.value_ * ind2.netlistInfo.value_));

@@ -57,6 +57,7 @@ int main(int argc, const char** argv) {
         SimulationOptions runtime;
         runtime.maxWorkers=cli_options.threads;
         runtime.parallelBlocks=cli_options.threads>1;
+        runtime.stepThreads=cli_options.threads;
         runtime.retainLineHistories=false;
         runtime.reduceCoupledInductors=cli_options.coupledReduction;
         runtime.referenceMode=cli_options.reference;
@@ -93,7 +94,8 @@ int main(int argc, const char** argv) {
             if (stats.domains) {
                 std::cout << "Domains / groups / separators: " << stats.domains << " / " << stats.domainGroups << " / " << stats.separators
                           << "\nGroups awake: " << 100 * stats.awakeShare << "%"
-                          << "\nSteps with a junction beyond its gap: " << stats.gapSteps << "\n";
+                          << "\nSteps with a junction beyond its gap: " << stats.gapSteps
+                          << "\nThreads: " << stats.workers << ", together in " << 100 * stats.sharedSteps << "% of the steps\n";
             } else if (!stats.domainsDeclined.empty()) { std::cout << "Domain solver not used: " << stats.domainsDeclined << "\n"; }
             std::cout << "Effective timestep (s): " << Misc::precise_to_string(iObj.transSim.tstep())
                       << "\nComputed samples: " << sObj.results.simulatedSteps << "\n";

@@ -2,6 +2,8 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 // The domain solver against the reference path: small circuits that reach each of its parts, then random ones.
+#include "../src/DomainTeam.hpp"
+
 #include <JoSIM/Input.hpp>
 #include <JoSIM/Matrix.hpp>
 #include <JoSIM/Output.hpp>
@@ -210,6 +212,17 @@ std::string repeat(int count, const std::function<std::string(int)>& line) {
 }
 
 // ---- every kind of branch, and what may be in parallel or in series with it
+// Several threads that share the steps must not change a single bit, however many of them are at work.
+SimulationStatistics check_threads(const std::string& name, const std::string& deck, double restTolerance = 1e-12) {
+    const auto with = [&](unsigned count) { return run(deck, [&](auto& o) { o.domains = true; o.restTolerance = restTolerance; o.stepThreads = count; o.stepThreadsVary = count > 1; }); };
+    const Run one = with(1), several = with(4);
+    const auto &a = one.statistics, &b = several.statistics;
+    require(b.domains > 0, name + ": domains not used: " + b.domainsDeclined);
+    require(a.workers == 1 && b.workers == 4 && b.sharedSteps > 0.5, name + ": the threads were not used");
+    require(one.step == several.step && a.awakeShare == b.awakeShare && a.gapSteps == b.gapSteps && one.columns.size() == several.columns.size(), name + ": another run with several threads");
+    for (const auto& [k, x] : one.columns) { require(x.values == several.columns.at(k).values, name + ": " + k + " differs with several threads"); }
+    return b;
+}
 void branches() {
     check("shunted junctions", R"(
 I1 0 1 PULSE(0 0.35m 2p 1p 1p 3p 12p)
@@ -499,6 +512,24 @@ void stacks() {
 }
 
 // ---- parts of the circuit that have come to rest
+// Junctions between inductors, with several levels of separators. Small currents jump in single places.
+std::string mesh(int side) {
+    const auto place = [&](int x, int y) { return "n" + std::to_string(x + side * y); };
+    std::ostringstream deck;
+    for (int y = 0, k = 0; y < side; ++y) {
+        for (int x = 0; x < side; ++x, ++k) {
+            const auto n = place(x, y);
+            deck << "B" << k << " " << n << " 0 jb AREA=3\nR" << k << " " << n << " 0 2\n";
+            if (x) { deck << "L" << k << "x " << n << " " << place(x - 1, y) << " 9p\n"; }
+            if (y) { deck << "L" << k << "y " << n << " " << place(x, y - 1) << " 9p\n"; }
+            if (x % 7 != 3 || y % 7 != 3) { continue; }
+            deck << "I" << k << " 0 " << n << " PWL(0 0";
+            for (int j = 0; j < 4; ++j) { const double at = 3.2 * (3 + x / 7 + 4 * (y / 7) + 9 * j); deck << " " << at - 0.03 << "p " << (j % 2) * 20 << "u " << at - 0.01 << "p " << (1 - j % 2) * 20 << "u"; }
+            deck << ")\n.print P(" << n << ")\n.print P(" << place(x + 2, y + 1) << ")\n.print V(" << place(x - 2, y + 3) << ")\n.print I(L" << k << "x)\n";
+        }
+    }
+    return deck.str();
+}
 void rest() {
     // A source that jumps in any step around the one in which rest is looked for.
     for (int step = 189; step <= 195; ++step) {
@@ -527,25 +558,10 @@ R5 5 0 1
 .print P(4)
 .print V(5)
 )", 1e-8);
-    // A mesh, with several levels of separators, of which most is at rest while small currents jump in single places.
-    static constexpr int side = 28; // static: Microsoft's compiler wants to capture it otherwise
-    const auto place = [](int x, int y) { return "n" + std::to_string(x + side * y); };
-    std::ostringstream mesh;
-    for (int y = 0, k = 0; y < side; ++y) {
-        for (int x = 0; x < side; ++x, ++k) {
-            const auto n = place(x, y);
-            mesh << "B" << k << " " << n << " 0 jb AREA=3\nR" << k << " " << n << " 0 2\n";
-            if (x) { mesh << "L" << k << "x " << n << " " << place(x - 1, y) << " 9p\n"; }
-            if (y) { mesh << "L" << k << "y " << n << " " << place(x, y - 1) << " 9p\n"; }
-            if (x % 7 != 3 || y % 7 != 3) { continue; }
-            mesh << "I" << k << " 0 " << n << " PWL(0 0";
-            for (int j = 0; j < 4; ++j) { const double at = 3.2 * (3 + x / 7 + 4 * (y / 7) + 9 * j); mesh << " " << at - 0.03 << "p " << (j % 2) * 20 << "u " << at - 0.01 << "p " << (1 - j % 2) * 20 << "u"; }
-            mesh << ")\n.print P(" << n << ")\n.print P(" << place(x + 2, y + 1) << ")\n.print V(" << place(x - 2, y + 3) << ")\n.print I(L" << k << "x)\n";
-        }
-    }
-    // Every phase counts as 0.01 rad at least, so this allows errors of some 1e-11 rad, at any time step.
-    require(check("mesh", mesh.str() + ".tran 0.05p 60p 0 0.05p\n", 3e-9).separators > 60, "The mesh was not cut into parts");
-    for (const std::string step : {"0.05p 150p", "0.02p 60p", "0.005p 30p"}) { check_rest("mesh, step and time " + step, mesh.str() + ".tran " + step + " 0 0.05p\n"); }
+    // Most of a mesh is at rest. Every phase counts as 0.01 rad at least, so this allows errors of some 1e-11 rad, at any
+    // time step.
+    require(check("mesh", mesh(28) + ".tran 0.05p 60p 0 0.05p\n", 3e-9).separators > 60, "The mesh was not cut into parts");
+    for (const std::string step : {"0.05p 150p", "0.02p 60p", "0.005p 30p"}) { check_rest("mesh, step and time " + step, mesh(28) + ".tran " + step + " 0 0.05p\n"); }
     // Long networks with small currents that jump, now here and now there, in steps in which rest is looked for.
     for (int seed = 1; seed <= 8; ++seed) {
         std::mt19937_64 random(seed);
@@ -567,6 +583,7 @@ R5 5 0 1
         }
         for (int k = 0; k < 60; ++k) { deck << ".print P(n" << integer(0, count - 1) << ")\n"; }
         check_rest("network " + std::to_string(seed), deck.str() + ".tran 0.05p 200p 0 0.05p\n");
+        if (seed <= 2) { check_threads("threads, network " + std::to_string(seed), models + deck.str() + ".tran 0.05p 200p 0 0.05p\n"); }
     }
     // Inductors alone have no operators of their own, only equations between parts, which here take several blocks.
     const std::string ladder = "B1 b 0 jb\nRB b 0 4\nIB 0 b PWL(0 0 2p 60u)\n" + repeat(150, [](int k) {
@@ -576,6 +593,7 @@ R5 5 0 1
     }) + "LEND l150 0 5p\n.print P(b)\n.tran 0.05p 60p 0 0.05p\n";
     check("inductors alone", ladder);
     check_rest("inductors alone, at rest", ladder);
+    check_threads("threads, inductors alone", models + ladder);
     // The same for a small circuit.
     check("star", "I0 0 hub PWL(0 0 63.98p 0 63.99p 0.4m)\n" + repeat(18, [](int k) {
         const std::string n = std::to_string(k + 1);
@@ -673,6 +691,76 @@ void steps() {
 }
 
 // ---- the output is the same if only the steps it needs are kept
+void team() {
+#ifdef JOSIM_DOMAIN_ENGINE
+    // Nobody passes a meeting before all others have come. An error in one thread reaches the caller, and nobody waits
+    // for that thread forever.
+    constexpr int size = 4, meetings = 3;
+    JoSIM::domains::Team team(size);
+    require(team.size() == size, "Too few threads");
+    std::mt19937_64 random(1);
+    const auto below = [&](int n) { return static_cast<int>(random() % static_cast<uint64_t>(n)); };
+    int64_t written[size][meetings] = {};
+    for (int64_t order = 1; order <= 20000; ++order) {
+        if (order % 40 == 0) { team.use(1 + below(size)); }
+        const int many = team.at_work(), broken = order % 9 ? -1 : below(many), when = below(meetings + 1);
+        std::string error;
+        try {
+            team.together([&, order](int lane) {
+                bool early = false;
+                for (int t = 0; t < meetings; ++t) {
+                    if (lane == broken && t == when) { throw std::runtime_error("broken"); }
+                    written[lane][t] = order;
+                    team.arrive(lane);
+                    team.await_all(lane);
+                    for (int k = 0; k < many; ++k) { early |= k != broken && written[k][t] != order; }
+                }
+                if (lane == broken) { throw std::runtime_error("broken"); }
+                team.note(lane, early ? 1 : 2 << lane);
+            }, meetings);
+        } catch (const std::runtime_error& e) { error = e.what(); }
+        require(error == (broken < 0 ? "" : "broken"), "An error was lost");
+        require(broken >= 0 || team.notes() == (2 << many) - 2, "Threads did not wait for each other");
+    }
+#endif
+}
+void threads() {
+    // Pulses that wake one part after the other, through lines that take one step, two or many. Some junctions cross their gap.
+    const std::string chains = repeat(12, [](int c) {
+        const std::string n = "c" + std::to_string(c) + "x";
+        return "V" + n + " " + n + "0 0 PULSE(0 0.8m " + std::to_string(5 + 3 * c) + "p 1p 1p 2p 45p)\n" + repeat(20, [&](int k) {
+            const std::string a = n + std::to_string(k), b = n + std::to_string(k + 1), delay[] = {"0.05p", "0.1p", "1.2p"};
+            return "T" + b + " " + a + " 0 " + b + " 0 Z0=4 TD=" + delay[(k + c) % 3] + "\nB" + b + " " + b + " 0 " + (k % 5 ? "jb" : "jh") + "\nR" + b + " " + b + " 0 " + (k % 3 ? "40" : "9") + "\n"
+                 + (k % 4 ? "" : ".print P(" + b + ")\n.print V(" + b + ")\n");
+        });
+    });
+    const std::string deck = models + mesh(28) + chains, end = ".tran 0.05p 60p 0 0.05p\n";
+    const auto quiet = check_threads("threads", deck + end);
+    require(quiet.awakeShare < 0.9 && quiet.gapSteps > 100 && quiet.separators > 60, "The circuit for the threads does too little");
+    // Two ticks of the noise per step, one in every second step, and one in 25 steps.
+    for (const std::string kinds : {"thermal", "all"}) {
+        for (const std::string bandwidth : {"20t", "5t", "0.4t"}) { check_threads("threads, " + kinds + " noise, " + bandwidth, deck + ".temp 4.2\n.option noise=" + kinds + "\n.neb " + bandwidth + "\n" + end); }
+    }
+    // Tunnel junctions, and next to them some with a smooth gap. Shot noise has a filter of its own there, whose states are in
+    // blocks that two threads may have to share.
+    const auto replaced = [](std::string text, const std::string& what, const std::string& with) { const auto at = text.find(what); require(at != std::string::npos, "No model " + what); return text.replace(at, text.find('\n', at) - at, with); };
+    const std::string tunnel = replaced(replaced(models, ".model jb ", ".model jb jj(level=3, vg=2.8m, icrit=0.1m, cap=0.05p, rn=16, r0=160)"),
+                                        ".model jh ", ".model jh jj(rtype=2, vg=0.6m, delv=0.05m, icrit=0.1m, cap=0.07p, r0=160, rn=16)") + mesh(28) + chains;
+    check_threads("threads, tunnel junctions", tunnel + end, 1e-8);
+    for (const std::string kinds : {"shot", "all"}) {
+        for (const std::string bandwidth : {"20t", "5t", "0.4t"}) { check_threads("threads, tunnel junctions with " + kinds + " noise, " + bandwidth, tunnel + ".temp 4.2\n.option noise=" + kinds + "\n.neb " + bandwidth + "\n" + end); }
+    }
+    // Numbers that fade to almost nothing are cut off at the same place.
+    check_threads("threads, fading", models + repeat(40, [](int k) {
+        const std::string n = std::to_string(k);
+        return "B" + n + " " + n + " 0 jb\nR" + n + " " + n + " 0 " + std::to_string(3 + k % 4) + "\nI" + n + " 0 " + n + " PWL(0 0 1p 20u 2p 0)\n.print P(" + n + ")\n";
+    }) + ".tran 0.05p 900p 0 0.05p\n", 0);
+    for (const std::string noise : {"", ".temp 4.2\n.neb 5t\n.option noise=all\n"}) {
+        const std::string fast = models + "I1 0 1 PWL(0 0 20p 0 21p 2m)\nR1 1 0 5\nB1 1 0 jb\nL1 1 2 1p\nB2 2 0 jb\nR2 2 0 5\n.print P(1)\n.print V(2)\n.tran 0.25p 60p 0 0.25p\n" + noise;
+        require(domains(fast).step < 0.2e-12, "The step should have been reduced");
+        check_threads("threads, reduced step", fast);
+    }
+}
 void output() {
     const std::string circuit = models + R"(
 I1 0 1 PULSE(0 0.35m 2p 1p 1p 3p 12p)
@@ -798,6 +886,7 @@ void random_circuits() {
         };
         const auto [worst, statistics] = check(1e-12, 1e-7);
         if (seed % 3 == 0) { check_passive(name, circuit); }
+        if (seed % 4 == 0) { check_threads(name, deck); }
         errors.push_back(worst);
         beyond += statistics.gapSteps > 0;
         awake += statistics.awakeShare;
@@ -817,7 +906,7 @@ void random_circuits() {
 
 int main() {
     try {
-        const auto probe = domains(models + "B1 1 0 ja\nI1 0 1 pwl(0 0 1p 50u)\n.tran 0.05p 5p\n.print v(1)");
+        const auto probe = run(models + "B1 1 0 ja\nI1 0 1 pwl(0 0 1p 50u)\n.tran 0.05p 5p\n.print v(1)", [](auto& o) { o.domains = true; });
         const auto& why = probe.statistics.domainsDeclined;
         if (why.find("needs a CPU") == 0 || why.find("not available") == 0) { std::cout << "Skipped: the domain solver " << why << "\n"; return 77; }
     } catch (const std::exception& error) {
@@ -825,7 +914,7 @@ int main() {
         return 1;
     }
     int failures = 0;
-    for (const auto part : {branches, stacks, rest, noise, gaps, steps, output, random_circuits}) {
+    for (const auto part : {branches, stacks, rest, noise, gaps, steps, team, threads, output, random_circuits}) {
         try { part(); } catch (const std::exception& error) { std::cout << "FAILED: " << error.what() << std::endl; ++failures; }
     }
     return failures ? 1 : 0;

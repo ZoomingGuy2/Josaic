@@ -76,7 +76,7 @@ enum UnsteadyData { SteadyValue, SteadySlope,      // what else drives the branc
     FoldA, FoldB, PhaseOffset, MinusCritical, NoiseGain, FirstLine, FirstRise, SecondLine, SecondRise, DriftLine, DriftRise, Heat, NoiseNow, unsteadyPackets };
 struct UnsteadyRow { uint16_t row = 0, state = 0, drive = 0; bool folded = false, shot = false, quantum = false, drifts = false; double* data = nullptr;
     const NoiseCurve* curve[4] = {}; double perPhase[4] = {}; bool curved = false; }; // no data: end of the list
-struct Port { int wave, column; };                 // place of a line port in the rings
+struct Port { int wave = 0, column = 0, partner = 0; }; // place of a line port in the rings, and of the port at the other end
 
 } // namespace JoSIM::domains
 
@@ -222,7 +222,7 @@ struct Context {
     std::vector<Crossing>* crossings = nullptr;    // found in the step at hand
 };
 JOSIM_INLINE V running(const Context* c) { return load(c->begun); }
-JOSIM_INLINE const double* arriving(const Wave* w, Port p) { return w[p.wave].in + (p.column ^ 1); } // the wave that left at the other end
+JOSIM_INLINE const double* arriving(const Wave* w, Port p) { return w[p.wave].in + p.partner; } // the wave that left at the other end
 JOSIM_INLINE V arriving(const Wave* w, const Port* p) { return collect(arriving(w, p[0]), arriving(w, p[1]), arriving(w, p[2]), arriving(w, p[3])); }
 JOSIM_INLINE double* leaving(const Wave* w, Port p) { return w[p.wave].out + p.column; }
 JOSIM_INLINE void send(const Wave* w, const Port* p, V v) { scatter(v, leaving(w, p[0]), leaving(w, p[1]), leaving(w, p[2]), leaving(w, p[3])); }
@@ -526,33 +526,44 @@ JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int tu
         store(g.state + 4 * r->drive, J);
     }
 }
-// The next numbers of consecutive noise sources, through the second-order stages of a filter that shapes their spectrum.
-// Sixteen sources pass all stages before the next ones do, and have their states next to each other.
-JOSIM_KERNEL inline void shape(const NoiseStage* stages, size_t stageCount, double* x, double* state, size_t count) {
-    double last[shapedAtOnce];
-    for (size_t k = 0; k < count; k += shapedAtOnce) {
-        const size_t here = std::min(count - k, shapedAtOnce);
-        double* y = x + k;
-        if (here < shapedAtOnce) { std::fill_n(last, shapedAtOnce, 0.0); std::copy_n(x + k, here, last); y = last; }
+// The next numbers of the consecutive noise sources first ... last - 1, through the second-order stages of a filter that
+// shapes their spectrum. Sixteen sources pass all stages before the next ones do, and have their states next to each other.
+// Several threads may share the sources in any way: each source is rounded in the same way, alone or in a packet.
+JOSIM_KERNEL inline void shape(const NoiseStage* stages, size_t stageCount, double* x, double* states, size_t first, size_t last) {
+    for (size_t k = first; k < last;) {
+        const size_t lane = k % shapedAtOnce, here = std::min(last - k, shapedAtOnce - lane);
+        double* state = states + 2 * (k - lane) * stageCount;
         for (size_t s = 0; s < stageCount; ++s, state += 2 * shapedAtOnce) {
             const NoiseStage& f = stages[s];
-            const V gain = all(f.gain), zero = all(f.zero), pole = all(f.pole), zero2 = all(f.zero2), pole2 = all(f.pole2);
-            for (size_t j = 0; j < shapedAtOnce; j += 4) {
-                const V in = load_anywhere(y + j), out = mla(gain, in, load_anywhere(state + j));
-                store_anywhere(state + j, mla(pole, out, mls(zero, in, load_anywhere(state + shapedAtOnce + j))));
-                store_anywhere(state + shapedAtOnce + j, mls(zero2, in, mul(pole2, out)));
-                store_anywhere(y + j, out);
+            if (here == shapedAtOnce) {
+                const V gain = all(f.gain), zero = all(f.zero), pole = all(f.pole), zero2 = all(f.zero2), pole2 = all(f.pole2);
+                for (size_t j = 0; j < shapedAtOnce; j += 4) {
+                    const V in = load_anywhere(x + j), out = mla(gain, in, load_anywhere(state + j));
+                    store_anywhere(state + j, mla(pole, out, mls(zero, in, load_anywhere(state + shapedAtOnce + j))));
+                    store_anywhere(state + shapedAtOnce + j, mls(zero2, in, mul(pole2, out)));
+                    store_anywhere(x + j, out);
+                }
+            } else {
+                for (size_t j = 0; j < here; ++j) {
+                    double &one = state[lane + j], &two = state[shapedAtOnce + lane + j];
+                    const double in = x[j], out = std::fma(f.gain, in, one);
+                    one = std::fma(f.pole, out, std::fma(-f.zero, in, two));
+                    two = std::fma(-f.zero2, in, f.pole2 * out);
+                    x[j] = out;
+                }
             }
         }
-        if (here < shapedAtOnce) { std::copy_n(last, here, x + k); }
+        x += here;
+        k += here;
     }
 }
 // The same through one stage of the filter that makes them quantum noise.
 JOSIM_KERNEL inline void filter(const NoiseStage& s, double* x, double* state, size_t count) {
     const double gain = s.gain, zero = s.zero, pole = s.pole; // copies, so that compilers see that they do not change
+    // Rounded in the same way for every k, whether compilers put it into a packet or not.
     for (size_t k = 0; k < count; ++k) {
-        const double y = gain * x[k] + state[k];
-        state[k] = pole * y - zero * x[k];
+        const double y = std::fma(gain, x[k], state[k]);
+        state[k] = std::fma(pole, y, -(zero * x[k]));
         x[k] = y;
     }
 }

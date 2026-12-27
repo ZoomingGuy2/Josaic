@@ -122,6 +122,11 @@ struct SimulationOptions {
     // back to the solvers above for circuits it does not cover. Devices keep
     // their initial state; only the requested histories are results.
     bool domains = false;
+    // Threads that share every step of the domain solver, at most one per processor. They sleep while a single
+    // one is as fast. The results are the same with any number of them.
+    unsigned stepThreads = 1;
+    // For tests: share all work that can be shared among another number of threads every few steps, faster or not.
+    bool stepThreadsVary = false;
     // Domains whose phases have settled to within this many radians are skipped
     // until something reaches them. Zero: every domain takes part in every step.
     double restTolerance = 1e-12;
@@ -144,6 +149,7 @@ struct SimulationStatistics {
     size_t domains = 0, domainGroups = 0, separators = 0;
     double awakeShare = 1;
     int64_t gapSteps = 0;        // steps in which some junction was beyond its subgap region
+    double sharedSteps = 0;      // share of the steps that more than one thread calculated
     std::string domainsDeclined; // why another solver was used
 };
 

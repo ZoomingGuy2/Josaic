@@ -179,7 +179,12 @@ With `-A`/`--accuracy` so do circuits with a line whose delay is not a multiple 
 the timestep, and in any mode a run in which more than 200 junctions are beyond
 their gap voltage at once. `-V 1` reports the number of domains, the share of them
 that was awake, or the reason why the solver was not used. `-b`/`--blocks` turns it
-off. It runs on one thread; use one process per core for sweeps.
+off.
+
+With `-j N`/`--threads N`, N threads share the work of every step. This helps long
+simulations of large circuits. The results are the same with any number of
+threads. While several threads are not faster than one, as in small circuits or on a
+busy computer, only one works. For sweeps, one process per core is better.
 
 ## Block solver
 

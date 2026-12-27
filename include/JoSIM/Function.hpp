@@ -52,6 +52,15 @@ struct PNoiseState {
     double              S1Hz  = 0.0; // continuous-OU diagnostic PSD at 1 Hz, before sampling/interpolation
 };
 
+// What follows the nodes of a source: "[DC] value" or "name(values)".
+struct SourceDefinition {
+    std::string name;          // of the waveform, in capitals; empty for a constant
+    std::string values;        // the constant, or what stands between the parentheses
+    std::string unused;        // words that belong to neither
+    bool        closed = true; // the parentheses
+    explicit SourceDefinition(const std::string& definition);
+};
+
 class Function {
   public:
     Function(const Function& other);
@@ -88,7 +97,6 @@ class Function {
     void                       parse_pnoise(const tokens_t& t, const Input& iObj, const string_o& s);
     void                       parse_fnoise(const tokens_t& t, const Input& iObj, const string_o& s);
     void                       parse_icnoise(const tokens_t& t, const Input& iObj, const string_o& s);
-    void                       parse_dc(const tokens_t& t, const Input& iObj, const string_o& s);
     void                       parse_exp(const tokens_t& t, const Input& iObj, const string_o& s);
     double                     return_pwl(double& x);
     double                     return_pulse(double& x);
@@ -113,7 +121,8 @@ class Function {
     void                       shape_noise(const std::vector<NoiseStage>& stages);
     // Relative fluctuation of a critical current with the power density `power` / f from 1 Hz up.
     static Function            flicker_noise(double power, double step);
-    void                       parse_function(const std::string& str, const Input& iObj, const string_o& subckt);
+    // Messages show the line, if it is given, instead of the definition alone.
+    void                       parse_function(const std::string& definition, const Input& iObj, const string_o& subckt, const std::string& line = "");
     double                     value(double x);
     // These functions hold a constant value at and after the returned time.
     std::optional<double>      constant_after() const;
