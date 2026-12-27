@@ -1,95 +1,38 @@
 # Technical Discussion
 
-This section of the documentation is dedicated to providing the user with better understanding of the internal operations of JoSIM.
+This page follows a simulation from the netlist to the output: reading the input, building the matrix, calculating and writing the result. It describes the
+method of JoSIM, which `josaic -r` uses. The default engine solves the same equations in another way, see
+[Runtime and memory](performance.md#domain-solver).
 
-As mentioned, this section will follow the sections of the macro overview, providing more detail to each block.
-
-<div style="text-align:center;"><img src="../img/josim_macro.svg" alt="JoSIM Macro Overview" style="width:600px;" /></div>
+<div style="text-align:center;"><img src="../img/josim_macro.svg" alt="Josaic Macro Overview" style="width:600px;" /></div>
 
 ## Input circuit file
 
-JoSIM requires an input file that follows the syntax as stipulated in the [Syntax Guideline](syntax.md). This input file further requires a single [transient analysis](syntax.md#transient-analysis) command which instructs the simulation engine what to do with the rest of the input file.
+Josaic requires an input file that follows the syntax as stipulated in the [Syntax Guideline](syntax.md). This input file further requires a single [transient analysis](syntax.md#transient-analysis) command which instructs the simulation engine what to do with the rest of the input file.
 
 This input file does not require a specific extension, but a `.cir` extension is recommended to fit with universal circuit simulation standards. 
 
-Additionally, JoSIM allows the user the capability to feed input from standard input using the `-i` switch when running **josaic**. This command instructs JoSIM to read input from the command line, line by line, until the `.end` control card is received. This is ideal in a case where the output from another program is piped to **josaic**.
+Additionally, Josaic allows the user the capability to feed input from standard input using the `-i` switch when running **josaic**. This command instructs Josaic to read input from the command line, line by line, until the `.end` control card is received. This is ideal in a case where the output from another program is piped to **josaic**.
 
 ## CLI Options
 
-When **josaic** is used, JoSIM needs to check and handle any command line options that the user provided before continuing to [parse the input](#parse-input). 
+When **josaic** is used, Josaic needs to check and handle any command line options that the user provided before continuing to [parse the input](#parse-input). 
 
 A CLI Options object is created from the handled command line options and fed to the input parser along with the input data.
 
-A list of available command line options can be displayed using the `-h`, but each command what action is performed by it is discussed here.
-
-Run `josaic -h` for the current option list. Long option names are lowercase,
-for example `--analysis=0`, `--verbose=1` and `--sanity`. The short verbose
-option is uppercase `-V`.
-
-### Analysis (-a):
-
-This command specifies which analysis type is used by JoSIM. This can be either `0` for voltage analysis or `1` for phase analysis. Phase mode has been made the default mode of analysis as of version 2.5. The differences between these methods are discussed in the [modified nodal analysis](#modified-nodal-analysis) section.
-
-### Help (-h):
-
-Displays the help menu and exits the program.
-
-### Input (-i):
-
-As mentioned before, JoSIM has the capability to receive input from the command line interface (standard input) line by line. This command ignores any additional input files specified and stops reading once the .end command or an EOF (platform specific) character is received.
-
-### Minimal (-m):
-
-To prevent JoSIM from printing any unnecessary output to the command interface, such as progress indicators. This does not mute verbose output.
-
-### Output (-o):
-
-Specifies the filename and type (through extension) of the output file where results will be stored. By default, if `-o` is specified and no filename is provided, a `output.csv` file is produced. The available file formats are discussed in detail in the [output results](#output-results) section.
-
-Unknown suffixes fail instead of silently selecting CSV. Output must not refer
-to the main or an included netlist, including through a hard link. This also
-applies to `.file` and model `.iv` output. Bare `.file`/`.iv` names use the main
-input's directory; `-o` paths are relative to the working directory.
-
-### Parallel (-p):
-
-JoSIM runs one simulation at a time. The old `-p` option is no longer supported.
-Use separate processes for independent [circuit sweeps](sweeps.md); see the
-[API guide](API.md) when embedding JoSIM.
-
-### Sanity (-s):
-
-`-s` / `--sanity` checks connection counts in the main design. Name a subcircuit
-with `-s CELL`; repeat the option for several definitions. This is an experimental
-cell-wiring heuristic, not electrical or numerical verification. Warnings do not
-change simulation results.
-
-### Verbose (-V):
-
-Level `1` reports circuit statistics, the effective random seed and the final
-internal timestep/sample count. Level `2` also displays evaluated `.param`
-statements. Level `3` additionally displays the expanded main design. These
-outputs are not muted by `-m`. Level `0` disables verbose output.
-
-### Version (-v):
-
-Only displays the version string for **josaic** and then exits. This string is always displayed by default for any command. This command, however, only displays the version string.
-
-### Solver (-x):
-
-JoSIM uses KLU. The old `-x` option and `SLU` build selection are no longer supported.
+The page [Command line](cli.md) describes all options.
 
 ## Parse Input {#parse-input}
 
 The input data received through any of the two means above is parsed in the following steps:
 
-<div style="text-align:center;"><img src="../img/josim_parse_input.svg" alt="JoSIM Parse Input Overview" style="width:600px;" /></div>
+<div style="text-align:center;"><img src="../img/josim_parse_input.svg" alt="Josaic Parse Input Overview" style="width:600px;" /></div>
 
 ### Read Input
 
-Each line in the input data is taken and cast to uppercase to avoid ambiguity. This is very important to note, **JoSIM is CaSe InSeNsItIvE**, meaning that any syntactical identifiers in the data with different case are seen as the same. Each line is further tokenized by space white spaces, this allows JoSIM to remove any ambiguity to spacing and positional info in the input data.
+Each line in the input data is taken and cast to uppercase to avoid ambiguity. This is very important to note, **Josaic is CaSe InSeNsItIvE**, meaning that any syntactical identifiers in the data with different case are seen as the same. Each line is further tokenized by space white spaces, this allows Josaic to remove any ambiguity to spacing and positional info in the input data.
 
-If the line is blank or begins with a `*` (asterisk) or `#` (hash) character, this line is ignored and not processed. Lines that begin with a `+` (plus) character are treated internally as part of the previously processed lines. In JoSIM, this means that the processed tokens from this line are added to the end of the tokens of the previous line.
+If the line is blank or begins with a `*` (asterisk) or `#` (hash) character, this line is ignored and not processed. Lines that begin with a `+` (plus) character are treated internally as part of the previously processed lines. In Josaic, this means that the processed tokens from this line are added to the end of the tokens of the previous line.
 
 Furthermore, this section handles any type of `.include` statement. This control allows for inclusion of other files immediately into the currently being processed data. This is extremely handy when a set of subcircuits that are used across multiple files (such as a cell library) are stored in a central location and simply included in each file where needed. This centralizes changes and reduces fragmentation of subcircuits. Please see the [include](syntax.md#include) section of the syntax guideline. 
 
@@ -111,7 +54,7 @@ Parameters are unique to subcircuits, which means that during parsing a paramete
 
 ### Models
 
-Models identified are processed and checked for syntax. If any model does not comply with recognized syntax, JoSIM halts with an error. At present the only supported model is the Josephson junction model. This is covered in the [Josephson junction](syntax.md#josephson-junction-jj) part of the syntax guide.
+Models identified are processed and checked for syntax. If any model does not comply with recognized syntax, Josaic halts with an error. At present the only supported model is the Josephson junction model. This is covered in the [Josephson junction](syntax.md#josephson-junction-jj) part of the syntax guide.
 
 ### Expanding Subcircuits
 
@@ -169,7 +112,7 @@ This might seem bizarre and rather complex but it allows each node name and labe
 
 ### Identify Simulation
 
-Lastly, a netlist requires a simulation command to be able to do work. JoSIM only supports transient simulation method at present. This requires the presence of a `.tran` command that follows the correct syntax. See [transient simulation](syntax.md#transient-analysis) for more information on the syntax.
+Lastly, a netlist requires a simulation command to be able to do work. Josaic only supports transient simulation method at present. This requires the presence of a `.tran` command that follows the correct syntax. See [transient simulation](syntax.md#transient-analysis) for more information on the syntax.
 
 ## Noise Insertion
 
@@ -189,7 +132,7 @@ It is important to note that subcircuits cannot contain a `.temp` command. A war
 
 The matrix creation process follows the steps set out in the overview depicted below.
 
-<div style="text-align:center;"><img src="../img/josim_create_matrix.svg" alt="JoSIM Create Matrix Overview" style="width:600px;" /></div>
+<div style="text-align:center;"><img src="../img/josim_create_matrix.svg" alt="Josaic Create Matrix Overview" style="width:600px;" /></div>
 
 ### Create Components
 
@@ -225,13 +168,13 @@ The matrix is set up using the [modified nodal analysis](#modified-nodal-analysi
 
 There are many ways to set up a set of linear equations to solve the voltage or currents in a circuit. One of the more well known ways is to use nodal analysis which creates an equation for each node defined in the circuit netlist. This method is the basis on which the original Berkeley SPICE[^3] was built. This method, however, only calculates the voltages of every node which makes it difficult to handle components that are voltage dependent such as inductors and junctions.
 
-This drawback led to the creation of the modified nodal analysis (MNA) which is an extension to the prior with the ability to calculating branch currents in addition to nodal voltages[^4]. We therefore make use of the MNA method to build the set of linear equations within JoSIM due to the large use of inductors as well as Josephson junctions in superconductivity.
+This drawback led to the creation of the modified nodal analysis (MNA) which is an extension to the prior with the ability to calculating branch currents in addition to nodal voltages[^4]. We therefore make use of the MNA method to build the set of linear equations within Josaic due to the large use of inductors as well as Josephson junctions in superconductivity.
 
 A useful feature of the MNA method allows every component to be represented as a sub-matrix called a stamp. The summation of all the stamps provide us with the **A**, **x** as well as **b** matrices that are required to solve the linear equations. These stamps will be discussed further in the following subsection.
 
 #### Backward Differentiation Formula
 
-In transient analysis many components have time dependent $(\frac{d}{dt})$ voltage or current values. These differentials are not easily solvable and require special techniques to approximate the value at the requested time given previous time values. One such method is the backward differential formula (BDF)[^5], which is a linear multistep method. JoSIM uses the second-order BDF2 relation below. Stability and accuracy still depend on the circuit, model and chosen step.
+In transient analysis many components have time dependent $(\frac{d}{dt})$ voltage or current values. These differentials are not easily solvable and require special techniques to approximate the value at the requested time given previous time values. One such method is the backward differential formula (BDF)[^5], which is a linear multistep method. Josaic uses the second-order BDF2 relation below. Stability and accuracy still depend on the circuit, model and chosen step.
 
 This method is expressed as:
 
@@ -314,7 +257,7 @@ v = \frac{\Phi_{0}}{2\pi}\frac{d\phi}{dt}
 $$
 
 
-If this relationship is applied to all the component models found in JoSIM we obtain the MNPA stamps, which allow us to solve the phase directly. As example we demonstrate this on the capacitor equation shown in the previous section.
+If this relationship is applied to all the component models found in Josaic we obtain the MNPA stamps, which allow us to solve the phase directly. As example we demonstrate this on the capacitor equation shown in the previous section.
 
 
 $$
@@ -372,7 +315,7 @@ $$
 
 With this expansion it is shown, the capacitor requires up to 4 previous time step values to compute the current step.
 
-JoSIM has been adapted to allow phase analysis on any design that works with voltage analysis without requiring alterations to the netlist file. Since the voltage is simply the scaled time derivative of the phase the voltage can be calculated as a post process if the user requests it.
+Josaic has been adapted to allow phase analysis on any design that works with voltage analysis without requiring alterations to the netlist file. Since the voltage is simply the scaled time derivative of the phase the voltage can be calculated as a post process if the user requests it.
 
 As noted in the [CLI Options](#cli-options) section, the default mode for simulation is now phase as of version 2.5. 
 
@@ -433,11 +376,11 @@ This is done by combing the controls list for any output statements (`.print`,`.
 
 Once we have a all the component objects and a CSR representing the matrix we can perform the requested simulation. An overview of the simulation step is shown below.
 
-<div style="text-align:center;"><img src="../img/josim_simulation.svg" alt="JoSIM Simulation Overview" style="width:600px;" /></div>
+<div style="text-align:center;"><img src="../img/josim_simulation.svg" alt="Josaic Simulation Overview" style="width:600px;" /></div>
 
 ### Create Simulation Objects
 
-JoSIM uses the sparse matrix solver library SuiteSparse[^8] of which the KLU solver is implemented. To use KLU specific objects need to be created using the CSR vectors. During this part these objects are created and initialized using the relevant data.
+Josaic uses the sparse matrix solver library SuiteSparse[^8] of which the KLU solver is implemented. To use KLU specific objects need to be created using the CSR vectors. During this part these objects are created and initialized using the relevant data.
 
 ### Start Simulation
 
@@ -445,7 +388,7 @@ Each simulation attempt uses a fixed internal timestep and BDF2 histories.
 Transmission-line delay constraints can halve the step while constructing the
 matrix. During simulation, a predicted junction phase increment above `0.2*2π`
 after the first 1% of samples triggers a complete restart with half the step.
-JoSIM rebuilds the matrix, source/device histories and results, and rewinds its
+Josaic rebuilds the matrix, source/device histories and results, and rewinds its
 random stream. It does not continue from the failed point with a local step.
 
 This heuristic is not adaptive local-error control and does not prove accuracy.
@@ -466,7 +409,7 @@ With both **A** and **b** known, KLU solves **x** (the unknowns) for the current
 
 The results in **x** are iterated, storing only the relevant trace data as previously determined. 
 
-The implementation of a transmission line in JoSIM is only a scaled time delay at present and as such the currents of and nodes connected to all transmission lines need to be stored for all time. 
+A transmission line is a scaled time delay. With this method the currents and nodes at the ends of all lines are stored for the whole run; the default engine keeps only what is still travelling. 
 
 Once completed, the process is repeated for the next time step until the simulation is finished.
 
@@ -474,23 +417,11 @@ Once completed, the process is repeated for the next time step until the simulat
 
 The results from the simulation along with the time data is formatted to form  a 2D data set with a label describing each column of data.
 
-JoSIM supports exactly 3 output formats. Each of which are determined by the extension of the file specified in the [CLI Options](#cli-options). These formats are comma separated value (CSV), space separated value (DAT) and raw SPICE output.
-
-### CSV (.csv)
-
-The formatted results are stored in a file with the labels at the top followed by each row of data starting with the time point. All elements in this file are comma separated. This makes it very easy to read and understand from a human perspective but as well by many software libraries for plotting. This is also the default format in the case that output was requested but no file name provided. In this case the results will be stored in a file called *output.csv*.
-
-### DAT (.dat)
-
-Very similar to the CSV file but instead of commas, spaces are used. This is a legacy format used as output by older simulators such as JSIM.
-
-### RAW (no extension)
-
-If no extension is given for the file name then a RAW SPICE file will be created. This is a very specifically formatted file that specifies the variables in a list, followed by a time step and each variable's data for that time point. This format is understood by many SPICE output plotting tools.
+The ending of the file name chooses between CSV, DAT and the raw format of SPICE. The page [Output files](output_files.md) describes them.
 
 ## Plotting interfaces
 
-JoSIM writes data for external plotting tools. Use the maintained Plotly utility
+Josaic writes data for external plotting tools. Use the maintained Plotly utility
 and its [pinned environment](python_utilities.md). For example, from the repository root:
 
 ```bash

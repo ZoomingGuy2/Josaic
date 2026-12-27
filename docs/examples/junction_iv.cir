@@ -1,0 +1,14 @@
+* I-V curve of a junction without a shunt, in two ways
+.model nb jj(rtype=1, vg=2.8m, icrit=100u, cap=70f, r0=160, rn=16)
+
+* 1. The built-in command: every point is a run of its own, averaged over time
+.iv nb 200u junction_iv.csv STEP=5u
+
+* 2. A slow ramp to 200 uA and back, as in a measurement
+IRAMP 0 1  PWL(0 0 5n 200u 10n 0)
+B1    1 0  nb
+
+* A value every 10 ps, averaged over a window of 20 ps
+.tran 0.05p 10n 0 10p 20p
+.print V(1) I(IRAMP)
+.end

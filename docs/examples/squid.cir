@@ -1,0 +1,22 @@
+* A DC SQUID: two shunted junctions of 100 uA in a loop of 10 pH, and a control line
+.param IBIAS=220u ICONTROL=0
+.model nb jj(rtype=1, vg=2.8m, icrit=100u, cap=70f, r0=160, rn=16)
+
+IB   0    top  PWL(0 0 50p IBIAS)
+L1   top  a    5p
+B1   a    0    nb area=1
+R1   a    0    4.8
+L2   top  b    5p
+B2   b    0    nb area=1
+R2   b    0    4.8
+
+* The control line couples to one arm. M = 0.2 * sqrt(20p * 5p) = 2 pH,
+* so 1.034 mA put one flux quantum into the loop
+IC   0    c    PWL(0 0 50p ICONTROL)
+LC   c    0    20p
+K1   LC   L1   0.2
+
+* Start printing after 1 ns, when the SQUID has settled
+.tran 0.05p 6n 1n 5p
+.print P(top)
+.end

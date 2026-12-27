@@ -11,8 +11,8 @@ target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 
 Use headers and libraries from the same installation. Shared libraries use ABI
-version 13 in this release. Applications built for an earlier ABI must be rebuilt;
-these include versions up to 0.0.4 (ABI 12) and upstream JoSIM 3.1 (ABI 4).
+version 14. Applications built for an earlier ABI must be rebuilt;
+these include versions 0.1.0 and 1.0.0 (ABI 13) and JoSIM 3.1 (ABI 4).
 
 ## Running a circuit
 
@@ -254,7 +254,7 @@ clock branches, compact device counts, `directLayout`, `independentBlocks`,
 `nodalFallbacks` and `vectorizedJunctions`. Counts describe the final timestep
 attempt. A fully prescribed block may require no sparse solve at all.
 
-This checkout uses ABI 13. Rebuild C++ consumers against matching headers and
+This version uses ABI 14. Rebuild C++ consumers against matching headers and
 libraries. The existing restriction on concurrently running independent public
 `Simulation` objects still applies because random engines are process-global;
 internal deterministic block workers use independent state and no random draws.

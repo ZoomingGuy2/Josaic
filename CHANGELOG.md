@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The [manual](https://zoomingguy2.github.io/Josaic/) is new: installing, a first simulation, guides with complete examples (gates, margins
+  and yield, SQUIDs, AQFP, transmission lines, jitter, long runs, Python), and pages about options, messages, output files and what Josaic
+  cannot do. All examples are in `docs/examples`, and a test runs them.
 - More kinds of automatic noise. `.option noise=` adds them to the thermal noise that `.temp` gives all resistors
   and junctions: `quantum` for the zero-point fluctuations at high frequencies, (2hf/R)·coth(hf/2kT) instead of 4kT/R; `shot`
   for the shot noise of tunnel junctions (`RTYPE=1`), 2eI·coth(eV/2kT); `1/f` (or `flicker`) for slow fluctuations of the critical

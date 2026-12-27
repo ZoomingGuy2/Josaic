@@ -1,16 +1,21 @@
 # Syntax Guide
 
-In this section we will attempt to provide the user with a comprehensive guide of the available syntax within JoSIM
-
-JoSIM is ***CaSe InSeNsItIvE*** as each line is cast to uppercase upon read-in.
-
-Additionally, it is **discouraged** to add units to values since in some specific cases this creates confusion in interpretation of the values. An example of this is specifying Farad when assigning a capacitor its value since a value followed by F would be interpreted as Femto. This will lead to wanting a 5 Farad capacitor but receiving a 5 *Femto* Farad capacitor. Units are not interpreted by the simulator in any way since the component type implies the unit. 
+This page lists everything that a netlist can contain. For an example that is explained line by line, see
+[First simulation](first_simulation.md).
 
 ## Basic Syntax
 
-Each line follows similar syntax which uses the first non-blank space character as identifier. Each identifier tells JoSIM how to handle that specific line. 
+- **One thing per line.** The first letter says what it is: a letter begins a component, a period (`.`) a command.
+- **No title.** The first line is read like every other line.
+- **Comments** begin with `*` or `#` and have a line of their own. Text at the end of a line is no comment.
+- **Long lines** go on in the next line if that begins with `+`.
+- **Capital and small letters** mean the same, except in the names of files.
+- **Spaces or tabs** separate the parts of a line. An expression must not contain any, unless it is in braces: `2*RX` or `{2 * RX}`. Named values
+  such as `TEMP=4.2` are written without spaces.
 
-Identifiers that start with a letter relate to physical components in the design, e.g. L, C, R. Lines of this kind almost always follows the same syntax in that it requires a label and two nodes. These nodes can be alphanumeric with the restriction of **0** and **GND** which indicate a grounded node. Additionally, the use of period (**.**) or vertical bars (**|**) in label or node names are prohibited as these are reserved characters within JoSIM.
+A component line has a name, two nodes and a value: `R1 a 0 5`. The name begins with the letter of its kind (`R`, `L`, `C`, `B` and so on), and every name
+is used once. Nodes can have any name or number; `0` and `GND` are ground. The period and the vertical bar (`|`) are reserved for
+[subcircuits](#subcircuits), so do not use them in names.
 
 Only the exact names `0` and `GND` indicate ground. `GNDREF`, `AGND` and other
 names containing those letters are ordinary nodes. Declared subcircuit pins are
@@ -18,18 +23,11 @@ bound to their instance connections before physical nodes are classified. A pin
 named `GND` can therefore connect to a non-ground node; undeclared ground
 references inside the subcircuit still refer to global ground.
 
-Lines that start with a period (**.**) indicate that the line relates in some way to simulation control. In this case the command that follows the period identifies the control, e.g. .tran, .print, .end.
+Instead of a number you can write a name or an expression, such as `2*RX`. [Parameters](#parameters) explains this.
 
-Comments are lines that start with an asterisk (**\***) or a hash (**\#**). Comments are meant to be in a line of their own and will not work if placed at the end of a line.
-
-Lines that start with a plus sign (**+**) indicate that the line is a continuation of the previous line. Internally the two lines will be combined.
-
-In most cases the **VALUE** of a component can be replaced by a variable name or an expression. Variables can be defined using the **.PARAM** control. These will be discussed in detail further.
-
-An expression with spaces needs braces: `2*RX` or `{2 * RX}`. Named values such as `TEMP=4.2` are written without spaces.
 Words that have no effect, such as `* RX` in `R1 1 0 2 * RX`, are listed in a warning.
 
-Values in JoSIM can be modified with engineering notation or through suffixes. A list of the available suffixes is found below:
+Numbers can have an exponent (`2.5e-12`) or a suffix:
 
 | Suffix | Meaning | Engineering Notation Equivalent |
 | ------ | ------- | ------------------------------- |
@@ -44,13 +42,16 @@ Values in JoSIM can be modified with engineering notation or through suffixes. A
 | G      | Giga    | 1E9                             |
 | T      | Tera    | 1E12                            |
 
+Units are not needed, because the kind of component implies them, and they can mislead: `5F` is 5 femtofarad, and `4K` is 4000.
+Letters after a suffix are ignored, so `2mV` is the same as `2m`.
+
 ## Basic Components
 
-We will now run through all the available physical components and their limitations. Any parameter surrounded by square brackets are optional and nested square brackets mean that the encapsulated parameter relies on the existence of the previous.
+Parts in square brackets are optional.
 
 ### Resistor
 
-**R**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]
+**R**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]&emsp;[spread=<**SPREAD**>]
 
 The value of a resistor is in Ohms. The word `NFREE` after it, a mark of some layout tools,
 is ignored.
@@ -62,7 +63,7 @@ the number without a unit: **K** means a factor of 1000, so 4K would be 4000 kel
 
 ### Inductor
 
-**L**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[**ALPHA=**$a$]
+**L**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[**ALPHA=**$a$]&emsp;[spread=<**SPREAD**>]
 
 The value of an inductor is in Henry. The word `FCHECK` after it, a mark of some layout tools,
 is ignored.
@@ -76,19 +77,18 @@ mutual coupling and examples.
 
 ### Capacitor
 
-**C**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[**IC=**$V_0$]
+**C**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[**IC=**$V_0$]&emsp;[spread=<**SPREAD**>]
 
 The value of a capacitor is in Farad.
 
 `IC=` specifies the signed terminal voltage at t=0, in volts. It accepts
 parameter expressions and requires `.TRAN ... DST` and positive capacitance.
-The initial-voltage path supports RLC/junction circuits and unenergized lines.
-Source builds after 3.1.0 also support phase and linear controlled sources. See the
+The initial-voltage path supports RLC/junction circuits, unenergized lines, phase sources and linear controlled sources. See the
 [initial-state guide](model_limits.md#capacitor-voltage) for constraints and examples.
 
 ### Josephson Junction (JJ)
 
-**B**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;*<PhaseNode\>*&emsp;**MODEL**&emsp;[area=<**AREA**\>]&emsp;[ic=<**IC**>]&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]
+**B**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;*<PhaseNode\>*&emsp;**MODEL**&emsp;[spread=<**SPREAD**>]&emsp;[area=<**AREA**\>]&emsp;[ic=<**IC**>]&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]&emsp;[gc=*node*]&emsp;[icnoise=*source*]
 
 A Josephson junction has two electrical terminals. An optional third field is
 normally an unused WRspice phase-node placeholder. A model explicitly specifying
@@ -98,9 +98,16 @@ and the physical gate-voltage convention in both modes.
 
 The Josephson junction requires specification of a model name which can be defined anywhere in the program using the control **.MODEL**.
 
-When **AREA** or **IC** is not specified then an area=1 is used as default.
+| Parameter | Meaning |
+| --- | --- |
+| `area=` | Size, relative to the model: critical current and capacitance are multiplied by it, the resistances divided. The default is 1 |
+| `ic=` | The critical current in amperes, instead of `area=`. The rest is scaled in the same way |
+| `temp=`, `neb=` | Noise of this junction, as for a resistor |
+| `spread=` | [Random deviation](#spread) of this junction. It has to stand before `area=` or `ic=` |
+| `gc=` | Node of a [gate](gate_junctions.md) |
+| `icnoise=` | [Fluctuations of the critical current](noise_sources.md#critical-current-fluctuations) from a source of your own |
 
-The temp and neb commands have the same descriptions as for the resistor.
+Any other word is taken for the name of the model, so a misspelt parameter gives the message `The specified model is not defined`.
 
 #### Model
 
@@ -108,7 +115,7 @@ This model control has the following syntax
 
 **.MODEL**&emsp;*ModelName*&emsp;*ModelType*([**MODEL PARAMETERS**])
 
-The only junction model currently supported by JoSIM is the RCSJ model and thus the only available ModelType is **jj** with the following tunable parameters:
+The only junction model currently supported by Josaic is the RCSJ model and thus the only available ModelType is **jj** with the following tunable parameters:
 
 | Parameter       | Range                 | Default         | Description                                                  |
 | --------------- | --------------------- | --------------- | ------------------------------------------------------------ |
@@ -170,12 +177,16 @@ the exact delays. See [how much this matters](accuracy.md#transmission-lines).
 
 **K**Label&emsp;$L_{1}$&emsp;$L_{2}$&emsp;**VALUE**
 
-The value is the coupling factor *k*, from -1 to 1. The fast solver needs some leakage: at 1 or -1,
-to within 5·10⁻¹⁰, the slower solver of `-b` takes over.
+The value is the coupling factor *k*, from -1 to 1, and the mutual inductance is \(M=k\sqrt{L_1L_2}\). A negative value turns the direction around.
+An inductor inside a copy of a subcircuit is `L1|X1` here, with a bar and not with a dot.
+
+The fast solver needs some leakage: at 1 or -1, to within 5·10⁻¹⁰, the slower solver of `-b` takes over.
 
 ## Sources
 
 ### Independent Sources
+
+The current of a current source flows from the first node through the source to the second. So `I1 0 a 100u` feeds node `a`.
 
 #### Voltage Source
 
@@ -217,7 +228,7 @@ This source linearly interpolates amplitude values for every time point in the s
 
 Times must be finite, nonnegative and strictly increasing; amplitudes must be
 finite. The first amplitude can be nonzero. If the first time is positive,
-JoSIM prepends time zero with that same amplitude and reports a warning.
+Josaic prepends time zero with that same amplitude and reports a warning.
 Negative first times are rejected. The final amplitude is held after the last
 point. PWL returns zero before time zero during startup; PWS holds its first
 amplitude before the first point.
@@ -299,7 +310,8 @@ it does not enforce derivative continuity at a period boundary. *PER* must be 0
 
 *dc*&emsp;$A$
 
-A DC source that is always at $A$ at any given time during the simulation. The word *dc* can be left out.
+A constant source. The word `dc` can be left out: `I1 0 a 100u`.
+The source is already on when the [start-up](#start-up) begins. To switch a bias current on softly, use `pwl(0 0 5p 100u)`.
 
 Lines for other SPICE programs often contain more than one definition. In `DC 0 SIN(0 1m 5G)` the waveform counts,
 and `AC 1` after a value or a waveform has no effect.
@@ -319,6 +331,9 @@ $GRAND()$ is a unit-variance Gaussian sample. Values between update points are
 linearly interpolated, giving time-averaged variance $A^2/(3T_{STEP})$ and a
 smooth spectral rolloff. Grid-point variance differs. See the
 [noise guide](noise_sources.md) for sampling and bandwidth conventions.
+
+The same page describes two more sources, `PNOISE(...)` for [noise with a power law](noise_sources.md#power-law-noise) such as 1/f, and
+`FNOISE(...)` for [flux noise](noise_sources.md#flux-noise).
 
 #### Exponential
 
@@ -379,15 +394,30 @@ Notes:
 
 ## Control Commands
 
-The simulation engine requires control commands to know what to do with the components it has just been provided with.
+Commands begin with a period. These exist:
 
-The most important of these control commands is the transient simulation command as no simulation can be performed without it.
+| Command | Purpose |
+| --- | --- |
+| [`.tran`](#transient-analysis) | Timestep and length of the simulation. Every netlist needs it |
+| [`.print`, `.plot`, `.save`](#output), [`.file`](#file) | What to record, and where to |
+| [`.model`](#model) | A kind of junction |
+| [`.param`](#parameters) | A name for a value |
+| [`.subckt` … `.ends`](#subcircuits), [`.include`](#include) | Parts that are used several times, and other files |
+| [`.temp`, `.neb`, `.option noise=`](#automatic-noise) | Noise |
+| [`.spread`](#spread), [`.option seed=`](#reproducibility) | Random deviations, and the seed of all random numbers |
+| [`.iv`](#iv-curve) | I-V curve of a junction model |
+| [`.control` … `.endc`](#control-block) | Commands without the period |
+| `.end` | The end of the netlist. What follows is ignored |
+
+Any other command is an error.
 
 ### Transient Analysis
 
-**.tran**&emsp;$T_{STEP}$&emsp;$T_{STOP}$&emsp;[$P_{START}$&emsp;[$P_{STEP}$&emsp;[$P_{WINDOW}$]]]&emsp;DST
+**.tran**&emsp;$T_{STEP}$&emsp;$T_{STOP}$&emsp;[$P_{START}$&emsp;[$P_{STEP}$&emsp;[$P_{WINDOW}$]]]&emsp;[DST]
 
-For effective step $h$, JoSIM computes $N=\lfloor T_{STOP}/h\rfloor$ samples at
+For example, `.tran 0.05p 1n 100p 1p` calculates 1 ns in steps of 0.05 ps and prints a value every 1 ps, starting at 100 ps.
+
+For effective step $h$, Josaic computes $N=\lfloor T_{STOP}/h\rfloor$ samples at
 $t_k=kh$, $k=0,\ldots,N-1$. The stop time itself is not an extra sample. Step
 and stop time must be finite and positive, with at least one supported sample.
 
@@ -410,11 +440,21 @@ The FIR window must be finite and non-negative; widths longer than the run are
 clamped to its duration. An output window containing no computed samples is
 an error, including when $P_{START}<T_{STOP}$ but lies after the last grid point.
 
-DST disables the start-up time. The start-up time is a period calculated internally by the simulator in which components settle. This is equivalent to the few picoseconds from when a circuit initially receives power (power switch flipped).
+#### Start-up
+
+Josaic does not calculate an operating point. Every run begins with all voltages, currents and phases at zero, some time before \(t=0\), so that the circuit can settle
+until the output begins. The start-up has 1000 timesteps, or fewer if the timestep is larger than 0.1 ps: 320 steps at 0.25 ps, 80 at 0.5 ps and 20 at 1 ps.
+At a step of 0.05 ps this is 50 ps.
+
+In this time constant sources are on, `pwl` sources are zero, and `pws`, `pulse` and `sin` have their first value. If your circuit needs longer to
+settle, for example because of a large inductor in a bias line, begin the output later with $P_{START}$.
+
+`DST` at the end of the line switches the start-up off: the run then begins at \(t=0\) with everything at zero. The word `UIC` of other programs is accepted and has no
+effect.
 
 ### Subcircuits
 
-Subcircuits allow subdivision and reuse of smaller circuits within a larger design. When wrapped in a subcircuit control devices are allowed to have the same label names as specified elsewhere in the netlist as the subcircuit completely isolates them.
+A subcircuit is a part that can be used several times. Names inside it belong to it alone, so they can be the same as elsewhere.
 
 Subcircuits have the following wrapping control syntax
 
@@ -499,38 +539,44 @@ component. The temperature must be finite and not negative, the bandwidth finite
 
 ### Spread
 
-The values of inductors, resistors, capacitors and the size of junctions (`area=` or `ic=`) can vary at random around their nominal values. This simulates process variation. The values follow a normal distribution. Its standard deviation is a third of the specified spread, so 99.7% of the values lie within the spread. Every element gets a value of its own, and every run new values, unless a [seed](#reproducibility) is set.
+`.spread` gives the parts of a circuit random deviations, as in a real process. Each part gets one value at the beginning of the run and keeps it. The values
+have a normal distribution around the nominal one, and **the number is three standard deviations**: `.spread 0.12` means a standard deviation of 4%. About
+3 values in 1000 are further away than 12%.
 
-To set the spread globally, the following control needs to be set:
+**.spread**&emsp;*Number*&emsp;*[L=number]*&emsp;*[B=number]*&emsp;*[C=number]*&emsp;*[R=number]*
 
-**.spread**&emsp;*Normalized percentage*&emsp;*[L=Inductor spread]*&emsp;*[B=JJ spread]*&emsp;*[C=Capacitor spread]*&emsp;*[R=Resistor spread]*
+`L=`, `B=`, `C=` and `R=` are separate numbers for inductors, junctions, capacitors and resistors. `spread=` on a component counts more than these, and these count more
+than the first number. For example, all junctions vary by 2% and all inductors by 5% (standard deviations), and nothing else varies, with
 
-The value without a name applies to everything that has no value of its own. A spread of 0.1 means 10%.
+```text
+.spread B=0.06 L=0.15
+```
 
-Each individual component can also be spread by adding the **spread=** named parameter to the component declaration line. For a junction it applies to `area=` or `ic=`, or to the default area of 1 if neither is given.
+For a junction, the critical current varies, and with it the capacitance and the resistances. The deviation applies to `area=` or `ic=`, or to the default
+area of 1 if the line has neither. A number of exactly 1 means no deviation.
 
-The order of precedence is taken as local, specific global and then global. This means that if a global spread exists but  a global inductor specific spread also exists and the inductor being added has a local spread then the local spread will take precedence.
+Version 1.0.0 is stricter: there a junction needs `area=` or `ic=` to have a deviation at all, and `spread=` has to stand before them.
 
-An example:
-
-An inductor has a nominal value of *2pH*. With a local spread of *0.2*, 99.7% of its random values lie between *1.6pH* and *2.4pH*. With a spread of *0.3* for all inductors and no local spread, they lie between *1.4pH* and *2.6pH*. With only a global spread of *0.5* they lie between *1pH* and *3pH*.
+The guide [Margins and yield](guide_margins.md) uses this to count working chips.
 
 ### Reproducibility
 
-For both **noise** and **spread** a random number generator is seeded upon creation of the input object. This is done to enable non-deterministic noise/spread. However, in some cases the user might wish to produce deterministic noise/spread between runs. To enable this a **.option seed=** has been added. An integer seed value can be specified to obtain deterministic noise/spread. Additionally, the current auto-seeded run's seed can be obtained using verbose mode (**-V 1**). 
+Noise and random deviations come from one seed. The same seed gives the same run again, exactly:
 
-An example:
-```cir
-.option seed=4190754512324517577
+```text
+.option seed=42
 ```
+
+The seed is a whole number. Without this line, or with `seed=auto`, every run draws other numbers. `-V 1` shows the seed that a run has used, as `RNG seed`.
 
 ### IV Curve
 
-JoSIM allows the user to output an IV curve for a specified JJ model within the netlist using the following command:
+This command calculates the I-V curve of a junction model. The guide about [I-V curves](guide_iv_squid.md) has an example.
 
 **.iv**&emsp;*modelname*&emsp;*max_current*&emsp;*filepath*&emsp;[STEP=*current*]&emsp;[GTJJ=*voltage*]&emsp;[TSTEP=*time*]&emsp;[TSTOP=*time*]&emsp;[TSTART=*time*]
 
-This command outputs a comma seperated value (CSV) at the *filepath* specified which contains the IV curve data for the *modelname* from negative *max_current* to positive *max_current*.
+The file gets two columns, the mean voltage `V` and the current `I`. The current goes from 0 to *max_current* and back, and then the same with the other sign. The file is written to the
+folder of the netlist. The netlist also needs a circuit and a `.tran` line.
 
 Subcircuit models can be output using `.` or `|` between the model name and
 subcircuit **definition name**, for example `.iv JM.CELL 350u iv.csv STEP=175u`.
@@ -552,35 +598,31 @@ checks; see [model IV versus circuit sweeps](sweeps.md#circuit-iv-versus-model-i
 
 ### Output
 
-A simulation is meaningless unless the results are post processed. In order to know which of these results are relevant for storage the simulator needs output control commands.
+**.print**, **.plot** and **.save** all do the same: they say what is recorded. One line can have several requests:
 
-These output commands can be of either 
+```text
+.print V(1) V(a,b) P(B1) I(L3) V(B1.X2)
+```
 
-**.print**&emsp;**.plot**&emsp;**.save**
+| Request | What you get |
+| --- | --- |
+| `V(a)`, `V(a,b)` | Voltage of node `a`, or between the nodes `a` and `b` |
+| `P(a)`, `P(a,b)` | Phase of a node, or the difference of two phases, in radians |
+| `V(B1)`, `P(B1)` | Voltage across or phase of a component |
+| `I(L3)` or `C(L3)` | Current through a component |
 
-Any of these commands can be followed by either of the following commands
+- **No spaces inside a request:** `V(a,b)` and not `V(a, b)`.
+- If a component and a node have the same name, `V(…)` and `P(…)` mean the component.
+- Without any of these lines, every signal is recorded, on [a slower engine](not_supported.md#what-runs-on-a-slower-engine).
 
-*PrintType*&emsp;&nbsp;*Device* or *Node*
+Netlists for other programs often have other spellings, which work too: `DEVV B1`, `DEVI B1` and `PHASE B1` (or `DEVP B1`) for a component, `NODEV a b` and `NODEP a b` for nodes, `@B1[v]`, `@B1[c]` and
+`@B1[p]`, and `B1#branch` for a current. The word `tran` after `.print` is ignored.
 
-*PType(Device or Node)*\(_0\)&emsp;&nbsp;*...*&emsp;*PType(Device or Node)*\(_n\)
-
-Where *PrintType* can be either device voltage (*DEVV*), device current (*DEVI*), device phase (*PHASE*), node voltage (*NODEV*) or node phase (*NODEP*).
-
-When specifying a device type store only a single device can be specified, but when a node type store is specified 2 nodes can be specified to store the difference between them.
-
-*PType* is shorthand for the above and can have multiple per line requests. *PType* can be either of *V*, *I* (or *C*) or *P* followed by the device or node in brackets. If more than one device or node is specified by comma seperation (maximum 2) the difference between the two devices or nodes is stored.
-
-An additional save type exists that has the following syntax
-
-@*Device*[*PType*]
-
-This stores the *PType* of the device specified.
-
-Subcircuit parameters can be output using the `.`(period) or `|`(vertical bar) as separator between the device label and the subcircuit label name. 
+**Inside a subcircuit,** add a period or a vertical bar and the name of the copy. 
 
 i.e. **.print** v(14.X01) p(B01.X02)
 
-This method follows the path from inside to out when nested subcircuits are used. 
+For nested subcircuits the path goes from the inside to the outside, as in `V(B1.X3.X1)`. 
 
 Declared pin aliases are supported as well as internal nodes and components.
 For example, `V(IN.X1)` addresses pin `IN` of instance `X1`, and
@@ -593,9 +635,7 @@ Requested traces are never silently discarded. `C(R1)` is an alias for
 subtract the two physical traces after applying the same output sampling/filter.
 General arithmetic expressions over output vectors remain unsupported.
 
-Subcircuits as mentioned before can also be nested almost indefinitely as they are expanded upon simulation.
-
-If the label is not immediately apparent and required for output, the simulation can be run using the `-V 3` cli option to show the expanded main design, allowing the exact label name to be identified. 
+If you do not know a name, `-V 3` shows the whole circuit with all subcircuits expanded. 
 
 ### File
 
@@ -622,13 +662,12 @@ The use of this command does not affect the command line option request to outpu
 
 ### Parameters
 
-The final control command that is of importance in JoSIM is the parameters command with the following syntax
+A parameter gives a value a name:
 
 **.param** &emsp;*VarName*=*Expression*
 
-*VarName* is the variable name that can be used anywhere else in the circuit and *Expression* is a mathematical expression that is evaluated using an implementation of Dijkstra's shunting yard algorithm, whereby the expression is converted into reverse polish notation (RPN) and evaluated.
-
-Additionally, expressions can also contain other variables and parameters will be continuously evaluated until all variables are reduced to values. If variables are not defined the program will halt and produce an error.
+One line can have several, such as `.param IB=175u SCALE=1.1`. The name can stand wherever a value can, also in expressions: `IB*SCALE`. Parameters can use other
+parameters, in any order. A name that is not defined is an error.
 
 Numeric literals support decimal/scientific notation (`1E-3`, `1e-3`, `1.E-3`)
 and case-insensitive SPICE engineering suffixes. `M` or `m` means milli;
@@ -646,42 +685,26 @@ brackets produce parsing errors.
 Parameter expressions resolve local names first and then global names for every
 operand. Undefined names and dependency cycles fail with a diagnostic. Component
 and source parsers that accept parameter expressions use the same evaluator;
-when an expression contains spaces, define it with `.param` and use its name so
-that component fields remain unambiguous.
+an expression on a component line must not contain spaces: `R1 a 0 2 * RX` is a resistor of 2 ohm.
 
 ### Control Block
 
-Any of the above controls can be wrapped inside a control block with the following syntax
-
-**.control**
-
-...
-
-**.endc**
-
-Wherein all controls can be specified by omitting the usual prepending `.`(period) to the command.
-
-This block, though seemingly useless at present, will be used for more advanced functionality in the future.
+Between `.control` and `.endc` the commands are written without their period. This only exists so that netlists of other programs can be read more
+easily: the commands are those of this page, and `run` and other commands of a script language are errors.
 
 ### Include
 
-JoSIM allows the use of a *.include* control card that uses the following syntax
+**.include** *file*
 
-**.include** *relative_path_to_file*
-
-This command reads in the contents of the relevant file pointed to by the relevant path upon parsing of the netlist essentially extending the netlist by the linked file. This is incredibly handy when large subcircuits are involved and reuse of subcircuits across multiple files is required.
-
-This can also be used to house all the models used in simulation allowing a central point of alteration if the model is changed.
+Reads another file at this place, for example with models or subcircuits. The path counts from the folder of the file that contains this line.
 
 ### Standard Input
 
-JoSIM now allows input from standard input allowing a line-by-line read in of a netlist until the *.end* card is found or alternatively the EOF character is returned.
-
-
+With `-i` Josaic reads the netlist from its standard input, up to the line `.end` or the end of the input. Scripts can use this to start a simulation without a file.
 
 ## Constants
 
-JoSIM has a set of built in constants that when used expand to the corresponding values. Below is a list of these constants and their values. The constants names are case insensitive:
+These names stand for constants, in every expression:
 
 | Constant  | Symbol                                       | Value                   |
 | --------- | -------------------------------------------- | ----------------------- |

@@ -1,68 +1,126 @@
-site_name: JoSIM Documentation
-site_url: https://joeydelp.github.io/JoSIM/
-repo_url: https://github.com/JoeyDelp/JoSIM
-repo_name: JoeyDelp/JoSIM
-site_author: Johannes Delport
+site_name: Josaic
+site_description: Manual of Josaic, a fast simulator for superconducting circuits
+site_url: https://zoomingguy2.github.io/Josaic/
+repo_url: https://github.com/ZoomingGuy2/Josaic
+repo_name: ZoomingGuy2/Josaic
 edit_uri: ""
+copyright: >-
+  Josaic is a fork of <a href="https://github.com/JoeyDelp/JoSIM">JoSIM</a>,
+  Copyright &copy; 2020 Johannes Delport, under the MIT license
 exclude_docs: |
   /context/
+  /releases/v0.*
+not_in_nav: |
+  /releases/v3.0.0.md
 validation:
   links:
     anchors: warn
 nav:
-  - Home: 'index.md'
-  - Technical Discussion: 'tech_disc.md'
-  - Numerical Methods: 'numerics.md'
-  - Example Usage: 'ex_usage.md'
-  - Component Stamps: 'comp_stamps.md'
-  - Syntax Guide: 'syntax.md'
-  - Initial States and Model Parameters: 'model_limits.md'
-  - Gate-Controlled Junctions: 'gate_junctions.md'
-  - Noise: 'noise_sources.md'
-  - Floating Flux Lines and SQUID Noise: 'squid_noise.md'
-  - Parameter Sweeps and Circuit IV: 'sweeps.md'
-  - Python Plotting and Specifications: 'python_utilities.md'
-  - Runtime and Memory: 'performance.md'
-  - Accuracy: 'accuracy.md'
-  - Development: 'DEVELOPMENT.md'
-  - Updating: 'compatibility.md'
-  - C++ API: 'API.md'
-  - Release Procedure: 'RELEASE_POLICY.md'
-  - Development Schedule and Bugs: 'bugs.md'
-  - Japanese 日本語版:
+  - Start:
+    - What is Josaic?: 'index.md'
+    - Install: 'install.md'
+    - First simulation: 'first_simulation.md'
+    - Coming from JoSIM or WRspice: 'from_josim.md'
+  - Guides:
+    - All guides and example files: 'examples.md'
+    - Circuits:
+      - SFQ pulses in a JTL: 'ex_usage.md'
+      - A logic cell and its truth table: 'guide_logic_cell.md'
+      - I-V curves and SQUIDs: 'guide_iv_squid.md'
+      - AQFP buffers: 'guide_aqfp.md'
+      - Transmission lines: 'guide_lines.md'
+    - Questions about a circuit:
+      - Margins and yield: 'guide_margins.md'
+      - Jitter and errors from noise: 'guide_noise.md'
+      - Is the timestep small enough?: 'guide_timestep.md'
+      - Long simulations: 'guide_long_runs.md'
+      - Flux noise and SQUIDs: 'squid_noise.md'
+    - Scripts:
+      - Running it from Python: 'guide_python.md'
+      - Sweeps with the helper script: 'sweeps.md'
+      - Plotting scripts: 'python_utilities.md'
+  - Reference:
+    - Command line: 'cli.md'
+    - Netlist syntax: 'syntax.md'
+    - Output files: 'output_files.md'
+    - Messages and warnings: 'messages.md'
+    - What it cannot do: 'not_supported.md'
+    - Initial states and model parameters: 'model_limits.md'
+    - Junctions with a gate: 'gate_junctions.md'
+  - How it works:
+    - Accuracy: 'accuracy.md'
+    - Runtime and memory: 'performance.md'
+    - Noise: 'noise_sources.md'
+    - Numerical methods: 'numerics.md'
+    - From the netlist to the result: 'tech_disc.md'
+    - Component stamps: 'comp_stamps.md'
+  - Development:
+    - Build and test: 'DEVELOPMENT.md'
+    - C++ library: 'API.md'
+    - Updating: 'compatibility.md'
+    - Release notes 1.0.0: 'releases/v1.0.0.md'
+    - JoSIM 3.1 release notes: 'releases/v3.1.0.md'
+    - Making a release: 'RELEASE_POLICY.md'
+    - Reporting problems: 'bugs.md'
+  - 日本語:
     - Home: 'jp/index_jp.md'
     - 技術的な議論: 'jp/tech_disc_jp.md'
     - 使用例: 'jp/ex_usage_jp.md'
     - 素子のスタンプ: 'jp/comp_stamps_jp.md'
     - 文法ガイド: 'jp/syntax_jp.md'
     - 開発スケジュール・バグ報告: 'jp/bugs_jp.md'
-theme: 
+theme:
   name: material
+  font: false
+  logo: img/logo.svg
+  favicon: img/favicon.png
   palette:
-    scheme: preference
-    primary: black
-  favicon: img/favicon.ico
-  logo: img/favicon.ico
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Dark version
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Light version
   features:
-    - toc.integrate
-    - header.autohide
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
   icon:
-    repo: fontawesome/brands/github-alt
+    repo: fontawesome/brands/github
 markdown_extensions:
+  - admonition
   - attr_list
   - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
   - pymdownx.arithmatex:
-        generic: true
+      generic: true
+  - pymdownx.details
   - pymdownx.highlight:
-        linenums: false
+      linenums: false
+  - pymdownx.snippets:
+      base_path: [!relative $docs_dir/examples]
+      check_paths: true
   - pymdownx.superfences
-extra_javascript: 
+  - pymdownx.tabbed:
+      alternate_style: true
+extra_css:
+  - stylesheets/extra.css
+extra_javascript:
   - javascripts/config.js
   - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
-extra:
-    social:
-        - icon: fontawesome/brands/github
-          link: https://github.com/JoeyDelp
-          name: JoeyDelp on GitHub
-
-copyright: Copyright &copy; 2026 Johannes Delport

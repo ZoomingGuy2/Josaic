@@ -17,7 +17,7 @@ kernels; macOS tests run on the available native CI runners.
 
 ## Build a package
 
-`tools/build_release.py` configures, compiles, tests and packages JoSIM. Run it
+`tools/build_release.py` configures, compiles, tests and packages Josaic. Run it
 on the target operating system. For example, on an Apple Silicon Mac:
 
 ```bash
@@ -31,7 +31,7 @@ On Windows, add `--generator "Visual Studio 17 2022" --toolset ClangCL`: Clang i
 Visual Studio ("C++ Clang tools for Windows"). Microsoft's own compiler works too, but
 leaves out the AVX2 code of the previous engine. The Linux builds use the
 container images and commands in
-[build-release.yml](https://github.com/JoeyDelp/JoSIM/blob/master/.github/workflows/build-release.yml).
+[build-release.yml](https://github.com/ZoomingGuy2/Josaic/blob/master/.github/workflows/build-release.yml).
 Dependencies are downloaded before entering the Linux containers.
 
 Each package is installed into a clean directory, checked against its target
@@ -67,14 +67,13 @@ the appropriate container.
 
 ## Publish the manual
 
-Build and check the manual using the [development instructions](DEVELOPMENT.md#build-the-manual),
-then publish it with MkDocs:
+The manual is a website that MkDocs builds from the folder `docs/`. Build and check it as described in the
+[development instructions](DEVELOPMENT.md#build-the-manual), then publish it on GitHub Pages:
 
 ```bash
-git fetch origin gh-pages
 build/documentation-env/bin/mkdocs gh-deploy --strict \
   --site-dir build/documentation --remote-name origin --remote-branch gh-pages
 ```
 
-Use the existing `gh-pages` history. A custom domain, if used, is set by `CNAME`.
-After deployment, check the live pages and download links.
+This builds the site and pushes it to the branch `gh-pages`. The first time, choose this branch in the settings of the repository on GitHub, under
+**Pages**. A minute later the manual is at <https://zoomingguy2.github.io/Josaic/>. Look at a few pages and the download links there.

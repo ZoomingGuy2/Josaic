@@ -1,5 +1,8 @@
 # Development schedule and bug reporting
 
+> このページは JoSIM について説明しています。Josaic の最新の説明は[英語のページ](../index.md)にあります。
+> This page describes JoSIM. The [English pages](../index.md) are the current ones for Josaic.
+
 Josimはオープンソースプロジェクトであるためコミュニティからのフィードバックを強くお願いしています。開発チームは現在一人だけであるため複数のタスクの対応が難しくなることがあります。
 
 ユーザーの皆様にはソフトを使って限界を試して頂くことや、バグがあった場合報告して頂くことをお願いしています。できる限り早くバグには対応いたします。

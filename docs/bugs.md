@@ -1,13 +1,18 @@
-# Development schedule and bug reporting
+# Reporting problems
 
-JoSIM is an open-source project and thus relies heavily on feedback from the community. The development team consists at present of only a single person and therefore handling multiple tasks can sometimes be an issue. 
+Please report problems with Josaic [as an issue of this project](https://github.com/ZoomingGuy2/Josaic/issues), and not to the original JoSIM.
 
-We request that users test the software, pushing it to its limits and reporting any bugs. Bugs will be tended to as soon as possible.
+**Before you write,** these three things often explain a strange result:
 
-JoSIM, from v2.4, adopted a more rolling release like schedule where additional features and bug fixes will be implemented in incremental updates to mitigate large scale problems with long lasting effects.
+- Is there a [warning](messages.md), or [a mistake that gives no message](messages.md#mistakes-without-a-message)?
+- Does the result change with [half the timestep](guide_timestep.md)?
+- Does `josaic -r` give the same result? It follows JoSIM's own method. If the two differ by more than rounding errors, we would like to know.
 
-Published fixes, features and compatibility changes are recorded in the
-[changelog](https://github.com/JoeyDelp/JoSIM/blob/master/CHANGELOG.md).
-Download the latest version from [GitHub Releases](https://github.com/JoeyDelp/JoSIM/releases).
+**A good report** contains
 
-Please report any bugs through creating a new issue on the [Issues](https://github.com/JoeyDelp/JoSIM/issues) page.
+- the smallest netlist that shows the problem, as a file;
+- the command that you ran, and what you expected instead of what you got;
+- the output of `josaic -V 1` with this netlist. It shows the version, the engine, the timestep and the seed.
+
+The [changelog](https://github.com/ZoomingGuy2/Josaic/blob/master/CHANGELOG.md) lists what was fixed in each version, and the newest one is on the page of the
+[releases](https://github.com/ZoomingGuy2/Josaic/releases). Questions and wishes are welcome as issues too.

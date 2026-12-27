@@ -1,6 +1,6 @@
 # Component Stamps
 
-In this section we will explore each of the available component stamps found in JoSIM. This will serve as insight into how BDF2 method is applied to produce time dependent voltage or phase equations for each component.
+In this section we will explore each of the available component stamps found in Josaic. This will serve as insight into how BDF2 method is applied to produce time dependent voltage or phase equations for each component.
 
 This will serve as a continuation of what was shown in the [Technical Discussion](tech_disc.md) section for the Capacitor.
 
@@ -194,7 +194,7 @@ $$
 
 <center><img src="../img/josim_jj.svg" alt="Basic JJ Element" style="width:400px;" /></center>
 
-The Josephson junction above is a simplification of the resistively and capacitively shunted junction (RCSJ) model implemented in JoSIM. This model sums the current through the 3 parallel branches and is represented by the following equation:
+The Josephson junction above is a simplification of the resistively and capacitively shunted junction (RCSJ) model implemented in Josaic. This model sums the current through the 3 parallel branches and is represented by the following equation:
 
 
 $$

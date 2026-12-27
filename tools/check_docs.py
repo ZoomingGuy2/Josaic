@@ -67,7 +67,7 @@ def check_site(site, base_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site-dir", type=pathlib.Path, required=True)
-    parser.add_argument("--base-path", default="/JoSIM/")
+    parser.add_argument("--base-path", default="/Josaic/")
     parser.add_argument("--output", type=pathlib.Path, required=True)
     args = parser.parse_args()
     if not args.base_path.startswith("/") or not args.base_path.endswith("/"):

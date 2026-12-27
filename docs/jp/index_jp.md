@@ -1,5 +1,8 @@
 # JoSIM - 超伝導回路シミュレータ
 
+> このページは JoSIM について説明しています。Josaic の最新の説明は[英語のページ](../index.md)にあります。
+> This page describes JoSIM. The [English pages](../index.md) are the current ones for Josaic.
+
 JoSIM の使い方とビルド方法を説明します。
 [GitHub Releases](https://github.com/JoeyDelp/JoSIM/releases) からダウンロードできます。
 変更点は [CHANGELOG](https://github.com/JoeyDelp/JoSIM/blob/master/CHANGELOG.md)、

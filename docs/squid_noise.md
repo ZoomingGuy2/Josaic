@@ -1,7 +1,7 @@
 # Floating flux lines and SQUID noise
 
 These examples address the floating-reference and noise-setting questions in
-[#107](https://github.com/JoeyDelp/JoSIM/issues/107), and external flux and
+JoSIM's issue [#107](https://github.com/JoeyDelp/JoSIM/issues/107), and external flux and
 junction thermal noise in [#108](https://github.com/JoeyDelp/JoSIM/issues/108).
 They describe classical circuit models; no quantum dynamics are implied.
 
@@ -50,6 +50,9 @@ strongly overdamped. Its weak classical-noise approximation is checked against
 is 2 ps; output spacing is 20 ps without FIR filtering. Discard 100 ns, then
 measure 5 us. The comparison script below calculates the voltage-noise spectra
 and compares them with the weak-noise approximation.
+
+Josaic warns that this `.NEB` of 200 MHz is too small for the two junctions. Here it is so on purpose: 200 MHz lies just above the Josephson
+frequency, between the two other bandwidths, and the comparison shows how the noise depends on it.
 
 From the repository root, with a built simulator:
 

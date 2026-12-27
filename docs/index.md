@@ -1,97 +1,83 @@
-# Josaic - Superconducting Circuit Simulator
+# Josaic
 
-This is the manual of [Josaic](https://github.com/ZoomingGuy2/Josaic), a fork of
-[JoSIM](https://github.com/JoeyDelp/JoSIM) with a faster engine. Netlists, options and output files are
-those of JoSIM 3.1, and so is most of this manual: what it says about JoSIM applies to Josaic too. The pages
-[Runtime and Memory](performance.md) and [Accuracy](accuracy.md) describe what is different.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/banner-dark.svg">
+  <img class="banner" src="img/banner-light.svg" alt="Josaic: fast simulation of superconducting circuits" width="100%">
+</picture>
 
-Downloads are available from [GitHub Releases](https://github.com/ZoomingGuy2/Josaic/releases).
-For source builds, see [Building JoSIM](DEVELOPMENT.md). The
-[changelog](https://github.com/ZoomingGuy2/Josaic/blob/master/CHANGELOG.md) lists the changes in each version.
+**Josaic simulates superconducting circuits over time.** You describe a circuit of Josephson junctions, inductors, resistors,
+capacitors and transmission lines in a text file, the netlist. You get the voltages, currents and phases that you ask for
+as a table, which any plotting program can read. It has no windows and no menus: a netlist goes in, a table comes out.
 
-JoSIM 3.1 added capacitor initial voltages, `BETA_C` for constant-resistance
-junctions and quadratic nonlinear inductors. The
-[release notes](releases/v3.1.0.md) describe the new inputs and their limits.
-C++ applications must be rebuilt with matching headers and libraries.
-
-## Introduction
-
-JoSIM was developed under IARPA contract SuperTools(via the U.S. Army Research Office grant W911NF-17-1-0120). JoSIM is a analogue circuit simulator with SPICE syntax input that has inherent support for the superconducting Josephson junction element.
-
-JoSIM is meant to function as an alternative to the simulators such as JSIM[^1] and WRspice[^2]. JoSIM is written in modern C++ and is fully customizable and extendable to offer support for improved superconducting elements as well better approximations to the Josephson effect in superconducting materials.
-
-A *.cir* file containing a SPICE syntax circuit netlist is provided as input. The circuit netlist, given appropriate input excitations can then be simulated through transient analysis. Results of this simulation can be dumped to standard output or saved in various formats such as a comma separated value (*.csv*) file.
-
-Below is a macro overview of the process performed by JoSIM. This is very basic and is discussed in further detail in the [Technical Discussion](tech_disc.md) section of the documentation.
-
-<center><img src="img/josim_macro.svg" alt="JoSIM Macro Overview" style="width:600px;" /></center>
-
-
-## Project layout
-
-The JoSIM repository has the following layout. A quick description shows the purpose of the various files and folders.
-
-    cmake   			# CMake scripts.
-    docs/
-        index.md		# The documentation homepage.
-        ...      		# Other markdown pages, images and other files.
-    include/
-        JoSIM			# JoSIM header files.
-    scripts				# Some Python3 scripts to automate testing and plotting
-    tools				# Build, test and circuit-sweep helpers.
-    build/				# Generated builds and documentation (ignored).
-    artifacts/			# Generated test results (ignored).
-    src/
-        ...				# JoSIM source files.
-    test				# Folder containing various examples.
-    README.md			# Basic readme to get the user going.
-    LICENSE				# License that governs use of JoSIM.
-    CMakeLists.txt		# Configuration to compile code.
-    ...					# Other configuration files and scripts.
-
-## Getting started
-
-Download and extract the archive for your operating system and architecture from
-[GitHub Releases](https://github.com/ZoomingGuy2/Josaic/releases). The executable is
-in `bin/`. Add that directory to your `PATH`, or invoke the executable by its
-full path. The archive includes the C++ library and headers.
-
-For example, from the repository root with a local build:
-
-```bash
-build/dev/josaic -o build/example.csv test/ex_dcsfq_jtl_sink.cir
+```sh
+josaic -o result.csv my_circuit.cir
 ```
 
-On multi-configuration Windows builds the executable is under
-`build/dev/Release/`. See [Example Usage](ex_usage.md) and the
-[Syntax Guide](syntax.md) for netlists, analysis modes and output options.
+It works for RSFQ, AQFP, PCL, SQUIDs and everything else that is made of these parts. Josaic is a fork of
+[JoSIM](https://github.com/JoeyDelp/JoSIM) by Johannes Delport with a new engine:
+[typically 20 to 65 times faster](performance.md), with the same netlists, the same options and the same waveforms.
 
-To compile and test from source, follow [Developing JoSIM](DEVELOPMENT.md).
-The [release procedure](RELEASE_POLICY.md) describes binary targets, runtime
-requirements and packaging.
+## Where to start
 
-Further guides:
+<div class="grid cards" markdown>
 
-- [Gate-controlled junctions](gate_junctions.md)
-- [Noise](noise_sources.md)
+- **You are new here**
 
-#### TimeEx and other tools
+    [Install it](install.md), then [simulate your first SFQ pulse](first_simulation.md).
+    Both together take about ten minutes.
 
-Some tools, such as TimEx, start a program called *josim*, and scripts written for JoSIM start *josim-cli*. The program of Josaic is called *josaic*. It has the same options and does not depend on its name, so you can give such a tool a link with the name that it expects.
+- **You know JoSIM or WRspice**
 
-Under Unix systems a symbolic link can be established through:
+    JoSIM netlists run as they are, others need a few changes:
+    [what is the same and what is not](from_josim.md).
 
-```bash
-sudo ln -s /usr/local/bin/josaic /usr/local/bin/josim
-```
+- **You have a question about a circuit**
 
-Where the first path is the source and the second is the destination. If *josaic* is updated *josim* will reflect this since the symbolic link simply makes *josaic* obtainable through another name.
+    [Does the gate work?](guide_logic_cell.md) ·
+    [What are its margins?](guide_margins.md) ·
+    [How much jitter?](guide_noise.md) ·
+    [I-V curves and SQUIDs](guide_iv_squid.md) ·
+    [all guides](examples.md)
 
-On Windows it is best to make a copy of *josaic.exe* with the other name.
+- **You look something up**
 
-### License
+    [Options](cli.md) ·
+    [Netlist syntax](syntax.md) ·
+    [Output files](output_files.md) ·
+    [Messages and warnings](messages.md) ·
+    [What it cannot do](not_supported.md)
 
-JoSIM is governed by the MIT license, which is a very permissive license that allows anyone to redistribute the source as well as commercialize it without repercussions. The MIT license allows use of this software within proprietary software as long as all copies of the licensed software includes a copy of the MIT license as well as the copyright notice.
+- **You want to know how far to trust the numbers**
 
-[^1]: E. S. Fang and T. Van Duzer, "A Josephson integrated circuit simulator (JSIM) for superconductive electronics application," in *Extended Abstracts of 1989 Intl. Superconductivity Electronics Conf. (ISEC '89)*, Tokyo, Japan: JSAP, pp. 407-410, 1989
-[^2]: S. R. Whiteley, "WRspice Circuit Simulator" by *Whiteley Research Incorporated*. http://www.wrcad.com/wrspice.html
+    [Is my timestep small enough?](guide_timestep.md) ·
+    [Accuracy](accuracy.md) ·
+    [Noise](noise_sources.md)
+
+- **You write programs**
+
+    [Run it from Python](guide_python.md) ·
+    [C++ library](API.md) ·
+    [Build it yourself](DEVELOPMENT.md)
+
+</div>
+
+## What comes out
+
+This is an SFQ pulse that runs through a line of eight junctions. The netlist has about 30 lines, and
+[this guide](ex_usage.md) explains it.
+
+![An SFQ pulse at every second junction of a line: voltage and phase](img/guide_jtl.png){ .figure }
+
+## Credits and licence
+
+Johannes Delport wrote JoSIM, under IARPA contract SuperTools (via the U.S. Army Research Office grant
+W911NF-17-1-0120). Josaic is a fork of it that is maintained separately, so please report problems with Josaic
+[to this project](https://github.com/ZoomingGuy2/Josaic/issues).
+
+If you publish results, please cite the JoSIM paper,
+[JoSIM — Superconductor SPICE Simulator](https://ieeexplore.ieee.org/document/8633946/), and name the version of
+Josaic that you used; `josaic --version` shows it.
+
+Josaic is free software under the [MIT license](https://github.com/ZoomingGuy2/Josaic/blob/master/LICENSE): you may use,
+change and sell it, also as a part of other programs, as long as every copy contains the licence and the copyright notice.
+Some components have [their own licenses](https://github.com/ZoomingGuy2/Josaic/blob/master/THIRD_PARTY_NOTICES.md).
