@@ -2042,6 +2042,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lossy_lines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lines with losses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2399,6 +2427,34 @@
     
   
     Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.0
   
 
     
@@ -3520,7 +3576,7 @@ and the physical gate-voltage convention in both modes.</p>
 <h4 id="model">Model<a class="headerlink" href="#model" title="Permanent link">&para;</a></h4>
 <p>This model control has the following syntax</p>
 <p><strong>.MODEL</strong>&emsp;<em>ModelName</em>&emsp;<em>ModelType</em>([<strong>MODEL PARAMETERS</strong>])</p>
-<p>The only ModelType is <strong>jj</strong>. Its default is the RCSJ model with the tunable parameters below. <code>LEVEL=3</code> selects the <a href="../tunnel_junctions/">microscopic tunnel junction model</a>, which reads some of them differently and has two of its own, <code>SMF</code> and <code>NTERMS</code>.</p>
+<p>ModelType is <strong>jj</strong> for junctions, or <strong>ptl</strong> for <a href="../lossy_lines/">transmission lines with losses</a>. The default of <strong>jj</strong> is the RCSJ model with the tunable parameters below. <code>LEVEL=3</code> selects the <a href="../tunnel_junctions/">microscopic tunnel junction model</a>, which reads some of them differently and has two of its own, <code>SMF</code> and <code>NTERMS</code>.</p>
 <table>
 <thead>
 <tr>
@@ -3652,11 +3708,13 @@ limit, while the zero-temperature cusp is singular. See
 <p>By setting the <strong>PHI</strong> parameter of the model, the phase value is persistantly subtracted from the phase (<span class="arithmatex">\(\phi\)</span>) in the <span class="arithmatex">\(\sin(\phi)\)</span> part of the JJ current. This allows elements such as the <span class="arithmatex">\(\pi\)</span>-junction to be modeled. </p>
 <p>The <strong>CPR</strong> parameter alters each individual harmonic of the junction supercurrent. It can either be a singular value or an array of <em>n</em> values encapsulated with curly braces. i.e <em>CPR={0.9, 0.1}</em> to set the current phase relationship to the following <span class="arithmatex">\(I = I_C(0.9\sin(\phi) + 0.1\sin(2\phi))\)</span>. </p>
 <h3 id="transmission-line">Transmission Line<a class="headerlink" href="#transmission-line" title="Permanent link">&para;</a></h3>
-<p><strong>T</strong>Label&emsp; <span class="arithmatex">\(N_{1}^{+}\)</span> &emsp; <span class="arithmatex">\(N_{1}^{-}\)</span> &emsp; <span class="arithmatex">\(N_{2}^{+}\)</span> &emsp; <span class="arithmatex">\(N_{2}^{-}\)</span> &emsp;<strong>TD=VALUE</strong>&emsp;<strong>Z0=VALUE</strong></p>
+<p><strong>T</strong>Label&emsp; <span class="arithmatex">\(N_{1}^{+}\)</span> &emsp; <span class="arithmatex">\(N_{1}^{-}\)</span> &emsp; <span class="arithmatex">\(N_{2}^{+}\)</span> &emsp; <span class="arithmatex">\(N_{2}^{-}\)</span> &emsp;[<strong>MODEL</strong>]&emsp;<strong>TD=VALUE</strong>&emsp;<strong>Z0=VALUE</strong>&emsp;[temp=&lt;<strong>TEMP</strong>&gt;]&emsp;[neb=&lt;<strong>FREQ</strong>&gt;]</p>
 <p><strong>TD</strong> is the time delay in seconds.</p>
 <p><strong>Z0</strong> is the impedance in Ohms.</p>
 <p>Both are required and must be above zero.</p>
-<p>The delay is rounded to a whole number of timesteps, at least one. A warning appears if that
+<p><strong>MODEL</strong> is the name of a <code>.model</code> of type <code>ptl</code>, which gives the line <a href="../lossy_lines/">losses</a>: <code>.model nbline ptl(tand=1.2m, vg=2.8m)</code>.
+Without it the line is ideal. <code>temp=</code> and <code>neb=</code> are the noise of these losses, as for a resistor.</p>
+<p>The delay of an ideal line is rounded to a whole number of timesteps, at least one. A warning appears if that
 makes some lines more than 10% too long or too short and the errors of these lines add up to more than
 0.1 ps and more than one timestep. A smaller timestep helps, or the option <code>-A</code>, which uses
 the exact delays. See <a href="../accuracy/#transmission-lines">how much this matters</a>.</p>
@@ -3687,8 +3745,9 @@ An inductor inside a copy of a subcircuit is <code>L1|X1</code> here, with a bar
 <h4 id="piece-wise-linear-pwl">Piece Wise Linear (PWL)<a class="headerlink" href="#piece-wise-linear-pwl" title="Permanent link">&para;</a></h4>
 <p><strong>pwl(0</strong>&emsp;<strong>0</strong>&emsp; <span class="arithmatex">\(T_{1}\)</span> &emsp; <span class="arithmatex">\(A_{1}\)</span> &emsp;...&emsp; <span class="arithmatex">\(T_{n}\)</span> &emsp; <span class="arithmatex">\(A_{n}\)</span> <strong>)</strong></p>
 <p>This source linearly interpolates amplitude values for every time point in the simulation between the specified amplitudes.</p>
-<p>Times must be finite, nonnegative and strictly increasing; amplitudes must be
-finite. The first amplitude can be nonzero. If the first time is positive,
+<p>Times must be finite and nonnegative, and must not decrease; amplitudes must be
+finite. The same time twice is a jump, from that time on the later amplitude
+holds: <code>pwl(0 0 10p 0 10p 1m)</code>. The first amplitude can be nonzero. If the first time is positive,
 Josaic prepends time zero with that same amplitude and reports a warning.
 Negative first times are rejected. The final amplitude is held after the last
 point. PWL returns zero before time zero during startup; PWS holds its first
@@ -3807,7 +3866,7 @@ constants explicitly when preparing a delayed rise/fall waveform.</p>
 <h4 id="piecewise-sinusoidal-pws">Piecewise Sinusoidal (PWS)<a class="headerlink" href="#piecewise-sinusoidal-pws" title="Permanent link">&para;</a></h4>
 <p><strong>pws(</strong> <span class="arithmatex">\(T_{0}\)</span> &emsp; <span class="arithmatex">\(V_{0}\)</span> &emsp; <span class="arithmatex">\(T_{1}\)</span> &emsp; <span class="arithmatex">\(V_{1}\)</span> &emsp;...&emsp; <span class="arithmatex">\(T_{N}\)</span> &emsp; <span class="arithmatex">\(V_{N}\)</span> <strong>)</strong></p>
 <p>A source that generates a smooth, sinusoidally-interpolated waveform through a series of user-defined time/value points, similar to <strong>pwl(...)</strong> but using a sinusoidal spline between each adjacent pair of points instead of linear interpolation.</p>
-<p>Each point is specified as a time/value pair <span class="arithmatex">\((T_i, V_i)\)</span>. Time values <strong>must be strictly increasing</strong>.</p>
+<p>Each point is specified as a time/value pair <span class="arithmatex">\((T_i, V_i)\)</span>. Time values must not decrease. The same time twice is a jump to the later value.</p>
 <ul>
 <li>For <span class="arithmatex">\(t \lt T_0\)</span>, the output is held at <span class="arithmatex">\(V_0\)</span>.</li>
 <li>For <span class="arithmatex">\(t \ge T_N\)</span>, the output is held at <span class="arithmatex">\(V_N\)</span>.</li>

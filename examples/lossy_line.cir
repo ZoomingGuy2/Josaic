@@ -1,0 +1,26 @@
+* The same SFQ pulse on two passive transmission lines of 5 ohm and 100 ps, about 10 mm:
+* one without losses, one with those of niobium and silicon dioxide at 4.2 K
+.include xor_cells.cir
+.param TLINE=100p
+.model nbline ptl(tand=1.2m, vg=2.8m, t=4.2, lambda=90n, thick=200n, height=200n)
+
+* Without losses
+IA   0    a0   PWL(0 0 47p 0 50p 600u 53p 0)
+XA1  a0   a1   dcsfq
+XA2  a1   a2   ptltx
+TA   a2   0    a3  0  Z0=5 TD=TLINE
+XA3  a3   a4   ptlrx
+RA   a4   0    2
+
+* With losses: only the name of the model is new
+IB   0    b0   PWL(0 0 47p 0 50p 600u 53p 0)
+XB1  b0   b1   dcsfq
+XB2  b1   b2   ptltx
+TB   b2   0    b3  0  nbline Z0=5 TD=TLINE
+XB3  b3   b4   ptlrx
+RB   b4   0    2
+
+.tran 0.05p 200p
+.print P(a4) P(b4)
+.print V(a2) V(a3) V(b3)
+.end

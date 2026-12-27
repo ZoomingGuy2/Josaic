@@ -1458,6 +1458,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lossy_lines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lines with losses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1950,6 +1978,34 @@
     
   
     Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.0
   
 
     
@@ -2467,13 +2523,13 @@
 <p>JoSIM provides a C++17 library. Install it as described in the
 <a href="../DEVELOPMENT/#install-the-library">build instructions</a>, then link the CMake
 target <code>josim::josim</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="nb">find_package</span><span class="p">(</span><span class="s">josim</span><span class="w"> </span><span class="s">1.1.0</span><span class="w"> </span><span class="s">CONFIG</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="nb">find_package</span><span class="p">(</span><span class="s">josim</span><span class="w"> </span><span class="s">1.2.0</span><span class="w"> </span><span class="s">CONFIG</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
 <span class="nb">add_executable</span><span class="p">(</span><span class="s">my_simulator</span><span class="w"> </span><span class="s">main.cpp</span><span class="p">)</span>
 <span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">my_simulator</span><span class="w"> </span><span class="s">PRIVATE</span><span class="w"> </span><span class="s">josim::josim</span><span class="p">)</span>
 </code></pre></div>
 <p>Use headers and libraries from the same installation. Shared libraries use ABI
-version 14. Applications built for an earlier ABI must be rebuilt;
-these include versions 0.1.0 and 1.0.0 (ABI 13) and JoSIM 3.1 (ABI 4).</p>
+version 15. Applications built for an earlier ABI must be rebuilt;
+these include version 1.1.0 (ABI 14), versions 0.1.0 and 1.0.0 (ABI 13) and JoSIM 3.1 (ABI 4).</p>
 <h2 id="running-a-circuit">Running a circuit<a class="headerlink" href="#running-a-circuit" title="Permanent link">&para;</a></h2>
 <p>The command-line entry point in
 <a href="https://github.com/ZoomingGuy2/Josaic/blob/master/src/josim.cpp">src/josim.cpp</a>
@@ -2514,6 +2570,10 @@ the stream and clear its error state before reusing it.</p>
 <p><code>Input</code> records the main netlist and its includes to prevent output from
 replacing them. If you fill <code>expNetlist</code> directly, also fill <code>inputFiles</code> for
 any source files that need this protection.</p>
+<p>On Windows, names of files are strings in UTF-8, so that they can have any letters.
+A name that is not valid UTF-8 is read in the code page of the system, as before.
+<code>FileNames::path</code> and <code>FileNames::text</code> convert between these strings and
+<code>std::filesystem::path</code>.</p>
 <h2 id="results-and-timestep-changes">Results and timestep changes<a class="headerlink" href="#results-and-timestep-changes" title="Permanent link">&para;</a></h2>
 <p><code>Simulation::results</code> contains the time axis and retained histories. Explicit
 trace selection retains the values needed for those traces; default output
@@ -2672,7 +2732,7 @@ clock branches, compact device counts, <code>directLayout</code>, <code>independ
 <code>workers</code>, <code>condensedBlocks</code>, <code>symmetricBlocks</code>, <code>symmetricFallbacks</code>,
 <code>nodalFallbacks</code> and <code>vectorizedJunctions</code>. Counts describe the final timestep
 attempt. A fully prescribed block may require no sparse solve at all.</p>
-<p>This version uses ABI 14. Rebuild C++ consumers against matching headers and
+<p>This version uses ABI 15. Rebuild C++ consumers against matching headers and
 libraries. The existing restriction on concurrently running independent public
 <code>Simulation</code> objects still applies because random engines are process-global;
 internal deterministic block workers use independent state and no random draws.</p>

@@ -1456,6 +1456,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lines-too-short-for-losses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lines too short for losses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#noise" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1596,6 +1607,34 @@
     
   
     Microscopic tunnel junctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lossy_lines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lines with losses
   
 
     
@@ -1966,6 +2005,34 @@
     
   
     Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.0
   
 
     
@@ -2446,6 +2513,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#lines-too-short-for-losses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lines too short for losses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#noise" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2650,6 +2728,11 @@ For example, T1|X1|X1 takes 0.1 ps instead of 0.13 ps. Along lines in series suc
 A timestep of 0.01 ps (first value of .tran) keeps every line within 1%. So does the option -A, which uses the exact delays at any timestep.
 </code></pre></div>
 <p>Take the timestep that it suggests, or add <code>-A</code>. The <a href="../guide_lines/">guide about lines</a> explains both.</p>
+<h2 id="lines-too-short-for-losses">Lines too short for losses<a class="headerlink" href="#lines-too-short-for-losses" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>W: Lines shorter than 2.5 timesteps have no losses. That leaves out those of 2 of 14 transmission lines.
+The shortest one, T4, takes 0.15 ps, at a timestep of 0.1 ps. The losses of such a line are small, but they add up if many are in series.
+</code></pre></div>
+<p>These lines have a model with <a href="../lossy_lines/">losses</a>, but are calculated as ideal ones. Use a smaller timestep, or put short pieces in series together into one line.</p>
 <h2 id="noise">Noise<a class="headerlink" href="#noise" title="Permanent link">&para;</a></h2>
 <p>Since version 1.1.0, Josaic looks at the settings before a run with noise starts.</p>
 <div class="messages">

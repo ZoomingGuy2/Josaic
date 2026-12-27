@@ -1458,6 +1458,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lossy_lines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lines with losses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1999,6 +2027,34 @@
     
   
     Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.0
   
 
     
@@ -2896,8 +2952,8 @@ I_{\phi}
 <h3 id="transmission-line">Transmission Line<a class="headerlink" href="#transmission-line" title="Permanent link">&para;</a></h3>
 <center><img src="../img/josim_tx.svg" alt="Basic Ideal Transmission Line Element" style="width:400px" /></center>
 
-<p>A transmission line is, at present, simply a delay element where the delay (<span class="arithmatex">\(T_{D}\)</span>) and impedance (<span class="arithmatex">\(Z_{0}\)</span>) define the length of the transmission line.</p>
-<p>At present we model the transmission line as an ideal element without any losses. We will in future implement a more accurate model of the transmission line.</p>
+<p>A transmission line is simply a delay element where the delay (<span class="arithmatex">\(T_{D}\)</span>) and impedance (<span class="arithmatex">\(Z_{0}\)</span>) define the length of the transmission line.</p>
+<p>This is an ideal element without any losses. A line <a href="../lossy_lines/">with losses</a> sends each wave through a filter on the way; its stamps are the same.</p>
 <p>The equations that govern this lossless transmission line are:</p>
 <div class="arithmatex">\[
 V_1(t) = Z_{0}I_{T_{1}} + Z_{0}I_{T_{2}}(t - T_{D}) + V_2(t - T_{D})

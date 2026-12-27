@@ -1532,6 +1532,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lossy_lines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lines with losses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1889,6 +1917,34 @@
     
   
     Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.0
   
 
     
@@ -2352,6 +2408,7 @@ instead of <code>josim-cli</code>. Both programs can be installed side by side. 
   <a href="../not_supported/#what-runs-on-a-slower-engine">rule it out</a>, above all a missing <code>.print</code> line.</li>
 <li><strong><code>-j</code></strong> shares a long simulation of a large circuit among <a href="../cli/#calculation">several threads</a>.</li>
 <li><strong>Two more junction models:</strong> a <a href="../model_limits/#smooth-gap">smooth gap</a> and the <a href="../tunnel_junctions/">microscopic theory</a> of the tunnel current.</li>
+<li><strong><a href="../lossy_lines/">Transmission lines with losses</a></strong>, those of niobium by default.</li>
 <li><strong>More kinds of noise:</strong> quantum noise, shot noise and 1/f noise, with <a href="../noise_sources/">one more line</a> in the netlist.</li>
 <li><strong><code>-A</code></strong> uses the exact delays of transmission lines instead of rounding them to whole timesteps. The
   <a href="../guide_lines/">guide about lines</a> shows when that matters.</li>
@@ -2364,7 +2421,7 @@ instead of <code>josim-cli</code>. Both programs can be installed side by side. 
   coupling factor.</li>
 </ul>
 <p>Threads on the new engine, the two junction models, the additional noise with its warnings, and the reports of mistakes in a netlist came with
-version 1.1.0.</p>
+version 1.1.0, and transmission lines with losses with version 1.2.0.</p>
 <p>The old options <code>-p</code> and <code>-x</code> do not exist any more. If you come from JoSIM 3.0 or older, <a href="../compatibility/">Updating</a> lists what
 changed since then.</p>
 <p>Now that a run takes less time, the best use of it is usually <a href="../guide_timestep/">a smaller timestep</a>.</p>

@@ -1554,6 +1554,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lossy_lines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lines with losses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1911,6 +1939,34 @@
     
   
     Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.0
   
 
     
@@ -2397,7 +2453,7 @@ ROUT d    0    2
 .end
 </code></pre></div>
 <p><code>T1 b 0 c 0 Z0=5 TD=TLINE</code> is a line without losses. Its first two nodes are one end, the other two are the other end; the second node of each pair is the ground
-conductor. <code>Z0</code> is the impedance and <code>TD</code> the delay. A line that is not matched reflects a part of the pulse, and the simulation shows it.</p>
+conductor. <code>Z0</code> is the impedance and <code>TD</code> the delay. For lines of a centimetre or more, <a href="../lossy_lines/">losses</a> are worth a look. A line that is not matched reflects a part of the pulse, and the simulation shows it.</p>
 <h2 id="rounding">Rounding<a class="headerlink" href="#rounding" title="Permanent link">&para;</a></h2>
 <p>At a timestep of 0.2 ps, the delay of 8.3 ps becomes 8.4 ps, and the pulse leaves the receiver 0.1 ps late: at 71.10 ps instead of 70.98 ps. At 0.1 or
 0.05 ps the delay is a whole number of steps, and nothing is rounded.</p>
