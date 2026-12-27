@@ -39,7 +39,6 @@ Every netlist runs, but these cannot use the fast engine:
 |---|---|---|
 | No `.print`, `.plot` or `.save`, so every signal is recorded | `records every unknown` | Print what you need |
 | Voltage mode, `-a 0` | nothing | Leave the option out |
-| `-A` with a delay that is not a whole number of timesteps | `line delay between steps` | [Choose a timestep that divides the delays](guide_lines.md#what-to-do) |
 | More than 200 junctions above their gap voltage at the same time | `too many junctions beyond their gap at once` | Often a sign of a wrong bias |
 | Controlled sources (`E`, `F`, `G`, `H`) | `controlled sources` | |
 | Sources with random values, such as `NOISE(…)` | `random source` | For the noise of resistors and junctions use `.temp`, which is fast |

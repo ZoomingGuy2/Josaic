@@ -205,24 +205,18 @@ struct LineState {
         }
         const double previous1=(4.0/3.0)*n1_1_-(1.0/3.0)*n2_1_;
         const double previous2=(4.0/3.0)*n1_2_-(1.0/3.0)*n2_2_;
-        const double target=static_cast<double>(sample-1)-delaySteps;
         double new0=0.0,new1=0.0;
         if (subStep) {
-            if (target >= 0.0) {
-                const double alpha=delaySteps;
-                const double beta=1.0-alpha;
-                const double old0=outgoing?(*outgoing)[0]:0.0;
-                const double old1=outgoing?(*outgoing)[1]:0.0;
-                const double u0=2.0*phase1-2.0*previous1-alpha*old1;
-                const double u1=2.0*phase2-2.0*previous2-alpha*old0;
-                const double denominator=1.0-beta*beta;
-                new0=(u0-beta*u1)/denominator;
-                new1=(u1-beta*u0)/denominator;
-            } else {
-                new0=2.0*phase1-2.0*previous1;
-                new1=2.0*phase2-2.0*previous2;
-            }
-        } else if (target >= 0.0) {
+            const double alpha=delaySteps;
+            const double beta=1.0-alpha;
+            const double old0=outgoing?(*outgoing)[0]:0.0;
+            const double old1=outgoing?(*outgoing)[1]:0.0;
+            const double u0=2.0*phase1-2.0*previous1-alpha*old1;
+            const double u1=2.0*phase2-2.0*previous2-alpha*old0;
+            const double denominator=1.0-beta*beta;
+            new0=(u0-beta*u1)/denominator;
+            new1=(u1-beta*u0)/denominator;
+        } else {
             const double alpha=delaySteps-std::floor(delaySteps);
             const double old0=outgoing?(*outgoing)[0]:0.0;
             const double old1=outgoing?(*outgoing)[1]:0.0;
@@ -230,9 +224,6 @@ struct LineState {
             const double in1=incoming?(*incoming)[1]:0.0;
             new0=2.0*phase1-2.0*previous1-(alpha*old1+(1.0-alpha)*in1);
             new1=2.0*phase2-2.0*previous2-(alpha*old0+(1.0-alpha)*in0);
-        } else {
-            new0=2.0*phase1-2.0*previous1;
-            new1=2.0*phase2-2.0*previous2;
         }
         if (outgoing) {
             (*outgoing)[0]=new0;
@@ -250,10 +241,10 @@ struct LineState {
             rhs[ports[1].row]=history2+(alpha/denominator)*(new0+beta*new1);
         } else {
             double incoming0=0.0,incoming1=0.0;
-            if (sample>=delay && incoming) {
+            if (sample+1>=delay) { // the newer of the two waves may be the first one
                 const double alpha=delaySteps-std::floor(delaySteps);
-                incoming0=alpha*(*incoming)[1]+(1.0-alpha)*(newer?(*newer)[1]:0.0);
-                incoming1=alpha*(*incoming)[0]+(1.0-alpha)*(newer?(*newer)[0]:0.0);
+                incoming0=alpha*(incoming?(*incoming)[1]:0.0)+(1.0-alpha)*(newer?(*newer)[1]:0.0);
+                incoming1=alpha*(incoming?(*incoming)[0]:0.0)+(1.0-alpha)*(newer?(*newer)[0]:0.0);
             }
             rhs[ports[0].row]=history1+incoming0;
             rhs[ports[1].row]=history2+incoming1;

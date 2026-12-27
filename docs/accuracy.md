@@ -149,8 +149,7 @@ of these lines add up to more than 0.1 ps and more than one timestep. It suggest
 every line within 1%, or `-A`. JoSIM rounds without a message.
 
 With `-A` Josaic uses the exact delays at any step. It interpolates the recorded wave, and
-solves for the present sample where a line is shorter than one step. If a delay is not a
-multiple of the step, such a run uses the [previous engine](performance.md#block-solver).
+solves for the present sample where a line is shorter than one step.
 
 ### RSFQ adder with 241 lines
 
@@ -186,7 +185,7 @@ segments delays the clock by 28.1 ps at the output gates. That explains the firs
 | 0.001 ps | whole steps | reference |  | about 6 min |
 
 "Off by" is the median over all output pulses, measured against the run at 0.001 ps, where
-every delay is a whole number of steps. "Bits that differ" counts the output bits, out of 396, that are not those
+every delay is a whole number of steps. The run with `-A` used the [previous engine](performance.md#block-solver); the present one is faster. "Bits that differ" counts the output bits, out of 396, that are not those
 of that run. The [next section](#circuits-that-decide-by-a-hair) explains why this number does not go
 to zero.
 

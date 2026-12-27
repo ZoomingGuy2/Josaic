@@ -94,6 +94,11 @@ class Reduction {
     struct Merged { real resistor = 0, capacitor = 0, c1 = 0, c2 = 0; };                           // shunts inside a junction branch
     std::vector<Place> place, farPlace;                     // farPlace: second ports of lines
     std::vector<int> farIndex, noiseOf;
+    // ---- lines shorter than a step
+    struct Memory { real Y = 0, k[3] = {0, 0, 0}; };        // of a branch: current = Y * phase - J, see Branch::memory
+    struct Section { int branch = -1, sign = 1; Memory own; };
+    std::unordered_map<size_t, std::array<std::vector<Section>, 2>> sectionsOf; // per device and port: what adds up to its current
+    std::map<std::pair<uint64_t, double>, int> sectionAt;
     std::vector<Merged> merged;
     std::vector<Terms> branchNoise;                         // per branch: the noise added to its J
     std::unordered_map<uint64_t, int> junctionAt, capacitorAt, resistorAt, portAt;
@@ -272,13 +277,79 @@ class Reduction {
         }
     }
 
+    // A line shorter than a step. Its waves arrive within the step, so what arrives is interpolated between the wave that
+    // left in the last step and the one that leaves now, and that depends on what arrives at the other end. The sum and
+    // the difference of the voltages at both ends know nothing of each other, though, and each has a wave that only
+    // meets itself. With d the delay in steps, D the step of the BDF2 formula and S that wave, the currents are
+    //     sum:         Y r (D - S before),  S = 2 D / (2 - d) - r (S before),  r = d / (2 - d)
+    //     difference:  Y ((2 - d) D / d + (S before)),  S = 2 D / d + (S before).
+    // The first is the capacitance of the line. The second is its inductance; its S adds up D, which is known without
+    // a sum: 2 / d * (P0 - P1 / 3). Branches between the terminals can carry both, and none of them has to wait for another.
+    Section section(int op, int on, const Memory& m, double gain, double decay) {
+        if (op == on) { return {}; }
+        const bool fixed = root[op] == root[on];
+        const int p = fixed ? ground : root[op], n = fixed ? ground : root[on];
+        const Terms t = difference(op, on);
+        const auto add_to = [&](Branch& b) { b.Y += m.Y; for (int j = 0; j < 3; ++j) { b.memory[j] += m.k[j]; } };
+        const bool joins = t.empty() && !fixed;
+        if (!t.empty()) { inject(p, n, asSignals(t, SignalKind::Phase, 1), -m.Y); }
+        if (joins) { if (const auto it = sectionAt.find({between(p, n), decay}); it != sectionAt.end()) { add_to(net.branches[it->second]); return {it->second, orientation(it->second, p), m}; } }
+        Branch b;
+        b.kind = BranchKind::Section;
+        b.positive = p; b.negative = n;
+        b.gain = gain; b.decay = decay;
+        if (!t.empty()) { b.phaseOffset = asSignals(t, SignalKind::Phase, 1); }
+        add_to(b);
+        const int id = add_branch(std::move(b));
+        if (joins) { sectionAt.emplace(std::pair(between(p, n), decay), id); }
+        return {id, 1, m};
+    }
+    void add_sections(size_t k, const TransmissionLine& d, real Y) {
+        if (!(d.netlistInfo.value_ * d.timeDelay_ >= 1e-3 * Constants::SIGMA)) { throw NotCovered{"line too short"}; } // as for an inductance
+        const real steps = d.delaySteps_, r = steps / (2 - steps);
+        const double gain = static_cast<double>(2 / (2 - steps)), decay = static_cast<double>(r);
+        const Memory sum{Y * r, {4 * Y * r / 3, -Y * r / 3, Y * r}}, difference{Y * (2 - steps) / steps, {Y * (2 - 4 * steps) / (3 * steps), Y / 3, 0}};
+        const auto half = [](const Memory& a, const Memory& b, int sign) { // of a + b or a - b
+            Memory m{(a.Y + sign * b.Y) / 2, {}};
+            for (int j = 0; j < 3; ++j) { m.k[j] = (a.k[j] + sign * b.k[j]) / 2; }
+            return m;
+        };
+        const Memory self = half(difference, sum, 1), across = half(difference, sum, -1), back = half(sum, difference, -1); // back: -across
+        const int op[] = {node(d.indexInfo.posIndex_), node(d.posIndex2_)}, on[] = {node(d.indexInfo.negIndex_), node(d.negIndex2_)};
+        auto& of = sectionsOf[k];
+        const auto part = [&](int side, Section s, int sign) { if (s.branch >= 0) { s.sign *= sign; of[side].push_back(s); } };
+        if (root[on[0]] == root[on[1]] && this->difference(on[0], on[1]).empty()) { // one conductor over a common ground
+            for (const int side : {0, 1}) { part(side, section(op[side], on[side], sum, gain, decay), 1); }
+            const Section s = section(op[0], op[1], across, gain, decay);
+            part(0, s, 1);
+            part(1, s, -1);
+            return;
+        }
+        // The current at one end is self * (voltage there) - across * (voltage at the other end). A product of two voltages is
+        // the same as four branches between their terminals.
+        for (const int side : {0, 1}) {
+            Section s = section(op[side], on[side], self, gain, decay);
+            part(side, s, 1);
+            s.own = across;
+            part(1 - side, s, -1);
+        }
+        if (op[0] == on[0] || op[1] == on[1]) { return; }
+        section(op[0], op[1], across, gain, decay);
+        section(on[0], on[1], across, gain, decay);
+        section(op[0], on[1], back, gain, decay);
+        section(on[0], op[1], back, gain, decay);
+    }
+
     void add_lines() {
         for (const auto k : c.txIndices) {
             const auto& d = std::get<TransmissionLine>(c.devices[k]);
-            if (d.fractionalDelay_ || d.timestepDelay_ < 1) { throw NotCovered{"line delay between steps"}; }
             const real Y = 1 / ((real(2) * h / 3) * (d.netlistInfo.value_ / sigma));
+            if (d.subStepDelay_) { add_sections(k, d, Y); continue; }
+            if (!d.fractionalDelay_ && d.timestepDelay_ < 1) { throw NotCovered{"line without a delay"}; }
             const int line = static_cast<int>(net.lineDelay.size());
-            net.lineDelay.push_back(d.timestepDelay_);
+            const double whole = std::floor(d.delaySteps_);
+            net.lineDelay.push_back(d.fractionalDelay_ ? static_cast<int64_t>(whole) + 1 : d.timestepDelay_);
+            net.lineShare.push_back(d.fractionalDelay_ ? d.delaySteps_ - whole : 0);
             for (const int side : {0, 1}) {
                 const int op = node(side ? d.posIndex2_ : d.indexInfo.posIndex_), on = node(side ? d.negIndex2_ : d.indexInfo.negIndex_);
                 const bool fixed = root[op] == root[on];
@@ -742,6 +813,18 @@ class Reduction {
         const auto& device = c.devices[k];
         if (std::holds_alternative<Inductor>(device)) { coil_current(o, coilOf[k], factor * coilSign[k]); return; }
         if (withNoise && !farSide && noiseOf[k] >= 0) { add(o.noise, noiseOf[k], factor); }
+        if (const auto parts = sectionsOf.find(k); parts != sectionsOf.end()) { // a line shorter than a step
+            for (const auto& s : parts->second[farSide]) { // P1 is 4 P0 - 3 H, with H the history of the step
+                const real t = factor * s.sign;
+                BranchWeights u;
+                u.phase = static_cast<double>(t * s.own.Y);
+                u.past = static_cast<double>(3 * t * s.own.k[1]);
+                u.rate1 = -static_cast<double>(t * (s.own.k[0] + 4 * s.own.k[1]));
+                u.wave = -static_cast<double>(t * s.own.k[2]);
+                o.inside.push_back({s.branch, u});
+            }
+            return;
+        }
         const Place& w = farSide ? farPlace[farIndex[k]] : place[k];
         add(o.sources, w.sources, factor);
         if (w.branch < 0) { return; }

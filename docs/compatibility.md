@@ -9,6 +9,7 @@ What can differ:
 - Some mistakes in a netlist that went unnoticed are [errors or warnings](messages.md#errors-in-the-netlist) now.
 - [`.spread`](syntax.md#spread) also reaches junctions without `area=` and `ic=`. Such netlists get other random values for a seed.
 - Inductors coupled with a factor of exactly 1 or -1 give right results now.
+- With `-A`, a circuit that already carries current at time 0 no longer loses a small part of the first wave in its lines.
 
 C++ applications have to be compiled again, because the ABI is now version 14, and those that ask for version 1.0.0 in `find_package`
 can ask for 1.1.0.

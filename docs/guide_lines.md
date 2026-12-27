@@ -41,12 +41,9 @@ A timestep of 0.01 ps (first value of .tran) keeps every line within 1%. So does
 
 | | How | Price |
 |---|---|---|
-| **A timestep that divides the delays** | Here 0.13, 0.065 or 0.01 ps | More steps, but the fast engine works |
-| **`-A`** | `josaic -A -o result.csv clock_line.cir` | Any timestep is right. If a delay is not a whole number of steps, a slower engine does the work |
+| **A timestep that divides the delays** | Here 0.13, 0.065 or 0.01 ps | More steps |
+| **`-A`** | `josaic -A -o result.csv clock_line.cir` | Any timestep is right. Steps take longer if lines are shorter than one, up to about three times |
 | **Rounder delays** | If you choose them yourself, use multiples of your timestep | None |
-
-`-V 1` shows which engine ran: a line that begins with `Domains` for the fast one, or
-`Domain solver not used: line delay between steps`.
 
 Three more things to know:
 

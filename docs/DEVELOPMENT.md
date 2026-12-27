@@ -167,6 +167,7 @@ solver. They are not part of the default build or of CTest.
 cmake --build build/dev --target josim-domain-fuzz
 build/dev/test/josim-domain-fuzz --count 20000 --jobs 8
 build/dev/test/josim-domain-fuzz --count 20000 --jobs 4 --threads 3 # one thread against several
+build/dev/test/josim-domain-fuzz --count 20000 --jobs 8 --exact     # with -A and delays between timesteps
 ```
 
 Repeat it with `--low-gaps`, `--large`, `--everything` and `--recording`;

@@ -30,6 +30,7 @@
 #include <map>
 #include <memory>
 #include <numeric>
+#include <tuple>
 
 using namespace JoSIM;
 
@@ -274,7 +275,7 @@ class Engine {
         for (const auto& g : groups) { widest = std::max<size_t>(widest, 4 * (g.R + g.S) + 8); }
         for (const auto& u : plan.uppers) { widest = std::max<size_t>(widest, 4 * (packets(static_cast<int>(u.unknowns.size())) + packets(static_cast<int>(u.boundary.size())))); }
         zeros = make_buffer(std::max(widest, 2 * net.lineDelay.size() + 8));
-        for (auto& w : waves) { w.in = zeros.get(); }
+        for (auto& w : waves) { w.in = w.newer = zeros.get(); }
         for (int k = 0; k < count; ++k) {
             Group& g = groups[k];
             const double* q = operators.get();
@@ -337,28 +338,29 @@ class Engine {
     };
     std::vector<int> localScratch;
 
-    // Lines with the same delay share a ring. Their ports are numbered in the order in which they send.
+    // Lines with the same delay share a ring, those with a delay between two steps one of their own. Their ports are numbered in the order in which they send.
     std::vector<size_t> build_lines() {
         const size_t lines = net.lineDelay.size();
         std::vector<int> order(lines), first(lines, std::numeric_limits<int>::max());
         std::iota(order.begin(), order.end(), 0);
         int seen = 0;
         for (int k = 0; k < plan.withLines; ++k) { for (const int i : plan.groups[k].leaves) { for (const int b : plan.leaves[i].branches) { if (const int port = net.branches[b].port; port >= 0) { int& f = first[port / 2]; f = std::min(f, seen++); } } } }
-        std::sort(order.begin(), order.end(), [&](int a, int b) { return std::pair(net.lineDelay[a], first[a]) < std::pair(net.lineDelay[b], first[b]); });
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return std::tuple(net.lineDelay[a], net.lineShare[a] != 0, first[a]) < std::tuple(net.lineDelay[b], net.lineShare[b] != 0, first[b]); });
         std::vector<Port> place(2 * lines);
         scratch = make_buffer(2 * lines + 8);
         for (size_t b = 0; b < lines;) {
             const int64_t delay = net.lineDelay[order[b]];
+            const bool between = net.lineShare[order[b]] != 0;
             size_t e = b;
-            while (e < lines && net.lineDelay[order[e]] == delay) { ++e; }
-            Wave w{nullptr, static_cast<int>(2 * (e - b)), delay, scratch.get(), nullptr};
-            if (delay < steps) { rings.push_back(make_buffer(static_cast<size_t>(delay) * w.ports)); w.ring = rings.back().get(); }
+            while (e < lines && net.lineDelay[order[e]] == delay && (net.lineShare[order[e]] != 0) == between) { ++e; }
+            Wave w{nullptr, static_cast<int>(2 * (e - b)), delay, between, scratch.get(), nullptr, nullptr};
+            if (delay < steps + between) { rings.push_back(make_buffer(static_cast<size_t>(delay) * w.ports)); w.ring = rings.back().get(); }
             for (size_t k = b; k < e; ++k) { for (const int side : {0, 1}) { place[2 * order[k] + side] = {static_cast<int>(waves.size()), static_cast<int>(2 * (k - b)) + side, static_cast<int>(2 * (k - b)) + 1 - side}; } }
             waves.push_back(w);
             ringAt.push_back(0);
             b = e;
         }
-        waves.push_back({nullptr, 2, 0, scratch.get(), nullptr}); // for lanes without a port
+        waves.push_back({nullptr, 2, 0, false, scratch.get(), nullptr, nullptr}); // for lanes without a port
         std::vector<size_t> portsOf;
         for (const auto& p : plan.groups) {
             const size_t at = ports.size();
@@ -671,12 +673,13 @@ class Engine {
         for (const auto& t : w.branches) {
             const double* z = g.state + 4 * t.state + t.lane;
             const bool ring = is_junction(t.kind) || t.kind == PlainCapacitor;
-            const double J = ring ? z[16] : is_line(t.kind) ? z[8] : z[4], phase = t.a * g.phase[4 * t.row + t.lane] + t.b * J;
+            const double J = ring ? z[16] : is_line(t.kind) ? z[8] : t.kind == LineSection ? z[12] : z[4], phase = t.a * g.phase[4 * t.row + t.lane] + t.b * J;
             double value = t.w.phase * phase + t.w.J * J;
             if (ring) {
                 const double a = z[4 * (turn & 3)], b = z[4 * ((turn - 1) & 3)], c = z[4 * ((turn - 2) & 3)], d = z[4 * ((turn - 3) & 3)];
                 value += t.w.past * ((4 * a - b) / 3) + t.w.rate1 * (a - (4 * b - c) / 3) + t.w.rate2 * (b - (4 * c - d) / 3);
             } else if (is_line(t.kind)) { value += t.w.past * z[12] + t.w.wave * z[16]; }
+            else if (t.kind == LineSection) { value += t.w.rate1 * z[0] + t.w.past * z[4] + t.w.wave * z[8]; }
             slotValue[t.slot] = value;
         }
     }
@@ -730,6 +733,10 @@ class Engine {
         segmentsStale = true;
         watched[k] = 0;
         count_busy(k, 1);
+    }
+    bool hears_new_waves(const Context& c, int k) const {
+        const Layout& l = *plan.groups[k].layout;
+        return (l.between ? repeat_waves<true> : repeat_waves<false>)(c, groups[k].port, l.ports, heldWaves.get() + heldAt[k], limit[k]);
     }
     void put_to_rest() { // once the step is complete
         // The state has settled with the separator values of the last step. If they move just now, so will the state.
@@ -889,13 +896,7 @@ class Engine {
     void turn_rings(int64_t step) {
         if (step <= 0) { return; }
         std::memset(context->begun, 255, sizeof context->begun);
-        for (size_t k = 0; k < ringAt.size(); ++k) {
-            Wave& w = waves[k];
-            if (!w.ring) { continue; }
-            w.out = w.ring + ringAt[k] * w.ports; // the last step leaves here; what left `delay` steps before the coming one arrives
-            if (++ringAt[k] == w.delay) { ringAt[k] = 0; }
-            w.in = w.ring + ringAt[k] * w.ports;
-        }
+        for (size_t k = 0; k < ringAt.size(); ++k) { if (waves[k].ring) { waves[k].turn(ringAt[k]); } }
     }
 
     void solve_separators() {
@@ -1094,7 +1095,7 @@ class Engine {
         if (plan.withLines) {
             for (size_t z = 0; z < resting.size();) {
                 const int k = resting[z];
-                if (k >= plan.withLines || !repeat_waves(c, groups[k].port, plan.groups[k].layout->ports, heldWaves.get() + heldAt[k], limit[k])) { ++z; continue; }
+                if (k >= plan.withLines || !hears_new_waves(c, k)) { ++z; continue; }
                 wake(k);
                 if (k < plan.near) { groups[k].finish(c.X, groups[k]); }
             }
@@ -1384,9 +1385,7 @@ class Engine {
             Wave& w = l.waves[k];
             if (!w.ring) { continue; }
             int64_t at = l.turned == now.step - 1 && l.turned > 0 ? l.ringAt[k] : (now.step - 1) % w.delay;
-            w.out = w.ring + at * w.ports;
-            if (++at == w.delay) { at = 0; }
-            w.in = w.ring + at * w.ports;
+            w.turn(at);
             l.ringAt[k] = at;
         }
         l.turned = now.step;
@@ -1526,7 +1525,7 @@ class Engine {
             Context& c = *context;
             for (size_t z = 0; z < resting.size();) {
                 const int k = resting[z];
-                if (k >= plan.withLines || !repeat_waves(c, groups[k].port, plan.groups[k].layout->ports, heldWaves.get() + heldAt[k], limit[k])) { ++z; continue; }
+                if (k >= plan.withLines || !hears_new_waves(c, k)) { ++z; continue; }
                 wake(k);
                 if (k < plan.near) { groups[k].finish(c.X, groups[k]); }
             }
