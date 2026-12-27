@@ -308,6 +308,15 @@ void refusals() {
                                   "level=3, nterms=17", "level=3, nterms=8.5", "level=3, tc=4, t=4.2", "level=3, gwidth=1u"}) {
         require(refused(".model m jj(" + bad + ", icrit=0.1m)\n" + rest), bad + " is accepted");
     }
+    // What only shows when the junction is made, with the reason in the message
+    const auto reason = [](const std::string& deck) -> std::string { try { (void)domains(deck); } catch (const std::exception& error) { return error.what(); } return "accepted"; };
+    const auto expect = [&](const std::string& model, const std::string& word, const std::string& why) {
+        const std::string deck = ".model m jj(level=3, vg=2.8m, icrit=0.1m, cap=0.07p" + model + ")\nB1 1 0 m " + word + rest.substr(rest.find('\n')), said = reason(deck);
+        require(said.find(why) != std::string::npos, model + word + ": " + said);
+    };
+    expect("", "gc=1", "GC= does not work with LEVEL=3");
+    expect("", "icnoise=noise(1p 0 1p)", "ICNOISE= does not work with LEVEL=3");
+    expect(", nterms=5, smf=0.0001", "", "would supply energy at some voltages");
 }
 
 } // namespace
