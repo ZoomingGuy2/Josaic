@@ -20,13 +20,13 @@
 
 namespace JoSIM::domains {
 
-enum MemberKind { PlainJunction, PlainCapacitor, PlainResistor, FarLine, ShortLine, OffsetJunction, memberKinds };
-constexpr unsigned rowFlag[memberKinds] = {Junction, Capacitor, Resistor, Line, NearLine, Junction | Shifted};
-constexpr bool is_junction(int kind) { return kind == PlainJunction || kind == OffsetJunction; }
+enum MemberKind { PlainJunction, PlainCapacitor, PlainResistor, FarLine, ShortLine, OffsetJunction, TunnelJunction, memberKinds };
+constexpr unsigned rowFlag[memberKinds] = {Junction, Capacitor, Resistor, Line, NearLine, Junction | Shifted, Tunnel};
+constexpr bool is_junction(int kind) { return kind == PlainJunction || kind == OffsetJunction || kind == TunnelJunction; }
 constexpr bool is_line(int kind) { return kind == FarLine || kind == ShortLine; }
 
 // A branch as part of a domain, with its coefficients ready for the time loop.
-struct Member { int kind, pair; bool driven; double k[3], critical, a, b, offset, advance, subgap; };
+struct Member { int kind, pair; bool driven; double k[3], critical, a, b, offset, advance, subgap; int tunnel = -1; };
 struct Domain {
     int n = 0, inner = 0, s = 0;                  // pairs, inner vertices, boundary vertices
     std::vector<Member> members;
@@ -73,6 +73,10 @@ struct Plan {
     std::vector<int> upperOf, innerOf, seenBy;    // per vertex: its upper block; the leaf it is inside of; a leaf that touches it
     std::vector<int> leafOfPair;
     std::map<std::array<int, 3>, Layout> layouts;
+    // Tunnel junctions: what the four lanes of a packet use (entries of Network::tunnels), for every combination there is.
+    std::vector<std::shared_ptr<const TunnelTable>> tunnels;
+    std::vector<std::array<int, 4>> tunnelSets;
+    TunnelSize size_of(const std::array<int, 4>& set) const;
     std::vector<GroupPlan> groups;                // with one-step lines first, then with other lines, then the rest
     int near = 0, withLines = 0;                  // number of groups up to the end of the first and second kind
     int separators = 0, levels = 0, stacks = 0;

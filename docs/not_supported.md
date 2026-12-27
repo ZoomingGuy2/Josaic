@@ -20,8 +20,8 @@ run on a slower engine.
 - **Lines with losses.** A transmission line has a delay and an impedance and nothing else.
 - **Temperature dependence.** The parameters `T`, `TC` and `D` of a junction model change its critical current. Everything else stays as you give it, and nothing
   heats up during the run.
-- **Junction physics beyond the resistively shunted model with a gap.** The current through a junction follows its present voltage and phase. Frequency-dependent
-  tunnel currents as in the microscopic theory are not included, and the phase [cannot tunnel through a barrier](noise_sources.md#what-is-not-modelled).
+- **Some junction physics.** By default the current through a junction follows its present voltage and phase. The frequency-dependent tunnel currents of the
+  microscopic theory need [`LEVEL=3`](tunnel_junctions.md) in the model. The phase [cannot tunnel through a barrier](noise_sources.md#what-is-not-modelled).
 - **Inductance from a layout.** The inductors have the values that you write; extract them with another program.
 
 ## Netlist language
@@ -43,7 +43,7 @@ Every netlist runs, but these cannot use the fast engine:
 | More than 200 junctions above their gap voltage at the same time | `too many junctions beyond their gap at once` | Often a sign of a wrong bias |
 | Controlled sources (`E`, `F`, `G`, `H`) | `controlled sources` | |
 | Sources with random values, such as `NOISE(…)` | `random source` | For the noise of resistors and junctions use `.temp`, which is fast |
-| Junctions with a gate, with `T`, `TC` or `D`, with several harmonics in `CPR`, or with `ICNOISE=` | `general junction model` | |
+| Junctions with a gate, with `T`, `TC` or `D` in the default model, with several harmonics in `CPR`, or with `ICNOISE=` | `general junction model` | |
 | Inductors that are coupled with a factor of exactly 1 or -1 | `perfectly coupled inductors` | A factor such as 0.9999 |
 | Inductors with `ALPHA=`, capacitors with `IC=` | `nonlinear inductor`, `initial voltage of a capacitor` | |
 | A processor without AVX2 | `needs a CPU with AVX2 and FMA` | |

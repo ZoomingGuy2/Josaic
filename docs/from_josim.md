@@ -18,9 +18,10 @@ At the same timestep you get the same waveforms; the page [Accuracy](accuracy.md
 - **Mistakes in a netlist** that used to go unnoticed are reported, such as [words without effect](messages.md#words-without-effect) or an impossible
   coupling factor.
 - **`-j`** shares a long simulation of a large circuit among [several threads](cli.md#calculation).
+- **Two more junction models:** a [smooth gap](model_limits.md#smooth-gap) and the [microscopic theory](tunnel_junctions.md) of the tunnel current.
 - **More kinds of noise:** quantum noise, shot noise and 1/f noise, with [one more line](noise_sources.md) in the netlist.
 
-The last three and the warnings about noise settings are newer than version 1.0.0; until the next release,
+The last four and the warnings about noise settings are newer than version 1.0.0; until the next release,
 [build Josaic yourself](install.md#build-it-yourself) to use them.
 
 The old options `-p` and `-x` do not exist any more. If you come from JoSIM 3.0 or older, [Updating](compatibility.md) lists what
@@ -43,7 +44,8 @@ There is no `.measure`, no `.dc` or `.ac` and no script language; do such things
 | `I1 0 1 100u ac 1` | `I1 0 1 100u`. `ac 1` has no effect, but in version 1.0.0 it makes 1 A of this source |
 | `lser=`, `lsh=`, `vshunt=` on a junction or in a model | Write these inductors and shunt resistors as components of their own |
 | `temp_k=4.2` on a junction | `temp=4.2` |
-| `rtype=` 0 to 4 | `rtype=` 0 or 1. The parameters `cct` and `icon` are ignored with a warning, like all unknown ones |
+| `rtype=` 0 to 4 | `rtype=` 0, 1 or 2, with the [same smooth curve](model_limits.md#smooth-gap) for 2. The parameters `cct` and `icon` are ignored with a warning, like all unknown ones |
+| `level=3`, the tunnel junction model | `level=3` too, but [the parameters differ](tunnel_junctions.md#parameters-for-wrspice) |
 | Values that the model line leaves out | The defaults differ. Write all of `vg`, `icrit`, `cap`, `r0`, `rn` and `delv` |
 | `.options`, `.ic`, `.global`, `.measure`, `.control` with `run` | Not known: take them out. Commands such as `.print` may stay in `.control` … `.endc` |
 | `uic` after `.tran` | Is ignored. The circuit starts from zero, with [some time to settle](syntax.md#start-up) before time 0 |

@@ -2,7 +2,7 @@
 
 ## Junction model domains {#model-domains}
 
-Model values must be finite. RTYPE is exactly 0 or 1; RN, R0, DELV, ICFCT,
+Model values must be finite. RTYPE is exactly 0, 1 or 2; RN, R0, DELV, ICFCT,
 GWIDTH and TC are positive. C can be zero. D is in [0,1]. The ordinary sinusoidal
 model permits signed or zero Ic. The temperature-dependent CPR additionally
 requires positive Ic and `0<=T<TC`. Effective junction area must be positive;
@@ -23,6 +23,30 @@ Instance `TEMP=`/global `.temp` controls thermal noise separately; it does not
 create a temperature trajectory or automatically switch superconductivity at Tc.
 
 An invalid model or non-finite solved state stops the simulation with an error.
+
+## Smooth gap (`RTYPE=2`) {#smooth-gap}
+
+With `RTYPE=1` the quasiparticle current consists of three straight lines: the subgap leakage V/R0, the
+transition of width DELV, and V/RN. `RTYPE=2` replaces them by one smooth curve, for V ≥ 0
+
+$$I(V)=[1-f(V)]\frac{V}{R_0}+f(V)\left[\frac{V}{R_N}-\frac{1-ICFCT}{2}\frac{V_g}{R_N}\right],\qquad f(V)=\frac{1}{1+e^{-2(V-V_g)/DELV}}$$
+
+and the opposite for V < 0.
+
+```text
+.model jj1 jj(rtype=2, vg=2.8m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16)
+```
+
+- This is the curve of `RTYPE=2` in WRspice: measured with version 4.3.25 between 0 and 4 mV, its current differs
+  by less than 0.5 µA at 100 µA critical current, which is the resolution of the voltage steps.
+- Far above the gap the current runs parallel to V/RN and a little below it. With `RTYPE=1` it is V/RN there.
+- DELV must not exceed a tenth of VG. More than 7·DELV below the gap the smooth part is under 10⁻⁶ and is left out, so
+  a circuit whose junctions stay below runs as fast as with `RTYPE=1`, and gives the same result.
+- Each step uses the tangent of the curve at the predicted voltage. A step should be short against the time a junction
+  takes to cross the gap.
+- The noise of such a junction is that of its current, I/V instead of the slope of the curve. Shot noise works too.
+- JoSIM up to 2.7 accepted `RTYPE=2`, but it then ignored the gap and kept V/R0 at every voltage. Later versions reject
+  it. A netlist that relied on this gets the same with `RTYPE=0` and RN set to its R0.
 
 ## Capacitor voltage (#109) {#capacitor-voltage}
 

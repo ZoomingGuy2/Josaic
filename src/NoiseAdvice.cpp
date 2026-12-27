@@ -60,7 +60,7 @@ class Surroundings {
         for (const auto k : c.resistorIndices) { const auto& d = std::get<Resistor>(c.devices[k]); add(d.indexInfo.posIndex_, d.indexInfo.negIndex_, false, d.netlistInfo.value_, k); }
         for (const auto k : c.junctionIndices) { // with a shunt that is part of the model; others only move along
             const auto& d = std::get<JJ>(c.devices[k]);
-            if (d.model_.c() > 0 && quality(d, 1 / d.model_.r0()) < ringing) { add(d.indexInfo.posIndex_, d.indexInfo.negIndex_, false, d.model_.r0(), k); }
+            if (d.model_.c() > 0 && quality(d, d.leak()) < ringing) { add(d.indexInfo.posIndex_, d.indexInfo.negIndex_, false, 1 / d.leak(), k); }
         }
         for (const auto k : c.txIndices) {
             const auto& d = std::get<TransmissionLine>(c.devices[k]);
@@ -70,7 +70,7 @@ class Surroundings {
     }
     // Conductance across a junction, at a frequency
     double damping(const JJ& d, size_t index, double omega) const {
-        double sum = 1 / d.model_.r0();
+        double sum = d.leak();
         for (const auto& node : {d.indexInfo.posIndex_, d.indexInfo.negIndex_}) { if (node) { sum += from(*node, index, index, 0, omega, 2); } }
         return sum;
     }
@@ -130,7 +130,7 @@ std::string JoSIM::Noise::advice(const Components& c, const Input& iObj) {
         const double interval = determine_sampling_interval(*d.neb_, step, kinds.quantum);
         // The inductors of a circuit raise the frequency of a junction, typically by a factor of 1.6.
         const double omega = 1.6 * plasma_frequency(d);
-        double conductance = 1 / d.model_.r0();
+        double conductance = d.leak();
         if (quality(d, conductance) > ringing) { if (!around) { around.emplace(c); } conductance = around->damping(d, k, omega); }
         const auto note = [&](Worst& w, double share, double frequency, double enough) {
             if (share >= enough) { return; }

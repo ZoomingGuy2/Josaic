@@ -793,7 +793,7 @@ class CliRegression(unittest.TestCase):
 
     def test_invalid_junction_model_domains(self):
         for assignment, diagnostic in (("RTYPE=1e30", "RTYPE"), ("RTYPE=0.5", "RTYPE"),
-                                       ("RTYPE=2", "RTYPE"), ("D=2", "D must"), ("D=-0.1", "D must"),
+                                       ("RTYPE=3", "RTYPE"), ("D=2", "D must"), ("D=-0.1", "D must"),
                                        ("RN=0", "RN"), ("RN=-1", "RN"), ("R0=0", "R0"),
                                        ("CAP=-0.1p", "CAP"), ("TC=0", "TC"), ("T=-1", "T must"),
                                        ("T=10 TC=9.1", "T must"), ("DELV=0", "DELV"), ("ICFCT=0", "ICFCT")):

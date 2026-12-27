@@ -105,7 +105,7 @@ Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& 
     return r;
 }
 Run reference(const std::string& deck) { return run(deck, [](auto& o) { o.referenceMode = true; }); }
-Run domains(const std::string& deck, double restTolerance = 1e-12) { return run(deck, [&](auto& o) { o.domains = true; o.restTolerance = restTolerance; }); }
+Run domains(const std::string& deck, double restTolerance = 1e-12) { return run(deck, [&](auto& o) { o.domains = true; o.restTolerance = o.tunnelRestTolerance = restTolerance; }); }
 
 void require(bool condition, const std::string& message) { if (!condition) { throw std::runtime_error(message); } }
 
@@ -173,7 +173,7 @@ Run check_passive(const std::string& name, const std::string& deck) {
     const double stop = std::stod(m.str(2)), every = std::stod(m.str(3));
     const auto with = [&](double length, double start, double spacing) {
         const auto deckNow = m.prefix().str() + m.str(1) + std::to_string(length) + "p " + std::to_string(start) + "p " + std::to_string(spacing) + "p" + m.suffix().str();
-        return run(deckNow, [](auto& o) { o.domains = true; o.outputSamplesOnly = true; });
+        return run(deckNow, [](auto& o) { o.domains = true; o.outputSamplesOnly = true; o.tunnelRestTolerance = o.restTolerance; });
     };
     require_same(plain, with(0.45 * stop, 0, every), name + " with an earlier end");
     require_same(plain, with(1.3 * stop, 0, every), name + " with a later end");
@@ -740,6 +740,15 @@ void threads() {
     // Two ticks of the noise per step, one in every second step, and one in 25 steps.
     for (const std::string kinds : {"thermal", "all"}) {
         for (const std::string bandwidth : {"20t", "5t", "0.4t"}) { check_threads("threads, " + kinds + " noise, " + bandwidth, deck + ".temp 4.2\n.option noise=" + kinds + "\n.neb " + bandwidth + "\n" + end); }
+    }
+    // Tunnel junctions, and next to them some with a smooth gap. Shot noise has a filter of its own there, whose states are in
+    // blocks that two threads may have to share.
+    const auto replaced = [](std::string text, const std::string& what, const std::string& with) { const auto at = text.find(what); require(at != std::string::npos, "No model " + what); return text.replace(at, text.find('\n', at) - at, with); };
+    const std::string tunnel = replaced(replaced(models, ".model jb ", ".model jb jj(level=3, vg=2.8m, icrit=0.1m, cap=0.05p, rn=16, r0=160)"),
+                                        ".model jh ", ".model jh jj(rtype=2, vg=0.6m, delv=0.05m, icrit=0.1m, cap=0.07p, r0=160, rn=16)") + mesh(28) + chains;
+    check_threads("threads, tunnel junctions", tunnel + end, 1e-8);
+    for (const std::string kinds : {"shot", "all"}) {
+        for (const std::string bandwidth : {"20t", "5t", "0.4t"}) { check_threads("threads, tunnel junctions with " + kinds + " noise, " + bandwidth, tunnel + ".temp 4.2\n.option noise=" + kinds + "\n.neb " + bandwidth + "\n" + end); }
     }
     // Numbers that fade to almost nothing are cut off at the same place.
     check_threads("threads, fading", models + repeat(40, [](int k) {

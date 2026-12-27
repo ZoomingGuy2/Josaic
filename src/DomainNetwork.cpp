@@ -46,12 +46,20 @@ bool invert(int n, std::vector<real>& a) {
 void NoiseLines::add(const Function::NoiseLine& line, const std::vector<NoiseStage>& stages) {
     from.push_back(line.from);
     to.push_back(line.to);
-    const auto alike = [](const NoiseStage& a, const NoiseStage& b) { return a.gain == b.gain && a.zero == b.zero && a.pole == b.pole; };
+    const auto alike = [](const NoiseStage& a, const NoiseStage& b) { return a.alike(b); };
+    const auto plain = static_cast<size_t>(std::find_if(stages.begin(), stages.end(), [](const NoiseStage& s) { return s.second_order(); }) - stages.begin());
     if (runs.empty() || !std::equal(stages.begin(), stages.end(), runs.back().stages.begin(), runs.back().stages.end(), alike)) {
-        runs.push_back({0, stages, std::vector<std::vector<double>>(stages.size())});
+        runs.push_back({0, stages, std::vector<std::vector<double>>(stages.size()), plain, {}});
     }
-    ++runs.back().count;
-    for (size_t k = 0; k < stages.size(); ++k) { runs.back().state[k].push_back(stages[k].state); }
+    auto& run = runs.back();
+    const size_t lane = run.count++ % shapedAtOnce, block = 2 * shapedAtOnce * (stages.size() - plain);
+    if (lane == 0) { run.shaped.resize(run.shaped.size() + block); }
+    for (size_t k = 0; k < plain; ++k) { run.state[k].push_back(stages[k].state); }
+    for (size_t k = plain; k < stages.size(); ++k) {
+        double* at = run.shaped.data() + run.shaped.size() - block + 2 * shapedAtOnce * (k - plain) + lane;
+        at[0] = stages[k].state;
+        at[shapedAtOnce] = stages[k].state2;
+    }
 }
 
 namespace {
@@ -217,6 +225,11 @@ class Reduction {
             b.c2 = (real(C) / (real(2) * h)) / phasePerVolt;
             b.critical = model.ic() * model.cpr_view().front();
             b.offset = model.phiOff();
+            if (d.tunnel_) {
+                auto& known = net.tunnels;
+                b.tunnel = static_cast<int>(std::find(known.begin(), known.end(), d.tunnel_) - known.begin());
+                if (b.tunnel == static_cast<int>(known.size())) { known.push_back(d.tunnel_); }
+            }
             if (model.rtype() == 1) {
                 if (!(d.lowerB_ > 0)) { throw NotCovered{"junction without a subgap region"}; }
                 b.subgap = static_cast<double>(d.lowerB_ * phasePerVolt);
@@ -228,6 +241,10 @@ class Reduction {
                     b.beyond[1].amplitude = Noise::determine_spectral_amplitude(model.rn(), *d.temp_);
                 }
             }
+            if (model.rtype() == 2) {
+                b.smooth = d.smooth_;
+                b.subgap = static_cast<double>(d.lowerB_ * phasePerVolt);
+            }
             const Terms t = difference(op, on);
             if (!t.empty()) { b.phaseOffset = asSignals(t, SignalKind::Phase, 1); inject(b.positive, b.negative, b.phaseOffset, -b.Y); }
             const int p = b.positive, n = b.negative, id = add_branch(std::move(b));
@@ -235,7 +252,7 @@ class Reduction {
             if (t.empty() && !fixed) { junctionAt.try_emplace(between(p, n), id); }
             if (!d.thermalNoise) { continue; }
             const bool unsteady = d.shot() || drifts;
-            add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(model.r0(), *d.temp_), fixed && !unsteady ? -1 : id, 1);
+            add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(d.leak_resistance(), *d.temp_), fixed && !unsteady ? -1 : id, 1);
             net.branches[id].noise = noiseOf[k];
             if (!unsteady) { continue; }
             Unsteady u;
@@ -244,7 +261,11 @@ class Reduction {
                 u.source = noiseOf[k];
                 u.leak = 1 / model.r0();
                 if (d.shotNoise) { u.second = static_cast<int>(net.second.from.size()); add_numbers(net.second, *d.shotNoise); }
-                else { u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temp_) / static_cast<double>(phasePerVolt); }
+                else {
+                    u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temp_) / static_cast<double>(phasePerVolt);
+                    u.curve = d.noiseCurve_;
+                    if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model_.vg())); }
+                }
             }
             if (drifts) { u.drift = *d.icNoise; }
             net.unsteady.push_back(std::move(u));
@@ -537,9 +558,9 @@ class Reduction {
             const uint64_t key = between(b.positive + 1, b.negative + 1);
             int at = -1;
             if (!alone) { if (const auto it = shared.find(key); it != shared.end()) { at = it->second; } }
-            if (at >= 0 && b.kind == BranchKind::Junction) { // a pair has room for two plain junctions and one with a phase offset
+            if (at >= 0 && b.kind == BranchKind::Junction) { // a pair has room for two plain junctions, two tunnel junctions and one with a phase offset
                 const auto same = std::count_if(net.pairs[at].branches.begin(), net.pairs[at].branches.end(), [&](int q) {
-                    return net.branches[q].kind == BranchKind::Junction && (net.branches[q].offset != 0) == shifted; });
+                    return net.branches[q].kind == BranchKind::Junction && (net.branches[q].offset != 0) == shifted && (net.branches[q].tunnel >= 0) == (b.tunnel >= 0); });
                 if (same >= (shifted ? 1 : 2)) { at = -1; shared.erase(key); }
             }
             if (at < 0) {

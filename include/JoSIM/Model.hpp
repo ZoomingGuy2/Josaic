@@ -30,6 +30,8 @@ class Model {
     double              phiOff_;
     double              gwidth_;
     std::optional<double> kf_;
+    int                 level_ = 1, tunnelTerms_ = 8;
+    double              smoothing_ = 0.008;
     bool                gateWidthSpecified_ = false;
     bool                tDep_;
 
@@ -109,6 +111,21 @@ class Model {
     void                kf(double value) { kf_ = value; }
 
     bool                kfSpecified() const { return kf_.has_value(); }
+
+    // LEVEL=3: the microscopic tunnel junction model, see Tunnel.hpp.
+    bool                microscopic() const { return level_ == 3; }
+
+    int                 level() const { return level_; }
+
+    void                level(int value) { level_ = value; }
+
+    double              smoothing() const { return smoothing_; }
+
+    void                smoothing(double value) { smoothing_ = value; }
+
+    int                 tunnelTerms() const { return tunnelTerms_; }
+
+    void                tunnelTerms(int value) { tunnelTerms_ = value; }
 
     bool                tDep() { return tDep_; }
 

@@ -592,7 +592,7 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
         temp.vn3_ = temp.vn2_;
 
         // ---- Update junction transition (may trigger LU refactor) ----
-        if (model.rtype() == 1) {
+        if (model.rtype() != 0) {
             const bool testLU = temp.update_value(v0);
             if (testLU) {
                 mObj.update_coefficient(j, temp.matrixInfo.nonZeros_.size() - 1, temp.matrixInfo.nonZeros_.back());
@@ -600,6 +600,7 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
             }
         }
         // Apply one sample using the conductance selected for this step.
+        if (temp.noiseCurve_) { temp.follow_voltage(v0); }
         if (temp.thermalNoise) {
             const double noise = temp.noise_current(step);
             if (temp.indexInfo.posIndex_) { b_.at(*temp.indexInfo.posIndex_) -= noise; }
@@ -626,7 +627,8 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
         // ---- RHS2 (junction current equation row) ----
         b_.at(temp.indexInfo.currentIndex_.value())
                 = temp.matrixInfo.nonZeros_.back()
-                  * (temp.supercurrent(temp.phi0_, gateFactor * (1.0 + dIc))
+                  * ((temp.tunnel_ ? model.ic() * (temp.past_.advance(*temp.tunnel_, temp.pn1_, temp.phi0_) + dIc * std::sin(temp.phi0_))
+                                   : temp.supercurrent(temp.phi0_, gateFactor * (1.0 + dIc)))
                      - ((2.0 * model.c()) / stepSize_) * temp.vn1_
                      + (model.c() / (2.0 * stepSize_)) * temp.vn2_ + temp.it_);
 

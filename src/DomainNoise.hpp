@@ -167,7 +167,10 @@ class NoiseAhead {
             size_t at = 0;
             for (auto& run : lines.runs) {
                 const size_t first = std::max(a, at), last = std::min(b, at + run.count);
-                if (first < last) { for (size_t s = 0; s < run.stages.size(); ++s) { filter(run.stages[s], x.last.data() + first, run.state[s].data() + (first - at), last - first); } }
+                if (first < last) {
+                    for (size_t s = 0; s < run.plain; ++s) { filter(run.stages[s], x.last.data() + first, run.state[s].data() + (first - at), last - first); }
+                    if (run.plain < run.stages.size()) { shape(run.stages.data() + run.plain, run.stages.size() - run.plain, x.last.data() + first, run.shaped.data(), first - at, last - at); }
+                }
                 at += run.count;
             }
             if (t + 2 == ticks) { std::copy_n(to, count, x.before.data() + a); }

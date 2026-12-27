@@ -201,6 +201,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
     lm.emplace(s.first.at(0));
     // Set the model for this JJ instance
     set_model(t,t.empty() ? nullptr : find_model(t.back()));
+    if (model_.microscopic()) { set_tunnel(); }
     // Set the phase constant
     if (at_ == AnalysisType::Voltage) {
         // Use the same Josephson scale as the phase-history RHS.
@@ -221,12 +222,19 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
     if (temp_) {
         const double interval = Noise::determine_sampling_interval(*neb_, iObj.transSim.tstep(), iObj.noiseKinds.quantum);
         const auto&  kinds    = iObj.noiseKinds;
-        spAmp_ = Noise::determine_spectral_amplitude(this->model_.r0(), temp_.value());
+        spAmp_ = Noise::determine_spectral_amplitude(leak_resistance(), temp_.value());
         thermalNoise = Function::resistance_noise(*spAmp_, interval, kinds.quantum ? temp_ : std::nullopt);
         if (*temp_ > 0) {
             // With RTYPE=0 the resistance is that of a shunt or of a normal metal, not of a tunnel barrier.
-            shot_ = kinds.shot && model_.rtype() == 1;
+            shot_ = kinds.shot && (model_.rtype() != 0 || tunnel_);
             if (shot_ && kinds.quantum) { shotNoise = Function::resistance_noise(*spAmp_, interval, temp_, NoiseStream::Shot); }
+            if (shot_ && tunnel_) {
+                if (shotNoise) {
+                    const auto shape = tunnel_noise(fluctuations_, interval * model_.vg() / (2 * Constants::SIGMA));
+                    thermalNoise->shape_noise(shape->cosine);
+                    shotNoise->shape_noise(shape->sine);
+                } else { noiseCurve_ = noise_curve(fluctuations_); }
+            }
             if (kinds.flicker && !icNoise && model_.ic() != 0) { icNoise = Function::flicker_noise(model_.kf() * (*temp_ / 4.2), iObj.transSim.tstep()); }
         }
     }
@@ -244,6 +252,12 @@ double JJ::noise_current(double time) {
     const double noise = thermalNoise->value(time);
     if (!shotNoise) { return noise; }
     return noise * std::cos(phi0_ / 2) + shotNoise->value(time) * std::sin(phi0_ / 2);
+}
+
+void JJ::follow_voltage(double v) {
+    const double base = Noise::determine_spectral_amplitude(leak_resistance(), *temp_);
+    spAmp_ = base * std::sqrt(noiseCurve_->at(v / model_.vg()) * Noise::excess(Constants::EV * v / (2 * Constants::BOLTZMANN * *temp_)));
+    thermalNoise->ampValuesRef().at(0) = *spAmp_;
 }
 
 double JJ::subgap_impedance() {
@@ -353,6 +367,37 @@ void JJ::set_model(const tokens_t& t,const Model* model) {
     // Set the transitional conductance value
     gLarge_ = model_.ic() / (model_.icFct() * model_.deltaV());
     if (model_.rtype() == 0) { model_.r0(model_.rn()); }
+    if (model_.rtype() == 2) {
+        smooth_ = {model_.vg(), model_.deltaV() / 2, 1 / model_.r0(), 1 / model_.rn(), (1 - model_.icFct()) / 2 * model_.vg() / model_.rn()};
+        lowerB_ = smooth_.begin();
+        upperB_ = std::numeric_limits<double>::infinity();
+    }
+}
+
+// The tunnel current is that of the normal barrier, as a conductance in the matrix, and a rest that follows from the past.
+void JJ::set_tunnel() {
+    const auto refuse = [&](const std::string& why) { Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION, netlistInfo.label_ + ": " + why); };
+    if (gateIndex_) { refuse("GC= does not work with LEVEL=3"); }
+    if (icNoise) { refuse("ICNOISE= does not work with LEVEL=3"); }
+    const double alpha = model_.t() == 0 ? std::numeric_limits<double>::infinity() : Constants::EV * model_.vg() / (2 * Constants::BOLTZMANN * model_.t());
+    const auto fit = tunnel_fit(alpha, model_.smoothing(), model_.tunnelTerms());
+    if (!fit->passive) { refuse("with these T and SMF, a junction with NTERMS=" + std::to_string(model_.tunnelTerms()) + " would supply energy at some voltages. Use a larger NTERMS or SMF"); }
+    const double gap = Constants::SIGMA * 2 / model_.vg(); // hbar / (e Vg)
+    // Junctions that differ by their area only share a table, so the ratio must not depend on it, not even in the last digit.
+    const double normal = static_cast<double>(static_cast<float>(model_.vg() / (model_.rn() * model_.ic())));
+    tunnel_ = tunnel_table(fit, normal, h_ / gap);
+    past_.rest_at(*tunnel_, 0.0);
+    // R0 is the subgap resistance of the whole junction, which a measured I(V) curve shows. The electrodes account for a
+    // part of that leakage, so only the rest is added. The same reading as that of the TJM of WRspice.
+    const double barrier = normal * model_.ic() / model_.vg(), leak = std::max(0.0, 1 / model_.r0() - barrier * fit->subgap);
+    const double plasma = model_.c() > 0 ? gap * std::sqrt(model_.ic() / (Constants::SIGMA * model_.c())) : 0;
+    leak_ = leak + barrier * (plasma > 0 && plasma < 0.9 ? smoothed_amplitudes(plasma, alpha, model_.smoothing()).quasiparticle.imag() / plasma : fit->leakage);
+    // Rounded for the same reason as above: junctions of any area share their filters.
+    const auto rounded = [](double x) { return static_cast<double>(static_cast<float>(x)); };
+    fluctuations_ = {alpha, model_.smoothing(), rounded(1 / (fit->critical * normal)), rounded(leak / barrier), rounded(leak_ / barrier), plasma < 0.9 ? rounded(plasma) : 0};
+    model_.rn(1 / (leak + barrier));
+    model_.r0(model_.rn());
+    model_.rtype(0);
 }
 
 // Update the value based on the matrix entry based on voltage value
@@ -385,6 +430,16 @@ bool JJ::update_value(const double& v) {
             // Return that nothing has changed
             return false;
         }
+    } else if (m.rtype() == 2) {
+        // The tangent of the curve at the predicted voltage stands for the curve during this step.
+        line_ = smooth_.at(v);
+        it_ = line_.offset;
+        update_noise(1 / (line_.slope + it_ / v)); // that of the current that flows, with or without shot noise
+        const double entry = -1 / (line_.slope + 3.0 * m.c() / (2.0 * h_));
+        const bool changed = matrixInfo.nonZeros_.back() != entry;
+        matrixInfo.nonZeros_.back() = entry;
+        state_ = 1;
+        return changed;
         // If the absolute value of the voltage is less than the upperbounds
     } else if (fabs(v) < upperB_) {
         // Shot noise belongs to the current that flows. Without it, local equilibrium for the slope is assumed.
@@ -485,5 +540,6 @@ double JJ::supercurrent(double phase, double scale) const {
 
 double JJ::conductance() const {
     if (model_.rtype() == 0 || state_ == 2) { return 1.0 / model_.rn(); }
+    if (model_.rtype() == 2 && state_ == 1) { return line_.slope; }
     return state_ == 1 ? gLarge_ : 1.0 / model_.r0();
 }

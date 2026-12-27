@@ -402,7 +402,7 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
             const auto positive = device.indexInfo.posIndex_, negative = device.indexInfo.negIndex_;
             const double voltage = difference(state, positive, negative);
             const double phase = difference(phases, positive, negative);
-            if (device.model_.rtype() == 1) { device.update_value(voltage); }
+            if (device.model_.rtype() != 0) { device.update_value(voltage); }
             const double gateVoltage = device.gateIndex_ ? state[*device.gateIndex_] : 0.0;
             const double gate = std::clamp(1.0 - std::abs(gateVoltage) / device.model_.gwidth(), 0.0, 1.0);
             const auto criticalNoise = device.icNoise ? sample(*device.icNoise) : std::make_pair(0.0, 0.0);
@@ -512,6 +512,7 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
         const double voltage = difference(state, p, n);
         const double slope = difference(state, p ? int_o(count + *p) : std::nullopt,
                                                n ? int_o(count + *n) : std::nullopt);
+        if (device.tunnel_) { device.past_.rest_at(*device.tunnel_, phase_difference(p, n, 0)); }
         device.pn2_ = phase_difference(p, n, -1);
         device.pn3_ = phase_difference(p, n, -2);
         device.vn2_ = voltage - slope;

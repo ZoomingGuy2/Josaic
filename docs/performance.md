@@ -169,7 +169,7 @@ subcircuit, share their matrices and are processed four at a time. A group of
 domains whose phases repeat to within 10⁻¹² radians is skipped until something at
 its boundary, or a source, moves again.
 
-The domain solver covers junctions with a single-harmonic current–phase relation,
+The domain solver covers junctions with a single-harmonic current–phase relation, [microscopic tunnel junctions](tunnel_junctions.md),
 linear inductors with any mutual coupling, resistors, capacitors, lossless lines,
 independent sources and all kinds of automatic noise: thermal, quantum, shot and 1/f. It needs a 64-bit ARM CPU, or an x86-64 CPU with AVX2 and FMA, a timestep of
 at least 1 fs, and explicit traces. Builds with GCC on Windows do not contain it. Controlled or random sources, nonlinear

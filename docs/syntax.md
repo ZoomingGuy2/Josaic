@@ -115,11 +115,12 @@ This model control has the following syntax
 
 **.MODEL**&emsp;*ModelName*&emsp;*ModelType*([**MODEL PARAMETERS**])
 
-The only junction model currently supported by Josaic is the RCSJ model and thus the only available ModelType is **jj** with the following tunable parameters:
+The only ModelType is **jj**. Its default is the RCSJ model with the tunable parameters below. `LEVEL=3` selects the [microscopic tunnel junction model](tunnel_junctions.md), which reads some of them differently and has two of its own, `SMF` and `NTERMS`.
 
 | Parameter       | Range                 | Default         | Description                                                  |
 | --------------- | --------------------- | --------------- | ------------------------------------------------------------ |
-| RTYPE           | 0, 1                  | 1               | Linearization model used                                     |
+| LEVEL           | 1, 3                  | 1               | 1: RCSJ model, 3: [microscopic tunnel junction model](tunnel_junctions.md) |
+| RTYPE           | 0, 1, 2               | 1               | Quasiparticle current: 0 constant RN, 1 three straight lines, 2 [smooth gap](model_limits.md#smooth-gap) |
 | VG or VGAP      | $-\infty$, $\infty$   | 2.8E-3          | Junction gap voltage                                         |
 | IC or ICRIT     | $-\infty$, $\infty$   | 1E-3            | Junction critical current                                    |
 | RN              | 0, $\infty$           | 5               | Junction normal resistance                                   |

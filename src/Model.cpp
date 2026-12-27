@@ -5,12 +5,14 @@
 
 #include "JoSIM/Errors.hpp"
 #include "JoSIM/Misc.hpp"
+#include "JoSIM/Tunnel.hpp"
 #include "JoSIM/TypeDefines.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
 #include <regex>
+#include <set>
 
 using namespace JoSIM;
 
@@ -137,6 +139,7 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
     const auto items = split_top_level_kv_items(inside);
     std::optional<double> betaC;
     bool rnSpecified = false;
+    std::set<std::string> given;
 
     for (const auto& kv : items) {
         const auto eq = kv.find('=');
@@ -148,6 +151,8 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
 
         // Normalize key to uppercase (consistent with your style)
         std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return (char) std::toupper(c); });
+
+        given.insert(key);
 
         if (key == "CPR") {
             // Expect {a,b,c} or a,b,c
@@ -172,8 +177,8 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
         } else if (key == "IC" || key == "ICRIT") {
             temp.ic(value);
         } else if (key == "RTYPE") {
-            if (value != 0.0 && value != 1.0) {
-                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "RTYPE must be 0 or 1");
+            if (value != 0.0 && value != 1.0 && value != 2.0) {
+                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "RTYPE must be 0, 1 or 2");
             }
             temp.rtype(static_cast<int64_t>(value));
         } else if (key == "RN") {
@@ -211,6 +216,16 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
                 Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "KF must be finite and non-negative");
             }
             temp.kf(value);
+        } else if (key == "LEVEL") {
+            if (value != 1.0 && value != 3.0) {
+                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "LEVEL must be 1 (resistively shunted junction) or 3 (microscopic tunnel junction)");
+            }
+            temp.level(static_cast<int>(value));
+        } else if (key == "SMF") {
+            temp.smoothing(value);
+        } else if (key == "NTERMS") {
+            if (value != std::floor(value) || std::fabs(value) > 1000) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "NTERMS must be a whole number"); }
+            temp.tunnelTerms(static_cast<int>(value));
         } else {
             Errors::model_errors(
                     ModelErrors::PARAM_TYPE_ERROR,
@@ -235,6 +250,33 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
         temp.rn(resistance);
     }
 
+    const auto was_given = [&](const char* key) { return given.count(key) != 0; };
+    if (temp.microscopic()) {
+        for (const char* key : {"CPR", "D", "PHI", "BETA_C", "GWIDTH"}) {
+            if (was_given(key)) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": " + key + " has no meaning with LEVEL=3"); }
+        }
+        if (was_given("RTYPE") && temp.rtype() != 1) {
+            Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": RTYPE=0 and RTYPE=2 have no meaning with LEVEL=3, which follows the gap from the theory");
+        }
+        // T is the temperature of the electrodes here, not a switch to another current-phase relation.
+        temp.tDep(false);
+        if (was_given("TC")) {
+            if (!(temp.t() < temp.tc())) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": T must be below TC"); }
+            if (!was_given("VG") && !was_given("VGAP")) { // twice the gap of the temperature-dependent model, see JJ::set_model()
+                const double ratio = temp.t() / temp.tc();
+                temp.vg(2 * 1.76 * Constants::BOLTZMANN * temp.tc() * std::sqrt(std::cos(Constants::PI / 2 * ratio * ratio)) / Constants::EV);
+            }
+        }
+        if (!was_given("R0")) { temp.r0(1e30); } // no leakage besides that of the electrodes
+        if (!rnSpecified) { // the resistance that goes with the critical current
+            const double relative = was_given("ICFCT") || was_given("ICFACT") || temp.t() == 0 ? temp.icFct()
+                : Constants::PI / 4 * std::tanh(Constants::EV * temp.vg() / (4 * Constants::BOLTZMANN * temp.t()));
+            if (temp.ic() != 0) { temp.rn(relative * temp.vg() / temp.ic()); }
+        }
+    } else if (was_given("SMF") || was_given("NTERMS")) {
+        Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": SMF and NTERMS need LEVEL=3");
+    }
+
     temp.validate();
     models.emplace_back(std::make_pair(temp, s.second));
 }
@@ -243,7 +285,7 @@ void Model::validate() const {
     const auto require = [&](bool valid, const char* diagnostic) {
         if (!valid) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, modelName_ + ": " + diagnostic); }
     };
-    require(rtype_ == 0 || rtype_ == 1, "RTYPE must be 0 or 1");
+    require(rtype_ >= 0 && rtype_ <= 2, "RTYPE must be 0, 1 or 2");
     require(std::isfinite(rn_) && rn_ > 0, "RN must be finite and positive");
     require(std::isfinite(r0_) && r0_ > 0, "R0 must be finite and positive");
     require(std::isfinite(c_) && c_ >= 0, "CAP must be finite and non-negative");
@@ -251,6 +293,7 @@ void Model::validate() const {
     require(std::isfinite(vg_), "VG must be finite");
     require(std::isfinite(phiOff_), "PHI must be finite");
     require(std::isfinite(deltaV_) && deltaV_ > 0, "DELV must be finite and positive");
+    require(rtype_ != 2 || deltaV_ <= 0.1000001 * vg_, "RTYPE=2 requires a DELV of at most a tenth of VG");
     require(std::isfinite(icFct_) && icFct_ > 0, "ICFCT must be finite and positive");
     require(std::isfinite(t_) && t_ >= 0, "T must be finite and non-negative");
     require(std::isfinite(tc_) && tc_ > 0, "TC must be finite and positive");
@@ -260,6 +303,11 @@ void Model::validate() const {
     require(std::isfinite(gwidth_) && gwidth_ > 0, "GWIDTH must be finite and positive");
     require(std::all_of(cpr_.begin(), cpr_.end(), [](double x) { return std::isfinite(x); }),
             "CPR coefficients must be finite");
+    if (!microscopic()) { return; }
+    require(ic_ > 0, "LEVEL=3 needs a positive IC");
+    require(vg_ > 0, "LEVEL=3 needs a positive VG");
+    require(smoothing_ >= 1e-4 && smoothing_ <= 0.1, "SMF must be between 0.0001 and 0.1");
+    require(tunnelTerms_ >= tunnelTermsLeast && tunnelTerms_ <= tunnelTermsMost, "NTERMS must be between 5 and 16");
 }
 
 const Model* Model::find_model(const std::string& name, const vector_pair_t<Model, string_o>& models, string_o scope) {

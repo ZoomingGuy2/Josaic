@@ -249,8 +249,15 @@ class Cutter {
 };
 
 // ---- where things are stored
+int find_set(Plan& plan, const std::array<int, 4>& set) {
+    auto& known = plan.tunnelSets;
+    const auto it = std::find(known.begin(), known.end(), set);
+    if (it != known.end()) { return static_cast<int>(it - known.begin()); }
+    known.push_back(set);
+    return static_cast<int>(known.size()) - 1;
+}
 // Arrange the branches of a domain in rows.
-Layout arrange(const Domain& d, bool stack, bool keep) {
+Layout arrange(Plan& plan, const Domain& d, bool stack, bool keep) {
     using Packet = std::array<int, 4>;
     Layout l;
     const int lanes = stack ? 1 : 4;
@@ -284,17 +291,33 @@ Layout arrange(const Domain& d, bool stack, bool keep) {
             const auto put = [&](std::vector<double>& to, double none, auto value) { for (const int j : who) { to.push_back(j < 0 ? none : value(d.members[j])); } };
             const int coefAt = static_cast<int>(l.coef.size() / 4), stateAt = l.state;
             const bool ring = is_junction(k) || k == PlainCapacitor;
+            int memory = -1;
             if (folded) { put(l.coef, 0, [](const Member& m) { return m.a; }); put(l.coef, 0, [](const Member& m) { return m.b; }); }
             for (int w = 0; w < (ring ? 3 : k == PlainResistor ? 1 : 2); ++w) { put(l.coef, 0, [&](const Member& m) { return m.k[w]; }); }
             if (is_junction(k)) {
                 put(l.coef, 0, [](const Member& m) { return m.critical; });
                 if (k == OffsetJunction) { put(l.coef, 0, [](const Member& m) { return m.offset; }); }
-                l.checks.push_back({static_cast<uint16_t>(stateAt), static_cast<uint16_t>(maxRows * (k == OffsetJunction ? 2 : extra ? 1 : 0) + r)});
+                if (k == TunnelJunction) {
+                    std::array<int, 4> set;
+                    for (int lane = 0; lane < 4; ++lane) { set[lane] = who[lane] < 0 ? -1 : d.members[who[lane]].tunnel; }
+                    const int other = *std::max_element(set.begin(), set.end()); // a lane without a junction takes any table, so that sets repeat
+                    for (int& t : set) { if (t < 0) { t = other; } }
+                    memory = find_set(plan, set);
+                    l.coef.insert(l.coef.end(), 4, static_cast<double>(memory));
+                }
+                // The exact test finds the predicted phases of a row in one block per version of the row, so only two junctions of a version fit.
+                const auto lead = static_cast<uint16_t>(maxRows * (k == OffsetJunction ? 2 : k == TunnelJunction ? (extra ? 4 : 3) : extra ? 1 : 0) + r);
+                if (std::any_of(l.checks.begin(), l.checks.end(), [&](const Check& c) { return c.lead == lead; })) { throw NotCovered{"several junctions in parallel"}; }
+                l.checks.push_back({static_cast<uint16_t>(stateAt), lead});
                 put(l.limits, never, [](const Member& m) { return m.advance; });
                 put(l.limits, never, [](const Member& m) { return m.subgap; });
             }
             if (!ring) { l.past.push_back(l.state); if (is_line(k)) { l.past.push_back(l.state + 1); } }
             if (ring) { l.rings.push_back(l.state); l.state += folded ? 5 : 4; } else { l.state += k == PlainResistor ? (folded ? 2 : 1) : (folded ? 5 : 2); }
+            if (k == TunnelJunction) { // the sums over the past; what else is stored there follows from the past phases
+                for (int w = TunnelSize::fixed; w < plan.size_of(plan.tunnelSets[memory]).state(); ++w) { l.past.push_back(l.state + w); }
+                l.state += plan.size_of(plan.tunnelSets[memory]).state();
+            }
             const int driveAt = drive && k != PlainCapacitor ? l.state : -1;
             if (driveAt >= 0) { l.state += 2; }
             if (k == ShortLine) { l.near.push_back({static_cast<uint16_t>(r), static_cast<uint16_t>(stateAt), static_cast<uint16_t>(coefAt), static_cast<uint16_t>(l.ports), static_cast<uint16_t>(folded)}); }
@@ -313,7 +336,9 @@ Layout arrange(const Domain& d, bool stack, bool keep) {
     for (int r = 0; r < l.R; ++r) {
         begun[r].fill(0);
         std::vector<int> which;
-        for (const int k : {PlainJunction, PlainCapacitor, PlainResistor}) { if (!rows[r][k].empty()) { which.push_back(k); } }
+        for (const int k : {TunnelJunction, PlainJunction, PlainCapacitor, PlainResistor}) {
+            if (!rows[r][k].empty() && !(k == PlainJunction && !which.empty())) { which.push_back(k); } // both kinds of junction in a row: the plain ones are added later
+        }
         if (which.empty()) { for (const int k : {FarLine, ShortLine}) { if (which.empty() && !rows[r][k].empty()) { which.push_back(k); } } }
         place(r, which, 0, false);
         for (const int k : which) { begun[r][k] = 1; }
@@ -332,12 +357,12 @@ Layout arrange(const Domain& d, bool stack, bool keep) {
 double price(const Domain& d, const Layout& l) {
     static constexpr RowKinds kinds = row_kinds();
     double c = 40 + 0.6 * (d.n * l.R + 2 * d.s * l.R);
-    for (const auto& r : l.runs) { const unsigned k = kinds.kind[r.kind]; c += r.rows * ((k & Junction ? 14 : 0) + (k & Capacitor ? 5 : 0) + (k & Resistor ? 5 : 0) + (k & (Line | NearLine) ? 8 : 0)); }
+    for (const auto& r : l.runs) { const unsigned k = kinds.kind[r.kind]; c += r.rows * ((k & Junction ? 14 : 0) + (k & Tunnel ? 60 : 0) + (k & Capacitor ? 5 : 0) + (k & Resistor ? 5 : 0) + (k & (Line | NearLine) ? 8 : 0)); }
     return c;
 }
 const Layout& layout_of(Plan& plan, const std::array<int, 3>& key) {
     const auto [it, fresh] = plan.layouts.try_emplace(key);
-    if (fresh) { it->second = arrange(*plan.domains[key[0]], key[1], key[2]); }
+    if (fresh) { it->second = arrange(plan, *plan.domains[key[0]], key[1], key[2]); }
     return it->second;
 }
 
@@ -355,7 +380,7 @@ struct Catalogue {
     static bool driven(const Branch& b) { return b.noisy || !b.current.empty(); }
     int kind_of(const Branch& b) const {
         switch (b.kind) {
-            case BranchKind::Junction: return b.offset != 0 ? OffsetJunction : PlainJunction;
+            case BranchKind::Junction: return b.tunnel >= 0 ? TunnelJunction : b.offset != 0 ? OffsetJunction : PlainJunction;
             case BranchKind::Capacitor: return PlainCapacitor;
             case BranchKind::Resistor: return PlainResistor;
             default: return net.lineDelay[b.port / 2] == 1 ? ShortLine : FarLine;
@@ -377,6 +402,7 @@ struct Catalogue {
             m.offset = b.offset;
             m.advance = 0.20 * Constants::TWO_PI;
             m.subgap = b.subgap;
+            m.tunnel = b.tunnel;
         }
         return m;
     }
@@ -404,6 +430,7 @@ struct Catalogue {
                     ++count[static_cast<int>(net.branches[b].kind)];
                     put(m.kind); put(m.driven);
                     for (const double x : {m.k[0], m.k[1], m.k[2], m.critical, m.a, m.b, m.offset, m.subgap}) { put(x); }
+                    if (m.tunnel >= 0) { put(m.tunnel); }
                 }
                 type.back() = known.try_emplace(content, static_cast<int>(known.size())).first->second;
             }
@@ -662,6 +689,7 @@ class Planner {
     // Everything but the numbers.
     Planner(const Catalogue& catalogue, double weight) : all(catalogue), net(catalogue.net), local(net.vertices, -1) {
         plan.weight = weight;
+        plan.tunnels = net.tunnels;
         cut();
         build_domains();
         build_uppers();
@@ -677,6 +705,12 @@ class Planner {
 
 } // namespace
 
+TunnelSize Plan::size_of(const std::array<int, 4>& set) const {
+    TunnelSize s;
+    for (const int t : set) { s.complex = std::max(s.complex, static_cast<int>(tunnels[t]->complex.size())); s.real = std::max(s.real, static_cast<int>(tunnels[t]->real.size())); }
+    return s;
+}
+
 // Fitted to measurements of nine circuits, each planned with seven different weights (9% rms).
 double Plan::estimate() const {
     static constexpr RowKinds kinds = row_kinds();
@@ -687,7 +721,7 @@ double Plan::estimate() const {
         const Layout& l = *g.layout;
         for (const auto& r : l.runs) {
             const unsigned k = kinds.kind[r.kind];
-            junctions += k & Junction ? r.rows : 0;
+            junctions += (k & Junction ? r.rows : 0) + (k & Tunnel ? 4 * r.rows : 0);
             shunts += (k & Capacitor ? r.rows : 0) + (k & Resistor ? r.rows : 0);
             lines += k & (Line | NearLine) ? r.rows : 0;
         }

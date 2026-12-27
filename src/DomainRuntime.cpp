@@ -78,6 +78,9 @@ class Engine {
     std::vector<int64_t> ringAt;
     std::unique_ptr<Context> context = std::make_unique<Context>();
 
+    std::vector<TunnelRow> tunnelRows;                            // per entry of Plan::tunnelSets
+    Buffer tunnelTables;
+
     // ---- sources
     struct Source { Function f; std::array<int, 3> signal{-1, -1, -1}; SourceType type = SourceType::Unused; double phase1 = 0, phase2 = 0, volt1 = 0, volt2 = 0, value = 0, wake = 0; int same = 0; };
     std::vector<Source> sources;
@@ -108,6 +111,7 @@ class Engine {
     // Junctions whose noise depends on their phase
     std::vector<UnsteadyRow> unsteadyRows;                        // for each group that has any, ended by an empty one
     Buffer unsteadyData;
+    std::vector<std::shared_ptr<const NoiseCurve>> curves;        // keeps alive what the rows point to
     struct Shot { double* data; int source, second; double leak; int group; };
     std::vector<Shot> shots;
     std::vector<int> shotOf;                                      // per noise source, or -1
@@ -139,6 +143,7 @@ class Engine {
         double a, b;                                              // phase = a * pair phase + b * J
         double normal;                                            // voltage (times a BDF2 step) from which it is in the normal state
         Branch::Region region[2];                                 // in the gap transition, in the normal state
+        SmoothGap smooth;                                         // or a smooth curve
         int noise;                                                // its thermal noise, or -1
         double share;                                             // how that enters J
     };
@@ -149,6 +154,7 @@ class Engine {
     std::map<int, std::vector<double>> answers;                   // per entry of `gaps`: change of the separator values per unit of J
     size_t answered = 0;                                          // memory these take
     std::vector<int> active, activeBefore;                        // entries of `gaps`, times two, plus one in the normal state
+    std::vector<double> steeper;                                  // their conductances beyond that of the subgap region
     std::vector<double> feedback, extra;                          // equations between the active ones, factored; their currents
     std::vector<int> pivots;
     std::vector<double> loudness;                                 // per noise source: amplitude in the last step
@@ -281,9 +287,37 @@ class Engine {
             const int n = static_cast<int>(plan.uppers[k].unknowns.size()), s = static_cast<int>(plan.uppers[k].boundary.size());
             uppers.push_back({operators.get() + F[k], operators.get() + N[k], arena.get() + result[k], boundaryAt.data() + boundaryOf[k], slotFirst.data() + slotsOf[k], slotAt.data(), n, packets(n), packets(s), s, unknownAt[plan.uppers[k].unknowns[0]]});
         }
+        build_tunnels();
         context->X = X.get();
         context->arena = arena.get();
         context->waves = waves.data();
+    }
+
+    void build_tunnels() {
+        size_t room = 0;
+        for (const auto& set : plan.tunnelSets) { tunnelRows.push_back({nullptr, plan.size_of(set)}); room += 4 * static_cast<size_t>(tunnelRows.back().size.table()); }
+        tunnelTables = make_buffer(room);
+        double* at = tunnelTables.get();
+        for (size_t k = 0; k < tunnelRows.size(); ++k) {
+            const TunnelSize size = tunnelRows[k].size;
+            tunnelRows[k].table = at;
+            for (int lane = 0; lane < 4; ++lane) { // a lane with fewer exponentials than another has zeros in place of the rest
+                const TunnelTable& t = *plan.tunnels[plan.tunnelSets[k][lane]];
+                double* to = at + lane;
+                for (const double x : {t.steady, t.cosine1, t.sine1, t.cosine0, t.sine0}) { *to = x; to += 4; }
+                for (size_t q = 0; q < t.complex.size(); ++q) {
+                    const auto& e = t.complex[q];
+                    double* p = to + 24 * q;
+                    p[0] = 2 * e.decay.real(); p[4] = -std::norm(e.decay);
+                    p[8] = e.cosine.real(); p[12] = -(e.cosine * std::conj(e.decay)).real();
+                    p[16] = e.sine.real(); p[20] = -(e.sine * std::conj(e.decay)).real();
+                }
+                to += 24 * size.complex;
+                for (size_t q = 0; q < t.real.size(); ++q) { const auto& e = t.real[q]; to[12 * q] = e.decay.real(); to[12 * q + 4] = e.cosine.real(); to[12 * q + 8] = e.sine.real(); }
+            }
+            at += 4 * size.table();
+        }
+        context->tunnel = tunnelRows.data();
     }
 
     // vertex -> index within a leaf, while the object lives
@@ -524,6 +558,7 @@ class Engine {
             if (u.source >= 0) {
                 r.shot = true;
                 r.quantum = u.second >= 0;
+                if (u.curve) { r.curved = true; r.curve[x.lane] = u.curve.get(); r.perPhase[x.lane] = u.perPhase; curves.push_back(u.curve); }
                 d[4 * NoiseGain] = static_cast<double>(net.branches[u.branch].a * net.noise[u.source].gain);
                 shotOf[u.source] = static_cast<int>(shots.size());
                 shots.push_back({d, u.source, u.second, u.leak, k});
@@ -608,7 +643,7 @@ class Engine {
                     const Branch& b = net.branches[plan.leaves[p.leaves[q]].branches[j]];
                     const int lane = x.lane < 0 ? static_cast<int>(q) : x.lane, noise = b.noise >= 0 && net.noise[b.noise].amplitude != 0 ? b.noise : -1;
                     gapAt[gapsOf.back() + 4 * check + lane] = static_cast<int>(gaps.size());
-                    gaps.push_back({static_cast<int>(k), lane, 4 * x.row + lane, m.pair, x.folded ? 4 * (x.state + 4) + lane : -1, m.a, m.b, b.normal, {b.beyond[0], b.beyond[1]}, noise, noise >= 0 && net.noise[noise].branch >= 0 ? -net.noise[noise].gain : 0});
+                    gaps.push_back({static_cast<int>(k), lane, 4 * x.row + lane, m.pair, x.folded ? 4 * (x.state + 4) + lane : -1, m.a, m.b, b.normal, {b.beyond[0], b.beyond[1]}, b.smooth, noise, noise >= 0 && net.noise[noise].branch >= 0 ? -net.noise[noise].gain : 0});
                 }
             }
         }
@@ -828,7 +863,8 @@ class Engine {
             for (size_t k = 0; k < count; ++k) { lines.to[k] = drawn[k * ticks + t] / net.clock.scale; }
             double* x = lines.to.data();
             for (auto& run : lines.runs) {
-                for (size_t s = 0; s < run.stages.size(); ++s) { filter(run.stages[s], x, run.state[s].data(), run.count); }
+                for (size_t s = 0; s < run.plain; ++s) { filter(run.stages[s], x, run.state[s].data(), run.count); }
+                if (run.plain < run.stages.size()) { shape(run.stages.data() + run.plain, run.stages.size() - run.plain, x, run.shaped.data(), 0, run.count); }
                 x += run.count;
             }
         }
@@ -952,11 +988,21 @@ class Engine {
         const size_t m = crossings.size();
         active.clear();
         extra.clear();
+        steeper.clear();
+        bool curved = false;
         for (const auto& x : crossings) {
             const int id = gapAt[gapsOf[x.group - groups.data()] + 4 * x.check + x.lane];
             const Gap& q = gaps[id];
             const bool normal = !(std::fabs(x.ahead) < q.normal);
-            const auto& r = q.region[normal];
+            auto r = q.region[normal];
+            if (q.smooth.width > 0) { // the tangent at the predicted voltage
+                const double v = std::fabs(x.ahead) / phasePerVolt;
+                const auto line = q.smooth.at(v);
+                r = {(line.slope - q.smooth.leak) / phasePerVolt, line.offset, 0};
+                if (q.noise >= 0) { r.amplitude = net.noise[q.noise].amplitude * std::sqrt((line.slope + line.offset / v) / q.smooth.leak); }
+                curved = true;
+            }
+            steeper.push_back(r.extra);
             const Group& g = groups[q.group];
             const double phase = q.a * (g.phase[q.row] + from_boundary(q, X.get())) + (q.state < 0 ? 0 : q.b * g.state[q.state]);
             double current = r.extra * (phase - x.past) + (x.ahead < 0 ? -r.shift : r.shift);
@@ -974,7 +1020,7 @@ class Engine {
             active.push_back(2 * id + normal);
             extra.push_back(current);
         }
-        if (active != activeBefore) { // the equations have changed
+        if (curved || active != activeBefore) { // the equations have changed
             if (answered + m * unknowns * sizeof(double) > memory) { answers.clear(); answered = 0; }
             feedback.assign(m * m, 0.0);
             pivots.assign(m, 0);
@@ -987,7 +1033,7 @@ class Engine {
                     if (to.group == from.group && (!groups[to.group].stack || to.lane == from.lane)) { w += column(from)[to.row]; }
                     w *= to.a * from.a;
                     if (r == c) { w += to.a * to.b; }
-                    feedback[r * m + c] = to.region[active[r] & 1].extra * w + (r == c);
+                    feedback[r * m + c] = steeper[r] * w + (r == c);
                 }
             }
             for (size_t k = 0; k < m; ++k) {
@@ -1663,6 +1709,9 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
     request.h = stepSize_;
     request.steps = static_cast<size_t>(simSize_);
     request.restTolerance = options_.restTolerance;
+    if (request.restTolerance > 0 && std::any_of(c.junctionIndices.begin(), c.junctionIndices.end(), [&](const auto k) { return std::get<JJ>(c.devices[k]).tunnel_ != nullptr; })) {
+        request.restTolerance = std::max(request.restTolerance, options_.tunnelRestTolerance);
+    }
     if (startup_ && !quiet) { request.startup = static_cast<size_t>(startup_steps()); }
     if (!results.storedSteps.empty()) { request.stored = &results.storedSteps; }
 

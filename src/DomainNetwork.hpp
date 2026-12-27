@@ -12,10 +12,13 @@
 #include "DoubleDouble.hpp"
 #include "JoSIM/Matrix.hpp"
 #include "JoSIM/Noise.hpp"
+#include "JoSIM/SmoothGap.hpp"
+#include "JoSIM/Tunnel.hpp"
 
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -48,12 +51,14 @@ struct Branch {
     real Y = 0;
     real c1 = 0, c2 = 0;                         // capacitance: weights of the last two voltages in J
     double critical = 0, offset = 0;             // junction: critical current and phase offset
+    int tunnel = -1;                             // junction with a microscopic tunnel current: its entry in Network::tunnels
     // Junction: voltages, times one BDF2 step, at which its conductance changes: where the gap transition begins, and
     // where the normal state does. In these two regions it passes extra * voltage + shift more than Y accounts for,
     // the shift in the direction of the voltage, and its thermal noise has another amplitude.
     double subgap = std::numeric_limits<double>::infinity(), normal = subgap;
     struct Region { double extra = 0, shift = 0, amplitude = 0; };
     Region beyond[2];
+    SmoothGap smooth;                            // RTYPE=2: the curve that takes the place of these two regions, if its width is not 0
     int noise = -1;                              // junction: its entry in Network::noise
     int port = -1;                               // line: 2 * line + side
     real lineY = 0;                              // line: its own part of Y, without resistors merged into the branch
@@ -91,8 +96,10 @@ struct NoiseSource { double amplitude; int branch; double gain; }; // adds gain 
 // The lines of all sources that draw from the same random sequence, in the order in which they draw.
 struct NoiseLines {
     std::vector<double> from, to;
-    // Consecutive sources with the same quantum noise filter (none: white noise), and the state of each stage for each of them.
-    struct Run { size_t count; std::vector<NoiseStage> stages; std::vector<std::vector<double>> state; };
+    // Consecutive sources with the same filter (none: white noise), and the state of each stage for each of them.
+    // The stages of second order come last. Their states are in blocks of `shapedAtOnce` sources: per block and stage first
+    // the one, then the other state.
+    struct Run { size_t count; std::vector<NoiseStage> stages; std::vector<std::vector<double>> state; size_t plain; std::vector<double> shaped; };
     std::vector<Run> runs;
     void add(const Function::NoiseLine& line, const std::vector<NoiseStage>& stages);
 };
@@ -104,6 +111,8 @@ struct Unsteady {
     // unit of phase in one BDF2 step.
     int source = -1, second = -1;
     double heat = 0;
+    std::shared_ptr<const NoiseCurve> curve;     // tunnel junction: how its conductance then changes with the voltage
+    double perPhase = 0;                         // that voltage, in units of the gap, per unit of phase in one BDF2 step
     double leak = 0;                             // conductance below the gap
     std::optional<Function> drift;               // relative change of the critical current
 };
@@ -122,6 +131,7 @@ struct Network {
     NoiseLines first, second;                    // one per entry of `noise`; one per junction with shot noise
     std::vector<Unsteady> unsteady;
     NoiseClock clock;
+    std::vector<std::shared_ptr<const TunnelTable>> tunnels;
 };
 
 struct Reduced { Network network; std::vector<Observation> observed; }; // observed: one per requested column

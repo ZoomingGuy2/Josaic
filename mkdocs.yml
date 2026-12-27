@@ -47,6 +47,7 @@ nav:
     - What it cannot do: 'not_supported.md'
     - Initial states and model parameters: 'model_limits.md'
     - Junctions with a gate: 'gate_junctions.md'
+    - Microscopic tunnel junctions: 'tunnel_junctions.md'
   - How it works:
     - Accuracy: 'accuracy.md'
     - Runtime and memory: 'performance.md'

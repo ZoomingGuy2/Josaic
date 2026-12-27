@@ -63,6 +63,8 @@ inline bool processor_suits() { return detail::cpu_has_avx2() && detail::cpu_has
 using V = __m256d;
 JOSIM_INLINE V load(const double* p) { return _mm256_load_pd(p); }
 JOSIM_INLINE void store(double* p, V v) { _mm256_store_pd(p, v); }
+JOSIM_INLINE V load_anywhere(const double* p) { return _mm256_loadu_pd(p); }
+JOSIM_INLINE void store_anywhere(double* p, V v) { _mm256_storeu_pd(p, v); }
 JOSIM_INLINE V all(double x) { return _mm256_set1_pd(x); }
 JOSIM_INLINE V zero() { return _mm256_setzero_pd(); }
 JOSIM_INLINE V mla(V a, V b, V c) { return _mm256_fmadd_pd(a, b, c); }  // a * b + c, rounded once
@@ -120,6 +122,8 @@ inline bool processor_suits() { return true; }
 struct V { float64x2_t lo, hi; };
 JOSIM_INLINE V load(const double* p) { return {vld1q_f64(p), vld1q_f64(p + 2)}; }
 JOSIM_INLINE void store(double* p, V v) { vst1q_f64(p, v.lo); vst1q_f64(p + 2, v.hi); }
+JOSIM_INLINE V load_anywhere(const double* p) { return load(p); }
+JOSIM_INLINE void store_anywhere(double* p, V v) { store(p, v); }
 JOSIM_INLINE V all(double x) { const float64x2_t v = vdupq_n_f64(x); return {v, v}; }
 JOSIM_INLINE V zero() { return all(0); }
 JOSIM_INLINE V mla(V a, V b, V c) { return {vfmaq_f64(c.lo, a.lo, b.lo), vfmaq_f64(c.hi, a.hi, b.hi)}; } // a * b + c, rounded once

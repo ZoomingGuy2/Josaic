@@ -10,6 +10,7 @@
 
 #include "DomainPacket.hpp"
 #include "JoSIM/Noise.hpp"
+#include "JoSIM/Tunnel.hpp"
 #include <cstdint>
 #include <initializer_list>
 
@@ -22,33 +23,38 @@ enum : unsigned {
     Folded = 32,              // branch phase = a * pair phase + b * J: a series inductance was folded in
     Driven = 64,              // the branch adds its own current: a source, or thermal noise
     Extra = 128,              // more branches for a row that already has some
-    Shifted = 256             // junction with a phase offset
+    Shifted = 256,            // junction with a phase offset
+    Tunnel = 512              // junction with a microscopic tunnel current, see JoSIM/Tunnel.hpp
 };
 // Packets a row takes from the two streams of its group:
-//   coefficients  [a b] if folded, then  junction: k0 k1 k2 Ic [offset]  capacitor: k0 k1 k2  resistor: k0  line: Y, Y of the line
+//   coefficients  [a b] if folded, then  junction: k0 k1 k2 Ic [offset]  tunnel junction: k0 k1 k2 Ic, number of its table  capacitor: k0 k1 k2  resistor: k0  line: Y, Y of the line
 //   state         junction, capacitor: four past phases [J]   resistor: past phase [J]   line: past phase, 2H + wave [J H wave]
+//                 tunnel junction: four past phases [J], then what TunnelSize lists
 //                 driven branches: value and slope of the current
 // J = k0 P0 + k1 P1 + k2 P2 + k3 P3 with P0 the newest phase. Two of the four are always related: k3 = -k2 / 8 for a
 // capacitance, and k1 = -k0 / 4 for a pure resistance.
-constexpr int coefficient_packets(unsigned k) {
-    const int f = k & Folded ? 2 : 0;
-    return (k & Junction ? 4 + f + (k & Shifted ? 1 : 0) : 0) + (k & Capacitor ? 3 + f : 0) + (k & Resistor ? 1 + f : 0) + (k & (Line | NearLine) ? 2 + f : 0);
-}
-constexpr int state_packets(unsigned k) {
-    const int f = k & Folded ? 1 : 0, d = k & Driven ? 2 : 0;
-    return (k & Junction ? 4 + f + d : 0) + (k & Capacitor ? 4 + f : 0) + (k & Resistor ? 1 + f + d : 0) + (k & (Line | NearLine) ? 2 + 3 * f + d : 0);
-}
-constexpr int rowKindCount = 46;
+// What a tunnel junction keeps, in packets: the predicted phase and, for one and two steps ago, cos(phase / 2) - 1 and
+// sin(phase / 2); then the sums over the past, for each exponential one of the cosines and one of the sines. Complex exponentials
+// have two numbers per sum, those of the last two steps.
+struct TunnelSize {
+    int complex = 0, real = 0;
+    static constexpr int fixed = 5, constants = 5;
+    int state() const { return fixed + 4 * complex + 2 * real; }
+    int table() const { return constants + 6 * complex + 3 * real; } // the constants, then decay and weights of each exponential
+};
+struct TunnelRow { const double* table = nullptr; TunnelSize size; }; // TunnelTable for the four lanes of a packet
+constexpr int rowKindCount = 64;
 struct RowKinds { unsigned kind[rowKindCount]; };
 // Every combination a row can start with, then the ones that add branches to a started row.
 constexpr RowKinds row_kinds() {
     RowKinds r{};
     int n = 0;
     r.kind[n++] = 0;
-    for (const unsigned b : {Junction + 0u, Junction | Resistor, Junction | Capacitor, Junction | Capacitor | Resistor, Capacitor + 0u, Capacitor | Resistor, Resistor + 0u, Line + 0u, NearLine + 0u}) {
+    for (const unsigned b : {Junction + 0u, Junction | Resistor, Junction | Capacitor, Junction | Capacitor | Resistor, Capacitor + 0u, Capacitor | Resistor, Resistor + 0u, Line + 0u, NearLine + 0u,
+                             Tunnel + 0u, Tunnel | Resistor, Tunnel | Capacitor, Tunnel | Capacitor | Resistor}) {
         for (const unsigned f : {0u, Folded + 0u}) { r.kind[n++] = b | f; if (b != Capacitor) { r.kind[n++] = b | f | Driven; } }
     }
-    for (const unsigned b : {Junction + 0u, Capacitor + 0u, Resistor + 0u, Line + 0u, NearLine + 0u, Junction | Shifted}) { r.kind[n++] = b | Folded | Extra; if (b != Capacitor) { r.kind[n++] = b | Folded | Extra | Driven; } }
+    for (const unsigned b : {Junction + 0u, Capacitor + 0u, Resistor + 0u, Line + 0u, NearLine + 0u, Junction | Shifted, Tunnel + 0u}) { r.kind[n++] = b | Folded | Extra; if (b != Capacitor) { r.kind[n++] = b | Folded | Extra | Driven; } }
     return r;
 }
 inline int row_kind_index(unsigned kind) {
@@ -68,7 +74,8 @@ struct NearRow { uint16_t row, state, coef, port, folded; };
 // A packet of junctions whose noise depends on their phase, see unsteady_noise(). Its data, in packets:
 enum UnsteadyData { SteadyValue, SteadySlope,      // what else drives the branch, as value and slope
     FoldA, FoldB, PhaseOffset, MinusCritical, NoiseGain, FirstLine, FirstRise, SecondLine, SecondRise, DriftLine, DriftRise, Heat, NoiseNow, unsteadyPackets };
-struct UnsteadyRow { uint16_t row = 0, state = 0, drive = 0; bool folded = false, shot = false, quantum = false, drifts = false; double* data = nullptr; }; // no data: end of the list
+struct UnsteadyRow { uint16_t row = 0, state = 0, drive = 0; bool folded = false, shot = false, quantum = false, drifts = false; double* data = nullptr;
+    const NoiseCurve* curve[4] = {}; double perPhase[4] = {}; bool curved = false; }; // no data: end of the list
 struct Port { int wave = 0, column = 0, partner = 0; }; // place of a line port in the rings, and of the port at the other end
 
 } // namespace JoSIM::domains
@@ -96,6 +103,30 @@ JOSIM_INLINE V sine(V x) {
     p = mla(p, s, all(0.008333333333285524));
     p = mla(p, s, all(-0.16666666666666186));
     return flip_if_odd(mla(mul(p, s), r, r), t);
+}
+
+// Sine and cosine - 1 of x / 2.
+JOSIM_INLINE void half_angle(V x, V& s, V& c) {
+    const V half = mul(all(0.5), x), magic = all(6755399441055744.0), t = mla(half, all(0.3183098861837907), magic), n = minus(t, magic);
+    const V r = mls(n, all(3.141592653589793), half), q = mul(r, r);
+    V p = mla(all(-7.373312128139531e-13), q, all(1.6048093034560196e-10));
+    p = mla(p, q, all(-2.505188020760467e-08));
+    p = mla(p, q, all(2.7557316599663514e-06));
+    p = mla(p, q, all(-0.00019841269825050345));
+    p = mla(p, q, all(0.008333333333285524));
+    p = mla(p, q, all(-0.16666666666666186));
+    s = flip_if_odd(mla(mul(p, q), r, r), t);
+    V e = all(4.110317623312165e-19); // Taylor series; what it leaves out is below 1e-17
+    e = mla(e, q, all(-1.5619206968586225e-16));
+    e = mla(e, q, all(4.779477332387385e-14));
+    e = mla(e, q, all(-1.1470745597729725e-11));
+    e = mla(e, q, all(2.08767569878681e-09));
+    e = mla(e, q, all(-2.755731922398589e-07));
+    e = mla(e, q, all(2.48015873015873e-05));
+    e = mla(e, q, all(-0.001388888888888889));
+    e = mla(e, q, all(0.041666666666666664));
+    e = mla(e, q, all(-0.5));
+    c = minus(flip_if_odd(mla(e, q, all(1.0)), t), all(1.0));
 }
 
 // x * coth(x), see Noise::excess(). With e = exp(-2|x|) - 1 it is -|x| * (2 + e) / e.
@@ -179,13 +210,14 @@ struct Wave { double* ring; int ports; int64_t delay; double* out; const double*
 
 struct Context {
     alignas(64) double current[4 * maxRows];       // J of every pair of the group at hand, then the predicted junction phases
-    double lead[3 * 4 * maxRows];                  // (kept for the exact test; one block each for the first junction of a pair, the second, the shifted one)
+    double lead[5 * 4 * maxRows];                  // (kept for the exact test; one block each for the first junction of a pair, the second, the shifted one, and two tunnel junctions)
     alignas(32) double ramp[4] = {0, 0, 0, 0};     // position between two noise samples
     alignas(32) double drift[4] = {0, 0, 0, 0};    // the same for critical currents that drift
     alignas(32) double begun[4] = {0, 0, 0, 0};    // a mask, set once the first sample is reached; until then lines rest
     double *X = nullptr, *arena = nullptr;         // separator values; state of all groups
     const Wave* waves = nullptr;
     const Port* port = nullptr;
+    const TunnelRow* tunnel = nullptr;
     alignas(64) double z[maxSeparators + 8];       // operand of a separator block
     std::vector<Crossing>* crossings = nullptr;    // found in the step at hand
 };
@@ -208,18 +240,71 @@ template <unsigned K> JOSIM_INLINE V with_drive(V J, const double* drive, const 
     if constexpr ((K & Driven) != 0) { return plus(J, mla(load(drive + 4), load(c->ramp), load(drive))); } else { return J; }
 }
 
+// The tunnel current at the predicted phase x, in units of Ic; z: see TunnelSize. This is the recurrence of
+// TunnelState::advance(), but each pair of complex sums has the form of a second-order recurrence,
+//     w = u + p w1 + q w2,  contribution = g w + h w1,
+// which takes 4 operations instead of 6 and replaces one number instead of two. Odd: of the step, w1 is in the other place.
+template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const TunnelRow& row, V solved, V x, double* z) {
+    // Cosine and sine of the last step belong to its predicted phase. What the solution changed is small enough for a
+    // short series, which spares another sine and cosine.
+    const V one = all(1.0), half = all(0.5), d = mul(half, minus(solved, load(z))), dd = mul(d, d);
+    const V turn = mla(mul(d, dd), mla(dd, mla(dd, all(-1.0 / 5040), all(1.0 / 120)), all(-1.0 / 6)), d);  // sin(d)
+    const V fall = mul(dd, mla(dd, mla(dd, mla(dd, all(1.0 / 40320), all(-1.0 / 720)), all(1.0 / 24)), all(-0.5))); // cos(d) - 1
+    const V c1 = load(z + 4), s1 = load(z + 8), C1 = plus(one, c1);
+    V cosine1 = mls(turn, s1, mla(fall, C1, c1)), sine1 = mla(turn, C1, mla(fall, s1, s1));
+    if (JOSIM_UNLIKELY(any(above(dd, all(0.0625))))) { // happens in a coarse start-up; the other lanes keep what they have
+        const V large = above(dd, all(0.0625)), small = not_below(all(0.0625), dd);
+        V sine, cosine;
+        half_angle(solved, sine, cosine);
+        sine1 = either(both(large, sine), both(small, sine1));
+        cosine1 = either(both(large, cosine), both(small, cosine1));
+    }
+    const V cosine2 = load(z + 12), sine2 = load(z + 16);
+    store(z, x); store(z + 12, cosine1); store(z + 16, sine1);
+    const double* q = row.table;
+    V c = mla(load(q + 4), cosine1, load(q)), s = mul(load(q + 8), sine1), otherC = zero(), otherS = zero();
+    const V cosine0 = load(q + 12), sine0 = load(q + 16);
+    q += 4 * TunnelSize::constants;
+    double* m = z + 4 * TunnelSize::fixed;
+    constexpr int now = Odd ? 4 : 0, last = 4 - now;
+    for (int k = Complex ? Complex : row.size.complex; k; --k, q += 24, m += 16) {
+        const V p = load(q), r = load(q + 4), a1 = load(m + last), b1 = load(m + 8 + last);
+        const V a = mla(p, a1, mla(r, load(m + now), cosine2)), b = mla(p, b1, mla(r, load(m + 8 + now), sine2));
+        store(m + now, a); store(m + 8 + now, b);
+        // Two sums in turn, because a single one would have to wait for itself.
+        const V cosines = mla(load(q + 8), a, mla(load(q + 12), a1, otherC)), sines = mla(load(q + 16), b, mla(load(q + 20), b1, otherS));
+        otherC = c; c = cosines;
+        otherS = s; s = sines;
+    }
+    // Sums of their own, so that they do not depend on how many exponentials the other lanes have.
+    const V complexC = plus(c, otherC), complexS = plus(s, otherS);
+    c = otherC = s = otherS = zero();
+    for (int k = Complex ? Real : row.size.real; k; --k, q += 12, m += 8) {
+        const V p = load(q), a = mla(p, load(m), cosine2), b = mla(p, load(m + 4), sine2);
+        store(m, a); store(m + 4, b);
+        const V cosines = mla(load(q + 4), a, otherC), sines = mla(load(q + 8), b, otherS);
+        otherC = c; c = cosines;
+        otherS = s; s = sines;
+    }
+    c = plus(complexC, plus(c, otherC)); s = plus(complexS, plus(s, otherS));
+    V sine, cosine;
+    half_angle(x, sine, cosine);
+    store(z + 4, cosine); store(z + 8, sine);
+    return mla(sine, mla(cosine0, cosine, c), mul(plus(one, cosine), mla(sine0, sine, s)));
+}
+
 using RowFunction = V (JOSIM_PACKET_CALL *)(V, const double*, double*, const double*, double*, int, Context*);
 // Four consecutive steps use four versions of each function, so that past phases can stay where they are: the phase of
 // n steps ago sits at position (Turn - n) & 3 of its row. `motion` sums up squares of how far junction phases move.
 template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motion, const double* phase, double* current, const double* q, double* z, int rows, Context* c) {
-    constexpr bool folded = K & Folded, driven = K & Driven, extra = K & Extra, shifted = K & Shifted;
+    constexpr bool folded = K & Folded, driven = K & Driven, extra = K & Extra, shifted = K & Shifted, tunnel = K & Tunnel;
     constexpr int n1 = 4 * ((Turn + 3) & 3), n2 = 4 * ((Turn + 2) & 3), n3 = 4 * ((Turn + 1) & 3), n4 = 4 * (Turn & 3);
-    constexpr ptrdiff_t leadAt = (shifted ? 3 : extra ? 2 : 1) * 4 * maxRows;
+    constexpr ptrdiff_t leadAt = (tunnel ? (extra ? 5 : 4) : shifted ? 3 : extra ? 2 : 1) * 4 * maxRows;
     static_assert(offsetof(Context, lead) == offsetof(Context, current) + 32 * maxRows);
     do {
         const V pair = load(phase);
         V sum = extra ? load(current) : zero();
-        if constexpr ((K & Junction) != 0) {
+        if constexpr ((K & (Junction | Tunnel)) != 0) {
             const V p0 = branch_phase<K>(pair, q, z + 16), p1 = load(z + n1), p2 = load(z + n2), p3 = load(z + n3);
             V x = predicted(p0, p1, p2, p3, load(z + n4));
             store(z + n4, p0);
@@ -228,10 +313,18 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
             motion = mla(step, step, mla(ahead, ahead, motion));
             if constexpr (shifted) { x = minus(x, load(q + 16)); }
             const V linear = mla(load(q), p0, mla(load(q + 4), p1, mul(load(q + 8), mls(p3, all(0.125), p2))));
-            const V J = with_drive<K>(mls(load(q + 12), sine(x), linear), z + (folded ? 20 : 16), c);
+            V wave;
+            double* rest = z + (folded ? 20 : 16);
+            if constexpr (tunnel) {
+                const TunnelRow& row = c->tunnel[static_cast<int>(q[16])];
+                // The usual number of exponentials has a version of its own.
+                wave = row.size.complex == 5 && row.size.real == 3 ? tunnel_current<(Turn & 1) != 0, 5, 3>(row, p0, x, rest) : tunnel_current<(Turn & 1) != 0, 0, 0>(row, p0, x, rest);
+                rest += 4 * row.size.state();
+            } else { wave = sine(x); }
+            const V J = with_drive<K>(mls(load(q + 12), wave, linear), rest, c);
             if constexpr (folded) { store(z + 16, J); }
-            q += shifted ? 20 : 16;
-            z += 16 + (folded ? 4 : 0) + (driven ? 8 : 0);
+            q += shifted || tunnel ? 20 : 16;
+            z = rest + (driven ? 8 : 0);
             sum = extra ? plus(sum, J) : J;
         }
         if constexpr ((K & Capacitor) != 0) {
@@ -241,16 +334,19 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
             if constexpr (folded) { store(z + 16, J); }
             q += 12;
             z += 16 + (folded ? 4 : 0);
-            sum = extra || (K & Junction) ? plus(sum, J) : J;
+            sum = extra || (K & (Junction | Tunnel)) ? plus(sum, J) : J;
         }
         if constexpr ((K & Resistor) != 0) {
             const V p0 = branch_phase<K>(pair, q, z + 4);
-            const V J = with_drive<K>(mul(load(q), mls(load(z), all(0.25), p0)), z + (folded ? 8 : 4), c);
+            const V change = mls(load(z), all(0.25), p0), Y = load(q), J = with_drive<K>(mul(Y, change), z + (folded ? 8 : 4), c);
             store(z, p0);
             if constexpr (folded) { store(z + 4, J); }
             q += 4;
             z += 4 + (folded ? 4 : 0) + (driven ? 8 : 0);
-            sum = extra || (K & (Junction | Capacitor)) ? plus(sum, J) : J;
+            // Compilers may join the product with this sum or not, depending on what else needs J. Beside a tunnel junction it
+            // makes a difference whether J is recorded, so there the operation is spelled out.
+            if constexpr (tunnel && !driven) { sum = mla(Y, change, sum); }
+            else { sum = extra || (K & (Junction | Capacitor | Tunnel)) ? plus(sum, J) : J; }
         }
         if constexpr ((K & (Line | NearLine)) != 0) {
             const V p0 = both(branch_phase<K>(pair, q, z + 8), running(c));
@@ -275,7 +371,7 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
 struct RowTable { RowFunction of[rowKindCount]; };
 template <int Turn, size_t... I> constexpr RowTable row_table(std::index_sequence<I...>) {
     constexpr RowKinds k = row_kinds();
-    return {{rows_of<k.kind[I], (k.kind[I] & (Junction | Capacitor)) ? Turn : 0>...}};
+    return {{rows_of<k.kind[I], (k.kind[I] & (Junction | Tunnel | Capacitor)) ? Turn : 0>...}};
 }
 inline const RowFunction* row_functions(int turn) {
     using All = std::make_index_sequence<rowKindCount>;
@@ -412,7 +508,14 @@ JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int tu
                 store(at(NoiseNow), mla(first, sine(plus(half, all(1.5707963267948966))), mul(second, sine(half))));
             } else {
                 const V voltage = minus(x, mla(minus(p0, p1), all(1.0 / 3.0), p0));
-                store(at(NoiseNow), mul(first, root(excess(mul(load(at(Heat)), voltage)))));
+                V power = excess(mul(load(at(Heat)), voltage));
+                if (JOSIM_UNLIKELY(r->curved)) {
+                    alignas(32) double v[4], factor[4];
+                    store(v, voltage);
+                    for (int lane = 0; lane < 4; ++lane) { factor[lane] = r->curve[lane] ? r->curve[lane]->at(v[lane] * r->perPhase[lane]) : 1; }
+                    power = mul(power, load(factor));
+                }
+                store(at(NoiseNow), mul(first, root(power)));
             }
             J = mla(load(at(NoiseGain)), load(at(NoiseNow)), J);
         }
@@ -423,7 +526,38 @@ JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int tu
         store(g.state + 4 * r->drive, J);
     }
 }
-// The next numbers of consecutive noise sources, through one stage of the filter that makes them quantum noise.
+// The next numbers of the consecutive noise sources first ... last - 1, through the second-order stages of a filter that
+// shapes their spectrum. Sixteen sources pass all stages before the next ones do, and have their states next to each other.
+// Several threads may share the sources in any way: each source is rounded in the same way, alone or in a packet.
+JOSIM_KERNEL inline void shape(const NoiseStage* stages, size_t stageCount, double* x, double* states, size_t first, size_t last) {
+    for (size_t k = first; k < last;) {
+        const size_t lane = k % shapedAtOnce, here = std::min(last - k, shapedAtOnce - lane);
+        double* state = states + 2 * (k - lane) * stageCount;
+        for (size_t s = 0; s < stageCount; ++s, state += 2 * shapedAtOnce) {
+            const NoiseStage& f = stages[s];
+            if (here == shapedAtOnce) {
+                const V gain = all(f.gain), zero = all(f.zero), pole = all(f.pole), zero2 = all(f.zero2), pole2 = all(f.pole2);
+                for (size_t j = 0; j < shapedAtOnce; j += 4) {
+                    const V in = load_anywhere(x + j), out = mla(gain, in, load_anywhere(state + j));
+                    store_anywhere(state + j, mla(pole, out, mls(zero, in, load_anywhere(state + shapedAtOnce + j))));
+                    store_anywhere(state + shapedAtOnce + j, mls(zero2, in, mul(pole2, out)));
+                    store_anywhere(x + j, out);
+                }
+            } else {
+                for (size_t j = 0; j < here; ++j) {
+                    double &one = state[lane + j], &two = state[shapedAtOnce + lane + j];
+                    const double in = x[j], out = std::fma(f.gain, in, one);
+                    one = std::fma(f.pole, out, std::fma(-f.zero, in, two));
+                    two = std::fma(-f.zero2, in, f.pole2 * out);
+                    x[j] = out;
+                }
+            }
+        }
+        x += here;
+        k += here;
+    }
+}
+// The same through one stage of the filter that makes them quantum noise.
 JOSIM_KERNEL inline void filter(const NoiseStage& s, double* x, double* state, size_t count) {
     const double gain = s.gain, zero = s.zero, pole = s.pole; // copies, so that compilers see that they do not change
     // Rounded in the same way for every k, whether compilers put it into a packet or not.

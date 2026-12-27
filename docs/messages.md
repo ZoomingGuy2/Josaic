@@ -25,6 +25,7 @@ of the output.
 | `Invalid component declaration detected.` `Infringing line: MY CIRCUIT` | A title. Put `*` in front of it. Otherwise a component with a missing node or value |
 | `Unknown device type` | A line begins with a letter that stands for no component |
 | `The control "OPTIONS" is not known.` | A command of another program. [These are known](syntax.md#control-commands); the one for options is `.option` |
+| `Bad model definition found.` `… has no meaning with LEVEL=3` | The [microscopic tunnel junction model](tunnel_junctions.md#parameters) follows the gap from the theory and does not take this parameter |
 | `The specified model is not defined.` `Missing model: ICS=200U` | The last word of a junction that is not a known parameter counts as the name of its model. Here `ics=` should be `ic=`. Otherwise the `.model` line is missing or in another subcircuit |
 | `No junction model is specified` | The name of the model is missing |
 | `Duplicate label R1 detected.` | Two components have the same name |
