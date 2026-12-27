@@ -5,14 +5,14 @@ JoSIM provides a C++17 library. Install it as described in the
 target `josim::josim`:
 
 ```cmake
-find_package(josim 1.1.0 CONFIG REQUIRED)
+find_package(josim 1.2.0 CONFIG REQUIRED)
 add_executable(my_simulator main.cpp)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 
 Use headers and libraries from the same installation. Shared libraries use ABI
-version 14. Applications built for an earlier ABI must be rebuilt;
-these include versions 0.1.0 and 1.0.0 (ABI 13) and JoSIM 3.1 (ABI 4).
+version 15. Applications built for an earlier ABI must be rebuilt;
+these include version 1.1.0 (ABI 14), versions 0.1.0 and 1.0.0 (ABI 13) and JoSIM 3.1 (ABI 4).
 
 ## Running a circuit
 
@@ -259,7 +259,7 @@ clock branches, compact device counts, `directLayout`, `independentBlocks`,
 `nodalFallbacks` and `vectorizedJunctions`. Counts describe the final timestep
 attempt. A fully prescribed block may require no sparse solve at all.
 
-This version uses ABI 14. Rebuild C++ consumers against matching headers and
+This version uses ABI 15. Rebuild C++ consumers against matching headers and
 libraries. The existing restriction on concurrently running independent public
 `Simulation` objects still applies because random engines are process-global;
 internal deterministic block workers use independent state and no random draws.

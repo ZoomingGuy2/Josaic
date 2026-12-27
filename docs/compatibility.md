@@ -1,5 +1,16 @@
 # Updating
 
+## From 1.1.0 to 1.2.0
+
+Netlists run as before and give the same results, except for circuits with [pi junctions](numerics.md) (`PHI=PI` in the junction model). In a
+superconducting loop such a junction could stay at zero, the top of its potential, for a whole run. Now it carries its spontaneous current, as a real one does.
+If you simulated such circuits with an earlier version, run them again.
+
+[Losses](lossy_lines.md) are off unless a transmission line names a model of type `ptl`.
+
+C++ applications have to be compiled again, because the ABI is now version 15, and those that ask for version 1.1.0 in `find_package`
+can ask for 1.2.0. On Windows, names of files that they pass are read as [UTF-8](API.md) first.
+
 ## From 1.0.0 to 1.1.0
 
 Correct netlists run as before and give the same results. The new [junction models](tunnel_junctions.md) and
@@ -11,7 +22,7 @@ What can differ:
 - Inductors coupled with a factor of exactly 1 or -1 give right results now.
 - With `-A`, a circuit that already carries current at time 0 no longer loses a small part of the first wave in its lines.
 
-C++ applications have to be compiled again, because the ABI is now version 14, and those that ask for version 1.0.0 in `find_package`
+C++ applications have to be compiled again, because the ABI is version 14, and those that ask for version 1.0.0 in `find_package`
 can ask for 1.1.0.
 
 ## From 0.1.0 to 1.0.0
@@ -82,11 +93,11 @@ so the compiler and C++ runtime must also be compatible.
 The CMake target is `josim::josim`:
 
 ```cmake
-find_package(josim 1.1.0 CONFIG REQUIRED)
+find_package(josim 1.2.0 CONFIG REQUIRED)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 
-The shared library has ABI version 14 (13 in versions 0.1.0 and 1.0.0, 4 in JoSIM 3.1).
+The shared library has ABI version 15 (14 in version 1.1.0, 13 in versions 0.1.0 and 1.0.0, 4 in JoSIM 3.1).
 Applications using earlier headers or ABI versions must be rebuilt; the runtime
 workspaces, waveform cursor, compact device arrays, matrix reduction, block
 runtime options, transmission-line delay-accuracy state and nodal solver

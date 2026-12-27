@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - New [transmission lines with losses](docs/lossy_lines.md): `.model name ptl(...)`, and the name on the line, `T1 a 0 b 0 name Z0=5 TD=100p`.
   The metal follows the theory of Mattis and Bardeen, the insulator has a loss tangent, and the defaults are those of niobium with silicon dioxide at 4.2 K.
@@ -11,6 +11,7 @@
 - `PWL` and `PWS` sources accept the same time twice, as a jump: `pwl(0 0 10p 0 10p 1m)`. A time that decreases is still an error, and the message shows both times.
 - On Windows, netlists, included files, waveforms and output files can have any name and be in any folder, for example a Chinese one on an English Windows.
   Programs that use Josaic as a library can pass names in UTF-8. Names in the code page of the system still work.
+- The shared-library ABI is version 15, so C++ applications have to be compiled again.
 
 ## 1.1.0
 

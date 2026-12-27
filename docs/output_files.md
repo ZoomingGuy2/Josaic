@@ -34,7 +34,7 @@ Plotname: Transient Analysis
 Flags: real
 No. Variables: 4
 No. Points: 1200
-Command: Josaic v1.1.0
+Command: Josaic v1.2.0
 Variables:
  0 time Seconds
  1 V(1) Voltage
