@@ -12,6 +12,7 @@ more kinds of noise, and it runs your JoSIM netlists as they are.**
 - **Several threads:** `-j 4` shares one long simulation of a large circuit among four threads, with the same results.
 - **Two more junction models:** the [microscopic theory](docs/tunnel_junctions.md) of the tunnel current, and an RCSJ model with a
   [smooth gap](docs/model_limits.md#smooth-gap). Both run on the fast engine.
+- **Transmission lines with losses:** a pulse on a long niobium line fades as it does on a chip, once the line names [a model](docs/lossy_lines.md).
 - **Noise beyond thermal noise:** [quantum noise, shot noise and 1/f noise](#noise) take one more line in the netlist.
 
 Josaic simulates superconducting circuits over time: RSFQ, AQFP, PCL, SQUIDs and

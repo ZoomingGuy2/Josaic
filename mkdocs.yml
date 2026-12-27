@@ -60,6 +60,7 @@ nav:
     - Build and test: 'DEVELOPMENT.md'
     - C++ library: 'API.md'
     - Updating: 'compatibility.md'
+    - Release notes 1.2.0: 'releases/v1.2.0.md'
     - Release notes 1.1.0: 'releases/v1.1.0.md'
     - Release notes 1.0.0: 'releases/v1.0.0.md'
     - JoSIM 3.1 release notes: 'releases/v3.1.0.md'

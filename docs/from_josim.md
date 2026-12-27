@@ -25,7 +25,7 @@ At the same timestep you get the same waveforms; the page [Accuracy](accuracy.md
   coupling factor.
 
 Threads on the new engine, the two junction models, the additional noise with its warnings, and the reports of mistakes in a netlist came with
-version 1.1.0.
+version 1.1.0, and transmission lines with losses with version 1.2.0.
 
 The old options `-p` and `-x` do not exist any more. If you come from JoSIM 3.0 or older, [Updating](compatibility.md) lists what
 changed since then.
