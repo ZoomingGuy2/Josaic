@@ -1,0 +1,38 @@
+* Four AQFP buffers in a row, clocked at 5 GHz with four phases
+.model nb jj(rtype=1, vg=2.8m, icrit=100u, cap=70f, r0=160, rn=16)
+
+* One buffer. Its state is the current in LQ. The clock current flows from x to ground
+.subckt aqfp in out x
+LIN  in   q    1.2p
+L1   q    a    1.6p
+B1   a    0    nb area=0.5
+L2   q    b    1.6p
+B2   b    0    nb area=0.5
+LQ   q    0    8p
+LX   x    0    8p
+K1   LX   L1   0.2
+K2   LX   L2   -0.2
+LOUT out  0    30p
+KOUT LQ   LOUT 0.5
+.ends
+
+* Clock: a constant current plus a sine of the same size, each phase 50 ps after the one before
+.param AMP=0.75m
+IX1  0  x1  SIN(AMP AMP 5g 0 0 -90)
+IX2  0  x2  SIN(AMP AMP 5g 0 0 -180)
+IX3  0  x3  SIN(AMP AMP 5g 0 0 -270)
+IX4  0  x4  SIN(AMP AMP 5g 0 0 0)
+
+* Data: 1 0 1 1 0 as +5 uA and -5 uA, one bit per clock period of 200 ps
+IIN  0  d0  PWL(0 5u 195p 5u 205p -5u 395p -5u 405p 5u 795p 5u 805p -5u)
+
+X1   d0  d1  x1  aqfp
+X2   d1  d2  x2  aqfp
+X3   d2  d3  x3  aqfp
+X4   d3  d4  x4  aqfp
+ROUT d4  0   1
+
+.tran 0.1p 1200p
+.print I(IIN) I(IX1) I(IX2) I(IX3) I(IX4)
+.print I(LQ.X1) I(LQ.X2) I(LQ.X3) I(LQ.X4)
+.end

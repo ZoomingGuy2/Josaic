@@ -1,0 +1,3225 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Manual of Josaic, a fast simulator for superconducting circuits">
+      
+      
+      
+        <link rel="canonical" href="https://zoomingguy2.github.io/Josaic/performance/">
+      
+      
+        <link rel="prev" href="../accuracy/">
+      
+      
+        <link rel="next" href="../noise_sources/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../img/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+    
+    
+      
+        <title>Runtime and memory - Josaic</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#runtime-and-memory" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Josaic" class="md-header__button md-logo" aria-label="Josaic" data-md-component="logo">
+      
+  <img src="../img/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Josaic
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Runtime and memory
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Dark version"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Dark version" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Light version"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Light version" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/ZoomingGuy2/Josaic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ZoomingGuy2/Josaic
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href=".." class="md-tabs__link">
+          
+  
+  
+  Start
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../examples/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../cli/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../accuracy/" class="md-tabs__link">
+          
+  
+  
+  How it works
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../DEVELOPMENT/" class="md-tabs__link">
+          
+  
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../jp/index_jp/" class="md-tabs__link">
+          
+  
+  
+  日本語
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Josaic" class="md-nav__button md-logo" aria-label="Josaic" data-md-component="logo">
+      
+  <img src="../img/logo.svg" alt="logo">
+
+    </a>
+    Josaic
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/ZoomingGuy2/Josaic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ZoomingGuy2/Josaic
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Start
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Start
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What is Josaic?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../first_simulation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First simulation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../from_josim/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coming from JoSIM or WRspice
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    All guides and example files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Circuits
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Circuits
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ex_usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SFQ pulses in a JTL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_logic_cell/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A logic cell and its truth table
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_iv_squid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    I-V curves and SQUIDs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_aqfp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AQFP buffers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_lines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Transmission lines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Questions about a circuit
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Questions about a circuit
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_margins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Margins and yield
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_noise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Jitter and errors from noise
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_timestep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Is the timestep small enough?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_long_runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Long simulations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../squid_noise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flux noise and SQUIDs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Scripts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running it from Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sweeps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sweeps with the helper script
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python_utilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plotting scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../syntax/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Netlist syntax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../output_files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../messages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Messages and warnings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../not_supported/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What it cannot do
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../model_limits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Initial states and model parameters
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gate_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Junctions with a gate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How it works
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How it works
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../accuracy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accuracy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runtime and memory
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runtime and memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#measured-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measured results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Measured results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#windows-macos-and-arm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows, macOS and ARM
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#intel-and-amd-processors-without-avx2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intel and AMD processors without AVX2
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#circuits-that-the-new-engine-does-not-take" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Circuits that the new engine does not take
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#since-version-004" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Since version 0.0.4
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#domain-solver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain solver
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#block-solver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Block solver
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Memory
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Memory">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-the-savings-come-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the savings come from
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nonlinear-inductors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nonlinear inductors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reproducing-a-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproducing a comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../noise_sources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Noise
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../numerics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Numerical methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tech_disc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From the netlist to the result
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../comp_stamps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Component stamps
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DEVELOPMENT/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build and test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.0.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.0.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v3.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JoSIM 3.1 release notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RELEASE_POLICY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Making a release
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bugs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reporting problems
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    日本語
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    日本語
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/index_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/tech_disc_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    技術的な議論
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/ex_usage_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用例
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/comp_stamps_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    素子のスタンプ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/syntax_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    文法ガイド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/bugs_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発スケジュール・バグ報告
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#measured-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measured results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Measured results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#windows-macos-and-arm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows, macOS and ARM
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#intel-and-amd-processors-without-avx2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intel and AMD processors without AVX2
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#circuits-that-the-new-engine-does-not-take" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Circuits that the new engine does not take
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#since-version-004" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Since version 0.0.4
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#domain-solver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain solver
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#block-solver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Block solver
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Memory
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Memory">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-the-savings-come-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the savings come from
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nonlinear-inductors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nonlinear inductors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reproducing-a-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproducing a comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="runtime-and-memory">Runtime and memory<a class="headerlink" href="#runtime-and-memory" title="Permanent link">&para;</a></h1>
+<p>Josaic runs the transients of JoSIM 3.1.0 with the same equations, the same timestep
+and the same output. This page lists how long that takes and how much memory it needs,
+explains <a href="#domain-solver">how the new engine works</a> and which circuits it covers, and shows how to
+<a href="#reproducing-a-comparison">repeat the measurements</a>. How right the results are is the subject of
+the <a href="../accuracy/">accuracy page</a>.</p>
+<h2 id="measured-results">Measured results<a class="headerlink" href="#measured-results" title="Permanent link">&para;</a></h2>
+<p>Whole runs on one core: start-up, reading the netlist, simulation and CSV file. Both
+programs got the same netlist, timestep and print step.</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th>Logic</th>
+<th style="text-align: right;">Junctions</th>
+<th style="text-align: right;">Timestep</th>
+<th style="text-align: right;">Steps</th>
+<th style="text-align: right;">JoSIM 3.1.0</th>
+<th style="text-align: right;">Josaic</th>
+<th style="text-align: right;">Faster</th>
+<th style="text-align: right;">Memory, JoSIM</th>
+<th style="text-align: right;">Memory, Josaic</th>
+<th style="text-align: right;">Largest difference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JTL string</td>
+<td>RSFQ</td>
+<td style="text-align: right;">2,006</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">8,000</td>
+<td style="text-align: right;">4.57 s</td>
+<td style="text-align: right;">0.067 s</td>
+<td style="text-align: right;">68×</td>
+<td style="text-align: right;">48 MiB</td>
+<td style="text-align: right;">37 MiB</td>
+<td style="text-align: right;">1 × 10⁻¹⁶ V</td>
+</tr>
+<tr>
+<td>Partial-product generator of an 8-bit multiplier</td>
+<td>RSFQ</td>
+<td style="text-align: right;">3,904</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">4,000</td>
+<td style="text-align: right;">5.62 s</td>
+<td style="text-align: right;">0.17 s</td>
+<td style="text-align: right;">32×</td>
+<td style="text-align: right;">88 MiB</td>
+<td style="text-align: right;">62 MiB</td>
+<td style="text-align: right;">1 × 10⁻¹³ V</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder</td>
+<td>RSFQ</td>
+<td style="text-align: right;">2,095</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">4,000</td>
+<td style="text-align: right;">2.53 s</td>
+<td style="text-align: right;">0.11 s</td>
+<td style="text-align: right;">23×</td>
+<td style="text-align: right;">65 MiB</td>
+<td style="text-align: right;">50 MiB</td>
+<td style="text-align: right;">1 × 10⁻¹⁴ V</td>
+</tr>
+<tr>
+<td>the same with thermal noise at 4.2 K</td>
+<td>RSFQ</td>
+<td style="text-align: right;">2,095</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">4,000</td>
+<td style="text-align: right;">3.15 s</td>
+<td style="text-align: right;">0.25 s</td>
+<td style="text-align: right;">13×</td>
+<td style="text-align: right;">67 MiB</td>
+<td style="text-align: right;">54 MiB</td>
+<td style="text-align: right;">identical</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit on a multi-chip module</td>
+<td>RSFQ</td>
+<td style="text-align: right;">5,672</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">24,000</td>
+<td style="text-align: right;">54.4 s</td>
+<td style="text-align: right;">1.63 s</td>
+<td style="text-align: right;">33×</td>
+<td style="text-align: right;">141 MiB</td>
+<td style="text-align: right;">91 MiB</td>
+<td style="text-align: right;">1 × 10⁻¹¹ V</td>
+</tr>
+<tr>
+<td>Multiplexer</td>
+<td>PCL</td>
+<td style="text-align: right;">1,060</td>
+<td style="text-align: right;">0.1 ps</td>
+<td style="text-align: right;">23,450</td>
+<td style="text-align: right;">6.79 s</td>
+<td style="text-align: right;">0.21 s</td>
+<td style="text-align: right;">33×</td>
+<td style="text-align: right;">37 MiB</td>
+<td style="text-align: right;">31 MiB</td>
+<td style="text-align: right;">identical</td>
+</tr>
+<tr>
+<td>8-bit Kogge–Stone adder</td>
+<td>PCL</td>
+<td style="text-align: right;">1,105</td>
+<td style="text-align: right;">0.02 ps</td>
+<td style="text-align: right;">658,100</td>
+<td style="text-align: right;">189 s</td>
+<td style="text-align: right;">5.81 s</td>
+<td style="text-align: right;">32×</td>
+<td style="text-align: right;">141 MiB</td>
+<td style="text-align: right;">92 MiB</td>
+<td style="text-align: right;">1 × 10⁻¹⁰ V</td>
+</tr>
+<tr>
+<td>32-bit Kogge–Stone adder, first 1.5 ns</td>
+<td>AQFP</td>
+<td style="text-align: right;">8,908</td>
+<td style="text-align: right;">0.03125 ps</td>
+<td style="text-align: right;">48,000</td>
+<td style="text-align: right;">231 s</td>
+<td style="text-align: right;">7.06 s</td>
+<td style="text-align: right;">33×</td>
+<td style="text-align: right;">10.9 GiB</td>
+<td style="text-align: right;">187 MiB</td>
+<td style="text-align: right;">2 × 10⁻¹¹ A</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The baseline is the official Linux x86-64 binary of the
+  <a href="https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0">JoSIM 3.1.0 release</a>, SHA-256
+  <code>62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8</code>.
+  Josaic is the Linux x86-64 package of version 0.1.0, which has the same engine as version 1.0.0.</li>
+<li>Both packages were built with GCC 8.3.1. To see how much the compiler matters,
+  JoSIM 3.1.0 was also built from its source with GCC 16.2.1 for this processor
+  (<code>-O3 -march=native</code>). It then needs between 9% less (partial-product generator) and 6% more time (multiply–accumulate unit)
+  than the official binary, measured on five of the circuits.</li>
+<li>The computer is an Intel Core i9-12900K with Linux. All runs used one performance
+  core (logical CPU 2), one after the other. JoSIM and Josaic took turns. A run counted only if all other
+  programs together kept less than half a core busy. The table gives medians of five runs of each program,
+  three for the multiply–accumulate unit and two for the 8-bit adder. The AQFP adder ran once with JoSIM and
+  twice with Josaic; during these two runs other programs used other cores.</li>
+<li>The clock was measured in every run by counting cycles. The median was 2.7 GHz for each
+  circuit and program, except for JoSIM with the multiply–accumulate unit: there the processor chose 2.5 GHz in
+  two of the three runs, which took 57.7 and 57.8 s. The table gives the third run, at 2.7 GHz.</li>
+<li>Memory is the peak resident memory (<code>ru_maxrss</code>).</li>
+<li>The largest difference is taken over all printed values. "Identical" means that both
+  output files are the same, byte for byte.</li>
+</ul>
+<p>The JTL string, the 4-bit adder and the partial-product generator are in the repository
+(<a href="https://github.com/ZoomingGuy2/Josaic/blob/master/test/ex_jtl_string.cir"><code>ex_jtl_string.cir</code></a>,
+<a href="https://github.com/ZoomingGuy2/Josaic/blob/master/test/ex_ksa4bit.cir"><code>ex_ksa4bit.cir</code></a> and
+<a href="https://github.com/ZoomingGuy2/Josaic/blob/master/test/ex_gen_pp_ipht.cir"><code>ex_gen_pp_ipht.cir</code></a>).
+The other netlists are not public. The complete records of all runs are in
+<a href="https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/memory/README.md">benchmarks/memory</a>.</p>
+<p><strong>Thermal noise.</strong> The noisy row is the 4-bit adder with <code>.temp 4.2</code> and <code>.neb 1T</code>. It gains less because
+Josaic spends more than half of this run on random numbers, and those take 0.62 s in JoSIM and
+0.14 s in Josaic. Josaic draws the same numbers in the same order, so both output files are
+identical.</p>
+<p>The other <a href="../noise_sources/">kinds of noise</a> need more random numbers and more arithmetic. In this adder, at a timestep of
+0.05 ps and with <code>.neb 5T</code>, quantum noise, shot noise and 1/f noise each add 20 to 40% to the time of a run with thermal
+noise. With all three it takes about twice as long.</p>
+<p><strong>AQFP.</strong> Stock JoSIM keeps the history of all 7,517 lines for the whole run. For the complete
+3.6 ns that takes 26 GiB (an earlier run), more than was free on this computer, so the table
+compares the first 1.5 ns. Josaic keeps only what the lines and the requested outputs need:
+254 MiB for the complete run, which takes 16.2 s. How far the outputs of the complete runs
+agree is described <a href="../accuracy/#josaic-and-josim-at-the-same-timestep">here</a>.</p>
+<h3 id="windows-macos-and-arm">Windows, macOS and ARM<a class="headerlink" href="#windows-macos-and-arm" title="Permanent link">&para;</a></h3>
+<p>All packages are built from the same code and contain the same engine. It computes with four numbers at a time:
+in one AVX2 register on Intel and AMD processors, in two NEON registers on ARM processors
+and Apple Silicon. The packages of this version ran the three public circuits on the computers that GitHub
+provides for tests, against the official JoSIM 3.1.0 package for the same system:</p>
+<table>
+<thead>
+<tr>
+<th>Computer</th>
+<th style="text-align: right;">JTL string</th>
+<th style="text-align: right;">4-bit adder</th>
+<th style="text-align: right;">Partial products</th>
+<th style="text-align: right;">4-bit adder, step 0.05 ps</th>
+<th style="text-align: right;">4-bit adder, noise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux, AMD EPYC 7763</td>
+<td style="text-align: right;">3.79 s → 0.082 s, <strong>46×</strong></td>
+<td style="text-align: right;">2.23 s → 0.13 s, <strong>18×</strong></td>
+<td style="text-align: right;">4.82 s → 0.21 s, <strong>23×</strong></td>
+<td style="text-align: right;">10.0 s → 0.31 s, <strong>32×</strong></td>
+<td style="text-align: right;">3.17 s → 0.27 s, <strong>12×</strong></td>
+</tr>
+<tr>
+<td>Linux, ARM Neoverse-N2</td>
+<td style="text-align: right;">4.12 s → 0.078 s, <strong>53×</strong></td>
+<td style="text-align: right;">2.65 s → 0.15 s, <strong>18×</strong></td>
+<td style="text-align: right;">5.45 s → 0.24 s, <strong>23×</strong></td>
+<td style="text-align: right;">11.9 s → 0.45 s, <strong>26×</strong></td>
+<td style="text-align: right;">3.34 s → 0.34 s, <strong>9.8×</strong></td>
+</tr>
+<tr>
+<td>macOS, Apple M1</td>
+<td style="text-align: right;">5.26 s → 0.051 s, <strong>103×</strong></td>
+<td style="text-align: right;">3.14 s → 0.12 s, <strong>25×</strong></td>
+<td style="text-align: right;">7.38 s → 0.15 s, <strong>48×</strong></td>
+<td style="text-align: right;">13.7 s → 0.30 s, <strong>45×</strong></td>
+<td style="text-align: right;">3.46 s → 0.25 s, <strong>14×</strong></td>
+</tr>
+<tr>
+<td>macOS, Intel Core i7-8700B</td>
+<td style="text-align: right;">5.12 s → 0.095 s, <strong>54×</strong></td>
+<td style="text-align: right;">2.92 s → 0.15 s, <strong>20×</strong></td>
+<td style="text-align: right;">9.89 s → 0.24 s, <strong>41×</strong></td>
+<td style="text-align: right;">14.4 s → 0.36 s, <strong>39×</strong></td>
+<td style="text-align: right;">3.87 s → 0.37 s, <strong>10×</strong></td>
+</tr>
+<tr>
+<td>Windows, AMD EPYC 7763</td>
+<td style="text-align: right;">4.25 s → 0.10 s, <strong>41×</strong></td>
+<td style="text-align: right;">2.49 s → 0.15 s, <strong>17×</strong></td>
+<td style="text-align: right;">4.54 s → 0.22 s, <strong>21×</strong></td>
+<td style="text-align: right;">11.2 s → 0.35 s, <strong>32×</strong></td>
+<td style="text-align: right;">3.21 s → 0.36 s, <strong>8.9×</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Each time is the fastest of seven runs, or of three for JoSIM on Linux and Windows. These are virtual machines, so the numbers are
+less exact than those above. The last two columns are the 4-bit adder at a smaller timestep, and with thermal noise.
+On these computers the new engine is 3.0 to 13 times faster than the previous one (<code>-b</code>). At the timesteps
+of the netlists no printed voltage differs from JoSIM by more than 10⁻¹² V.</p>
+<h3 id="intel-and-amd-processors-without-avx2">Intel and AMD processors without AVX2<a class="headerlink" href="#intel-and-amd-processors-without-avx2" title="Permanent link">&para;</a></h3>
+<p>There Josaic runs the <a href="#block-solver">block solver</a> with portable code. To see what that means, the
+circuits of the first table were run with a build without the AVX2 parts, on the same computer. Both builds of
+Josaic in this table come from GCC 16.2.1:</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th style="text-align: right;">JoSIM 3.1.0</th>
+<th style="text-align: right;">Josaic, portable</th>
+<th style="text-align: right;">Faster</th>
+<th style="text-align: right;">Josaic, new engine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JTL string</td>
+<td style="text-align: right;">4.56 s</td>
+<td style="text-align: right;">1.00 s</td>
+<td style="text-align: right;">4.6×</td>
+<td style="text-align: right;">0.061 s</td>
+</tr>
+<tr>
+<td>Partial-product generator of an 8-bit multiplier</td>
+<td style="text-align: right;">5.64 s</td>
+<td style="text-align: right;">1.23 s</td>
+<td style="text-align: right;">4.6×</td>
+<td style="text-align: right;">0.15 s</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder</td>
+<td style="text-align: right;">2.53 s</td>
+<td style="text-align: right;">0.55 s</td>
+<td style="text-align: right;">4.6×</td>
+<td style="text-align: right;">0.10 s</td>
+</tr>
+<tr>
+<td>the same with thermal noise at 4.2 K</td>
+<td style="text-align: right;">3.19 s</td>
+<td style="text-align: right;">1.22 s</td>
+<td style="text-align: right;">2.6×</td>
+<td style="text-align: right;">0.24 s</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit on a multi-chip module</td>
+<td style="text-align: right;">57.7 s</td>
+<td style="text-align: right;">11.0 s</td>
+<td style="text-align: right;">4.8×</td>
+<td style="text-align: right;">1.64 s</td>
+</tr>
+<tr>
+<td>Multiplexer</td>
+<td style="text-align: right;">6.79 s</td>
+<td style="text-align: right;">0.90 s</td>
+<td style="text-align: right;">7.5×</td>
+<td style="text-align: right;">0.22 s</td>
+</tr>
+</tbody>
+</table>
+<p>JoSIM ran the multiply–accumulate unit at 2.5 GHz here, everything else ran at 2.7 GHz. The factor of this row is for
+equal clocks.</p>
+<p>A build with GCC (MinGW) on Windows uses this path on every processor.</p>
+<h3 id="circuits-that-the-new-engine-does-not-take">Circuits that the new engine does not take<a class="headerlink" href="#circuits-that-the-new-engine-does-not-take" title="Permanent link">&para;</a></h3>
+<p>Some circuits run with other methods. The section on the
+<a href="#domain-solver">domain solver</a> lists them. Examples, measured on the same core (the faster of two runs):</p>
+<table>
+<thead>
+<tr>
+<th>Run</th>
+<th style="text-align: right;">JoSIM 3.1.0</th>
+<th style="text-align: right;">Josaic</th>
+<th style="text-align: right;">Faster</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JTL string in voltage mode (<code>-a 0</code>)</td>
+<td style="text-align: right;">6.20 s</td>
+<td style="text-align: right;">4.71 s</td>
+<td style="text-align: right;">1.3×</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder in voltage mode</td>
+<td style="text-align: right;">3.30 s</td>
+<td style="text-align: right;">2.49 s</td>
+<td style="text-align: right;">1.3×</td>
+</tr>
+<tr>
+<td>the same in phase mode with one <code>noise</code> source</td>
+<td style="text-align: right;">2.53 s</td>
+<td style="text-align: right;">1.49 s</td>
+<td style="text-align: right;">1.7×</td>
+</tr>
+<tr>
+<td>… with one controlled source</td>
+<td style="text-align: right;">2.52 s</td>
+<td style="text-align: right;">1.49 s</td>
+<td style="text-align: right;">1.7×</td>
+</tr>
+<tr>
+<td>… without <code>.print</code>, so that every signal is recorded</td>
+<td style="text-align: right;">13.8 s</td>
+<td style="text-align: right;">6.15 s</td>
+<td style="text-align: right;">2.2×</td>
+</tr>
+</tbody>
+</table>
+<p>These times come from a build with GCC 16.2.1. The package takes the same time to within 3 %, and a quarter less in
+the last row, because it writes numbers faster.</p>
+<p>With <code>-A</code> the 4-bit adder runs on the block solver and takes 0.56 s at the timestep of its netlist.
+The block solver is faster if you build Josaic yourself with a recent GCC on Linux, because it then uses
+the vectorized sine of the system's math library: the same run took 0.24 s with GCC 16.2.1. The packages
+are built for older systems, which do not have it.</p>
+<h3 id="since-version-004">Since version 0.0.4<a class="headerlink" href="#since-version-004" title="Permanent link">&para;</a></h3>
+<p>Both versions were compiled with GCC 16.2.1 for this comparison. The packages gain more: that of 0.1.0 for Linux
+x86-64 runs the circuits of the first table 5 to 13 times faster than that of 0.0.4.</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th style="text-align: right;">Steps</th>
+<th style="text-align: right;">0.0.4</th>
+<th style="text-align: right;">0.1.0</th>
+<th style="text-align: right;">Faster</th>
+<th style="text-align: right;">Peak memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2,657-junction testbench with thermal noise and 154 lines</td>
+<td style="text-align: right;">9,088,000</td>
+<td style="text-align: right;">2,479 s</td>
+<td style="text-align: right;">153 s</td>
+<td style="text-align: right;">16.2×</td>
+<td style="text-align: right;">6,563 → 584 MB</td>
+</tr>
+<tr>
+<td>112-junction testbench with thermal noise</td>
+<td style="text-align: right;">2,640,000</td>
+<td style="text-align: right;">26.0 s</td>
+<td style="text-align: right;">1.87 s</td>
+<td style="text-align: right;">13.9×</td>
+<td style="text-align: right;">218 → 32 MB</td>
+</tr>
+<tr>
+<td>JTL string</td>
+<td style="text-align: right;">8,000</td>
+<td style="text-align: right;">0.36 s</td>
+<td style="text-align: right;">0.06 s</td>
+<td style="text-align: right;">5.9×</td>
+<td style="text-align: right;"></td>
+</tr>
+<tr>
+<td>32-bit AQFP adder, first 500 ps</td>
+<td style="text-align: right;">16,013</td>
+<td style="text-align: right;">10.4 s</td>
+<td style="text-align: right;">2.46 s</td>
+<td style="text-align: right;">4.2×</td>
+<td style="text-align: right;">149 → 172 MB</td>
+</tr>
+<tr>
+<td>Partial-product generator</td>
+<td style="text-align: right;">4,000</td>
+<td style="text-align: right;">0.54 s</td>
+<td style="text-align: right;">0.15 s</td>
+<td style="text-align: right;">3.5×</td>
+<td style="text-align: right;"></td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit</td>
+<td style="text-align: right;">24,000</td>
+<td style="text-align: right;">4.58 s</td>
+<td style="text-align: right;">1.57 s</td>
+<td style="text-align: right;">2.9×</td>
+<td style="text-align: right;">67 → 90 MB</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder</td>
+<td style="text-align: right;">4,000</td>
+<td style="text-align: right;">0.24 s</td>
+<td style="text-align: right;">0.10 s</td>
+<td style="text-align: right;">2.3×</td>
+<td style="text-align: right;"></td>
+</tr>
+<tr>
+<td>8-bit Kogge–Stone adder</td>
+<td style="text-align: right;">658,100</td>
+<td style="text-align: right;">13.0 s</td>
+<td style="text-align: right;">5.93 s</td>
+<td style="text-align: right;">2.2×</td>
+<td style="text-align: right;">103 → 98 MB</td>
+</tr>
+<tr>
+<td>Multiplexer</td>
+<td style="text-align: right;">23,450</td>
+<td style="text-align: right;">0.44 s</td>
+<td style="text-align: right;">0.22 s</td>
+<td style="text-align: right;">2.0×</td>
+<td style="text-align: right;"></td>
+</tr>
+</tbody>
+</table>
+<p>Eight copies of the first circuit side by side, one per core, take 3% longer than a
+single one; with 0.0.4 it is 22%. Short runs gain less because parsing takes a growing share.
+Square meshes of 576 to 10,000 junctions, which have no small separators, gained between
+nothing and 1.7×.</p>
+<h2 id="domain-solver">Domain solver<a class="headerlink" href="#domain-solver" title="Permanent link">&para;</a></h2>
+<p>The domain solver is the new engine of version 0.1.0 and the default for phase-mode
+circuits. Before the run starts it</p>
+<ol>
+<li>reduces the network to the branches with a memory (junctions, capacitors,
+   resistors and lines) and the inductors between them, in extended precision;</li>
+<li>cuts it into small domains, with a tree of separators between them;</li>
+<li>solves the linear equations of each domain in advance. The result is a pair of
+   small dense matrices per domain: its phases as a function of the currents of
+   its branches and of the phases at its boundary.</li>
+</ol>
+<p>It prepares four such divisions with domains of different size and takes the one
+with the lowest estimated cost per step.</p>
+<p>A step then evaluates the branches, multiplies, and solves the equations between
+the domains, which are a few levels of small dense blocks. Nearly all of this runs
+in packets of four doubles. Identical domains, such as the cells of a repeated
+subcircuit, share their matrices and are processed four at a time. A group of
+domains whose phases repeat to within 10⁻¹² radians is skipped until something at
+its boundary, or a source, moves again.</p>
+<p>The domain solver covers junctions with a single-harmonic current–phase relation,
+linear inductors with any mutual coupling, resistors, capacitors, lossless lines,
+independent sources and all kinds of automatic noise: thermal, quantum, shot and 1/f. It needs a 64-bit ARM CPU, or an x86-64 CPU with AVX2 and FMA, a timestep of
+at least 1 fs, and explicit traces. Builds with GCC on Windows do not contain it. Controlled or random sources, nonlinear
+inductors, capacitors with <code>IC=</code>, gate-controlled and temperature-dependent
+junctions, <code>ICNOISE=</code> and voltage mode use the solvers described below.
+With <code>-A</code>/<code>--accuracy</code> so do circuits with a line whose delay is not a multiple of
+the timestep, and in any mode a run in which more than 200 junctions are beyond
+their gap voltage at once. <code>-V 1</code> reports the number of domains, the share of them
+that was awake, or the reason why the solver was not used. <code>-b</code>/<code>--blocks</code> turns it
+off.</p>
+<p>With <code>-j N</code>/<code>--threads N</code>, N threads share the work of every step. This helps long
+simulations of large circuits. The results are the same with any number of
+threads. While several threads are not faster than one, as in small circuits or on a
+busy computer, only one works. For sweeps, one process per core is better.</p>
+<h2 id="block-solver">Block solver<a class="headerlink" href="#block-solver" title="Permanent link">&para;</a></h2>
+<p>The block solver is the engine of the versions up to 0.0.4. With <code>-b</code>/<code>--blocks</code>, and for
+circuits that the domain solver does not cover,
+eligible deterministic phase-mode circuits use a direct reduced layout and
+independent block execution. The CLI defaults to one worker (<code>--threads N</code>
+requests additional workers). Device kernels assemble directly in
+worker-local solver buffers. Each worker advances complete startup/transient
+loops, with no per-timestep thread barrier. Any requested timestep reduction
+restarts all blocks on the same finer grid. The CLI’s <code>-V 1</code> reports whether this
+path was selected and the block/worker counts. See <a href="../API/#runtime-optimizations-in-this-checkout">runtime options</a>
+for eligibility and single-worker controls.</p>
+<p>Worker-local waveform descriptions/cursors and solver buffers add storage
+proportional to circuit size. Full source waveforms are not precomputed or
+retained unless requested as output traces. The estimate of the histories <a href="#memory">below</a>
+also applies here.</p>
+<p>The nodal runtime removes eligible auxiliary equations, including linear
+capacitor branch currents, currents in small mutually coupled inductor groups
+when the coupled-inductor reduction is active (automatic by default and
+forceable with <code>-c</code>), grounded zero-ohm resistor constraints, and lossless
+transmission-line port currents. It also
+eliminates low-degree node phases and reconstructs live
+phases after the solve. At runtime, lossless-line waves and voltage-source
+phase histories advance locally from solved node phases. On
+reduced blocks junction voltages are derived from phase history; blocks that
+solve the full system keep the solved junction-voltage state for
+stock-matching accuracy. Those auxiliary variables are therefore not
+reconstructed on ordinary reduced steps.
+Normal runs compile affine maps only for requested variables; full-state
+residual checks replay the recorded eliminations numerically. Deterministic
+parallel capacitors with identical
+terminals are merged before component construction when their labels are not
+requested. On each worker, lines with the same delay store outgoing
+waves together for each timestep in a bounded buffer. When traces are specified,
+the CLI stores the requested histories. Library callers retain the line-port
+histories by default and can
+set <code>SimulationOptions::retainLineHistories</code> to false. Grounded input phases are
+prescribed directly. A scaled sparse LDLᵀ
+solver handles eligible symmetric systems. KLU remains available for unsupported
+or numerically unsuitable blocks. See <a href="../API/#runtime-optimizations-in-this-checkout">runtime options</a>.</p>
+<p>The solver groups independent sparse rows into AVX2 lanes on supported x86
+systems. For long, narrow nodal graphs, it finds small separators from the
+matrix connectivity and eliminates the independent interiors before their shared
+boundaries. The solver keeps the usual AMD order within each section and retries
+with the ordinary ordering if the separator plan fails or cannot pack enough
+rows. The separator search uses the largest connected component and leaves
+small independent components behind it. Both scalar and SIMD solves combine RHS
+projection and diagonal scaling
+in solver order. Padded groups pack uneven independent rows, and compact
+transform packets drive unrolled AVX2 projection and reconstruction. The
+phase-mode runtime also batches junction, shunt, capacitor and voltage-source
+updates; steady-state packets omit histories used only for final diagnostics
+and flush them during the final steps. It reuses settled bias stamps and shares
+phase histories with eligible shunts. Reconstructed outputs are certified by
+checking the values that were produced rather than rescanning the complete RHS.
+The numbers
+in output files are formatted by the program itself, with the same characters as the C++ library
+but several times faster; this does not depend on the compiler.</p>
+<p>The default build links jemalloc when available. The CLI and worker configure
+a 50 ms dirty-page decay and zero muzzy decay, keeping allocation throughput
+while returning freed pages promptly instead of retaining them. Configure with
+<code>-DJOSIM_USE_JEMALLOC=OFF</code> for the system allocator. Allocation behavior only
+changes peak memory; numerical results are unchanged. Input parsing normalizes
+whitespace without per-line regular-expression passes, scans <code>CUS(...)</code> paths
+directly, parses bare numeric literals without the general parameter lookup or
+RPN path, constructs components in place, and reserves exact capacity for the
+expanded device lists, node/label maps, and compressed matrix storage. Nodal
+and affine-expression plans use flat sorted sparse storage.</p>
+<h2 id="memory">Memory<a class="headerlink" href="#memory" title="Permanent link">&para;</a></h2>
+<p>In phase mode the CLI keeps only the internal samples that the output file needs,
+so a larger print interval reduces the memory of the run as well as the size of
+the file. All internal samples of the requested traces are kept in voltage mode, by
+the general simulation path when the circuit has transmission lines, and for
+library callers unless they set <code>SimulationOptions::outputSamplesOnly</code>.</p>
+<p>If <code>N</code> samples are kept, the double arrays need roughly</p>
+<div class="arithmatex">\[
+M=8N(1+U+S)\ \text{bytes},\qquad N\le\lfloor TSTOP/h\rfloor,
+\]</div>
+<p>where <code>U</code> is the number of retained matrix-unknown histories and <code>S</code> the number
+of requested applied-current-source histories. The extra history is time.
+A difference trace may require two histories; repeated requests may share one.
+With no explicit trace selection, JoSIM retains all matrix unknowns.</p>
+<p>For example, 5.1 million samples with one retained unknown need about 81.6 MB
+for that unknown and time. Solver state, waveform data and output conversion
+need additional memory.</p>
+<p>Choose the run duration and requested traces with this storage in mind. A
+timestep restart halves the step and increases the sample count. Use <code>-V 1</code>
+to see the final internal step and number of samples. A smaller timestep should
+be chosen to resolve the circuit dynamics, not compensated for by output
+sampling alone.</p>
+<p>JoSIM reserves storage for the kept samples in advance and avoids storing
+unrequested histories. Allocation failures produce an error with the requested
+size. An operating-system out-of-memory termination cannot be caught by JoSIM.</p>
+<h3 id="where-the-savings-come-from">Where the savings come from<a class="headerlink" href="#where-the-savings-come-from" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Lines keep only their delay.</strong> Stock JoSIM stores the voltages and currents at both ends of every
+  line for the whole run. Josaic keeps the waves that are still travelling. In the AQFP
+  adder with 7,517 lines this is nearly all of the difference.</li>
+<li><strong>Only printed samples are kept</strong>, as described above.</li>
+<li><strong>Small component records.</strong> The state of coloured noise and the noise functions of junctions
+  and resistors, which few circuits use, are stored separately. The record of a component is 680 bytes
+  instead of 1,272. Names of subcircuit nodes are not copied into it.</li>
+<li><strong>What is no longer needed is released early.</strong> The parsed netlist goes before the matrix is
+  built, the generic component records once the solver has its own, the solver before
+  the output is formatted, and each history after the last trace that uses it. If a
+  timestep has to be halved, the CLI reads the netlist again. Library callers keep
+  everything unless they use the <code>Output(..., true)</code> and <code>write_output(..., true)</code> overloads.</li>
+<li><strong>jemalloc</strong> returns freed memory to the system after 50 ms. The build option
+  <code>-DJOSIM_USE_JEMALLOC=OFF</code> selects the system allocator; results do not change.</li>
+</ul>
+<p>None of this changes the arithmetic or the output. The new engine stores small dense
+matrices, so small circuits need somewhat more memory than with the previous one.</p>
+<h3 id="nonlinear-inductors">Nonlinear inductors<a class="headerlink" href="#nonlinear-inductors" title="Permanent link">&para;</a></h3>
+<p>Nonlinear inductors require additional sparse solves and numerical
+factorizations during Newton correction. The cost depends on current excursion,
+timestep and matrix sparsity. Source samples and full waveform histories are
+not duplicated for each iteration. Constant-L circuits keep the single-solve
+path, including when <code>ALPHA=0</code> is written explicitly.</p>
+<h2 id="reproducing-a-comparison">Reproducing a comparison<a class="headerlink" href="#reproducing-a-comparison" title="Permanent link">&para;</a></h2>
+<p>Run both binaries on the same netlist with the same requested transient and
+print settings, and pin each run to the same core. For example, the public
+<a href="https://github.com/ZoomingGuy2/Josaic/blob/master/test/ex_ksa4bit.cir">4-bit Kogge–Stone adder</a> can be run as follows using
+absolute paths to the binaries:</p>
+<div class="highlight"><pre><span></span><code>taskset<span class="w"> </span>-c<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="s2">"</span><span class="nv">$ORIGINAL_JOSIM</span><span class="s2">"</span><span class="w"> </span>-m<span class="w"> </span>-V<span class="w"> </span><span class="m">1</span><span class="w"> </span>-o<span class="w"> </span>original.csv<span class="w"> </span>test/ex_ksa4bit.cir
+taskset<span class="w"> </span>-c<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="s2">"</span><span class="nv">$JOSAIC</span><span class="s2">"</span><span class="w"> </span>-m<span class="w"> </span>-V<span class="w"> </span><span class="m">1</span><span class="w"> </span>-o<span class="w"> </span>josaic.csv<span class="w"> </span>test/ex_ksa4bit.cir
+</code></pre></div>
+<p>Compare matching trace columns at matching timestamps. The
+<a href="https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/memory/README.md">measurement script</a>
+does all of this, and records the peak memory and the clock of each run.</p>
+<p>Use the same seed for stochastic runs supported by both executables. Record
+the effective step and output row count when they are available, since release
+differences in either can affect runtime and CSV agreement.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../accuracy/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Accuracy">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Accuracy
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../noise_sources/" class="md-footer__link md-footer__link--next" aria-label="Next: Noise">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Noise
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Josaic is a fork of <a href="https://github.com/JoeyDelp/JoSIM">JoSIM</a>, Copyright &copy; 2020 Johannes Delport, under the MIT license
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.footer", "search.suggest", "search.highlight", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      
+        <script src="../javascripts/config.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

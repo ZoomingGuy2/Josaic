@@ -1,0 +1,31 @@
+* A ring oscillator: twenty JTL sections in a closed ring with one flux quantum in it, at 4.2 K
+.model nb jj(rtype=1, vg=2.8m, icrit=100u, cap=70f, r0=160, rn=16)
+.temp 4.2
+.option seed=1
+
+.subckt jtl in out
+L1   in  a    2p
+L2   a   out  2p
+B1   a   0    nb  area=2.5
+RS   a   s    2.74
+LS   s   0    0.5p
+IB   0   a    PWL(0 0 5p 175u)
+.ends
+.subckt jtl5 in out
+X1   in  1    jtl
+X2   1   2    jtl
+X3   2   3    jtl
+X4   3   4    jtl
+X5   4   out  jtl
+.ends
+
+X1   n0  n5   jtl5
+X2   n5  n10  jtl5
+X3   n10 n15  jtl5
+X4   n15 n20  jtl5
+* A phase source closes the ring. Its step of 2 pi puts one flux quantum into the ring
+P1   n20 n0   PWL(0 0 20p 0 30p 6.283185307)
+
+.tran 0.05p 100n 0 1p
+.print P(n5)
+.end

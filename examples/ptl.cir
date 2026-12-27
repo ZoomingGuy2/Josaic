@@ -1,0 +1,15 @@
+* An SFQ pulse on a passive transmission line (PTL) of 5 ohm, between a driver and a receiver
+.include xor_cells.cir
+.param TLINE=8.3p
+
+IIN  0    in   PWL(0 0 47p 0 50p 600u 53p 0)
+X1   in   a    dcsfq
+X2   a    b    ptltx
+T1   b    0    c  0  Z0=5 TD=TLINE
+X3   c    d    ptlrx
+ROUT d    0    2
+
+.tran 0.05p 100p
+.print P(b) P(c) P(d)
+.print V(b) V(c) V(d)
+.end

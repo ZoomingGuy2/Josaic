@@ -1,0 +1,3325 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Manual of Josaic, a fast simulator for superconducting circuits">
+      
+      
+      
+        <link rel="canonical" href="https://zoomingguy2.github.io/Josaic/accuracy/">
+      
+      
+        <link rel="prev" href="../gate_junctions/">
+      
+      
+        <link rel="next" href="../performance/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../img/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+    
+    
+      
+        <title>Accuracy - Josaic</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#accuracy" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Josaic" class="md-header__button md-logo" aria-label="Josaic" data-md-component="logo">
+      
+  <img src="../img/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Josaic
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Accuracy
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Dark version"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Dark version" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Light version"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Light version" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/ZoomingGuy2/Josaic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ZoomingGuy2/Josaic
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href=".." class="md-tabs__link">
+          
+  
+  
+  Start
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../examples/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../cli/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./" class="md-tabs__link">
+          
+  
+  
+  How it works
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../DEVELOPMENT/" class="md-tabs__link">
+          
+  
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../jp/index_jp/" class="md-tabs__link">
+          
+  
+  
+  日本語
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Josaic" class="md-nav__button md-logo" aria-label="Josaic" data-md-component="logo">
+      
+  <img src="../img/logo.svg" alt="logo">
+
+    </a>
+    Josaic
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/ZoomingGuy2/Josaic" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ZoomingGuy2/Josaic
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Start
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Start
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What is Josaic?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../first_simulation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First simulation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../from_josim/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coming from JoSIM or WRspice
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    All guides and example files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Circuits
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Circuits
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ex_usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SFQ pulses in a JTL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_logic_cell/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A logic cell and its truth table
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_iv_squid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    I-V curves and SQUIDs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_aqfp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AQFP buffers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_lines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Transmission lines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Questions about a circuit
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Questions about a circuit
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_margins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Margins and yield
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_noise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Jitter and errors from noise
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_timestep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Is the timestep small enough?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_long_runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Long simulations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../squid_noise/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flux noise and SQUIDs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Scripts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide_python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running it from Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sweeps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sweeps with the helper script
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python_utilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plotting scripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../syntax/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Netlist syntax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../output_files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../messages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Messages and warnings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../not_supported/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What it cannot do
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../model_limits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Initial states and model parameters
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gate_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Junctions with a gate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How it works
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How it works
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accuracy
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accuracy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#josaic-and-josim-at-the-same-timestep" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Josaic and JoSIM at the same timestep
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-error-of-the-timestep" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The error of the timestep
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The error of the timestep">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-same-time-a-smaller-error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The same time, a smaller error
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#comparison-with-wrspice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comparison with WRspice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transmission-lines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transmission lines
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Transmission lines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rsfq-adder-with-241-lines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RSFQ adder with 241 lines
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aqfp-adder-with-7517-line-segments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AQFP adder with 7,517 line segments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aqfp-output-buffer-against-wrspice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AQFP output buffer against WRspice
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#circuits-that-decide-by-a-hair" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Circuits that decide by a hair
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-your-own-circuit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check your own circuit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-this-was-measured" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How this was measured
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runtime and memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../noise_sources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Noise
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../numerics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Numerical methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tech_disc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From the netlist to the result
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../comp_stamps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Component stamps
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../DEVELOPMENT/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build and test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../API/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.0.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.0.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v3.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JoSIM 3.1 release notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RELEASE_POLICY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Making a release
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bugs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reporting problems
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    日本語
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    日本語
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/index_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/tech_disc_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    技術的な議論
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/ex_usage_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使用例
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/comp_stamps_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    素子のスタンプ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/syntax_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    文法ガイド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jp/bugs_jp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発スケジュール・バグ報告
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#josaic-and-josim-at-the-same-timestep" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Josaic and JoSIM at the same timestep
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-error-of-the-timestep" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The error of the timestep
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The error of the timestep">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-same-time-a-smaller-error" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The same time, a smaller error
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#comparison-with-wrspice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comparison with WRspice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transmission-lines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transmission lines
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Transmission lines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rsfq-adder-with-241-lines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RSFQ adder with 241 lines
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aqfp-adder-with-7517-line-segments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AQFP adder with 7,517 line segments
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aqfp-output-buffer-against-wrspice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AQFP output buffer against WRspice
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#circuits-that-decide-by-a-hair" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Circuits that decide by a hair
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-your-own-circuit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check your own circuit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-this-was-measured" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How this was measured
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="accuracy">Accuracy<a class="headerlink" href="#accuracy" title="Permanent link">&para;</a></h1>
+<p>This page answers three questions with measurements. Does Josaic give the results of
+JoSIM? Are these results right? Which timestep does a circuit need?</p>
+<p>In short:</p>
+<ul>
+<li>At the same timestep, Josaic and JoSIM 3.1.0 print the same voltages, to within 10⁻¹⁰ V.</li>
+<li>WRspice, an independent simulator, comes closer and closer to Josaic as the timesteps of both
+  get smaller.</li>
+<li>At a timestep of 0.25 ps, the worst pulse of each of our RSFQ circuits is 0.05 to 1.4 ps off. The
+  error falls with the square of the step.</li>
+<li>Transmission lines whose delay is not a multiple of the timestep need <code>-A</code> or a smaller step.</li>
+</ul>
+<p>All of this is about the numerical error only. How well a junction model describes your
+process is another matter.</p>
+<h2 id="josaic-and-josim-at-the-same-timestep">Josaic and JoSIM at the same timestep<a class="headerlink" href="#josaic-and-josim-at-the-same-timestep" title="Permanent link">&para;</a></h2>
+<p>Josaic integrates the same equations with the same method as JoSIM 3.1.0. The largest
+difference between their output files:</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th style="text-align: right;">Timestep</th>
+<th style="text-align: right;">Largest difference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JTL string</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">1 × 10⁻¹⁶ V</td>
+</tr>
+<tr>
+<td>Partial-product generator of an 8-bit multiplier</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">1 × 10⁻¹³ V</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">1 × 10⁻¹⁴ V</td>
+</tr>
+<tr>
+<td>the same with thermal noise at 4.2 K</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">identical</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit on a multi-chip module</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">1 × 10⁻¹¹ V</td>
+</tr>
+<tr>
+<td>Multiplexer</td>
+<td style="text-align: right;">0.1 ps</td>
+<td style="text-align: right;">identical</td>
+</tr>
+<tr>
+<td>8-bit Kogge–Stone adder</td>
+<td style="text-align: right;">0.02 ps</td>
+<td style="text-align: right;">1 × 10⁻¹⁰ V</td>
+</tr>
+<tr>
+<td>32-bit Kogge–Stone adder, first 1.5 ns</td>
+<td style="text-align: right;">0.03125 ps</td>
+<td style="text-align: right;">2 × 10⁻¹¹ A</td>
+</tr>
+</tbody>
+</table>
+<p>The CSV files have 7 digits. "Identical" means that the two files are the same, byte for
+byte.</p>
+<p>In the 32-bit AQFP adder 473 of the 475 output pulses agree, and the typical shift between
+them is zero. The other two belong to output Sum 11, which
+<a href="#circuits-that-decide-by-a-hair">decides by a hair</a>.</p>
+<h2 id="the-error-of-the-timestep">The error of the timestep<a class="headerlink" href="#the-error-of-the-timestep" title="Permanent link">&para;</a></h2>
+<p>JoSIM and Josaic integrate with a second-order method (BDF2) and a fixed timestep. Once the step is
+small enough, halving it divides the error by four. The tables compare runs at several steps with a
+reference at a still smaller one.</p>
+<p>Largest shift of any pulse, in fs:</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th style="text-align: right;">Netlist's step</th>
+<th style="text-align: right;">1 ×</th>
+<th style="text-align: right;">1/2</th>
+<th style="text-align: right;">1/4</th>
+<th style="text-align: right;">1/8</th>
+<th style="text-align: right;">1/16</th>
+<th style="text-align: right;">1/32</th>
+<th style="text-align: right;">1/64</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JTL string</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">88.6</td>
+<td style="text-align: right;">26.4</td>
+<td style="text-align: right;">7.20</td>
+<td style="text-align: right;">2.27</td>
+<td style="text-align: right;">0.607</td>
+<td style="text-align: right;">0.149</td>
+<td style="text-align: right;">0.030</td>
+</tr>
+<tr>
+<td>Partial-product generator</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">49.3</td>
+<td style="text-align: right;">14.8</td>
+<td style="text-align: right;">3.94</td>
+<td style="text-align: right;">1.02</td>
+<td style="text-align: right;">0.269</td>
+<td style="text-align: right;">0.078</td>
+<td style="text-align: right;">0.031</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">1,362</td>
+<td style="text-align: right;">175</td>
+<td style="text-align: right;">48.1</td>
+<td style="text-align: right;">12.0</td>
+<td style="text-align: right;">2.85</td>
+<td style="text-align: right;">0.573</td>
+<td style="text-align: right;">reference</td>
+</tr>
+<tr>
+<td>Multiplexer</td>
+<td style="text-align: right;">0.1 ps</td>
+<td style="text-align: right;">34.1</td>
+<td style="text-align: right;">8.96</td>
+<td style="text-align: right;">2.32</td>
+<td style="text-align: right;">0.585</td>
+<td style="text-align: right;">0.140</td>
+<td style="text-align: right;">0.029</td>
+<td style="text-align: right;">reference</td>
+</tr>
+<tr>
+<td>8-bit Kogge–Stone adder</td>
+<td style="text-align: right;">0.02 ps</td>
+<td style="text-align: right;">1.02</td>
+<td style="text-align: right;">0.255</td>
+<td style="text-align: right;">0.061</td>
+<td style="text-align: right;">0.012</td>
+<td style="text-align: right;">reference</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+</tbody>
+</table>
+<p>Largest error of any printed voltage at any time, in µV:</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th style="text-align: right;">Netlist's step</th>
+<th style="text-align: right;">1 ×</th>
+<th style="text-align: right;">1/2</th>
+<th style="text-align: right;">1/4</th>
+<th style="text-align: right;">1/8</th>
+<th style="text-align: right;">1/16</th>
+<th style="text-align: right;">1/32</th>
+<th style="text-align: right;">1/64</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JTL string</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">196</td>
+<td style="text-align: right;">46.0</td>
+<td style="text-align: right;">13.2</td>
+<td style="text-align: right;">3.36</td>
+<td style="text-align: right;">0.829</td>
+<td style="text-align: right;">0.197</td>
+<td style="text-align: right;">0.039</td>
+</tr>
+<tr>
+<td>Partial-product generator</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">8.01</td>
+<td style="text-align: right;">2.14</td>
+<td style="text-align: right;">0.540</td>
+<td style="text-align: right;">0.135</td>
+<td style="text-align: right;">0.033</td>
+<td style="text-align: right;">0.0079</td>
+<td style="text-align: right;">0.0035</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">1,493</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">85.4</td>
+<td style="text-align: right;">42.2</td>
+<td style="text-align: right;">10.9</td>
+<td style="text-align: right;">2.62</td>
+<td style="text-align: right;">reference</td>
+</tr>
+<tr>
+<td>Multiplexer</td>
+<td style="text-align: right;">0.1 ps</td>
+<td style="text-align: right;">53.9</td>
+<td style="text-align: right;">16.1</td>
+<td style="text-align: right;">4.35</td>
+<td style="text-align: right;">1.11</td>
+<td style="text-align: right;">0.270</td>
+<td style="text-align: right;">0.054</td>
+<td style="text-align: right;">reference</td>
+</tr>
+<tr>
+<td>8-bit Kogge–Stone adder</td>
+<td style="text-align: right;">0.02 ps</td>
+<td style="text-align: right;">0.520</td>
+<td style="text-align: right;">0.130</td>
+<td style="text-align: right;">0.031</td>
+<td style="text-align: right;">0.0062</td>
+<td style="text-align: right;">reference</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+</tbody>
+</table>
+<p>Stock JoSIM was run at the netlist's own step, the first column. Its errors are those of
+Josaic in every digit shown. The 4-bit adder has transmission lines and follows
+<a href="#transmission-lines">below</a>.</p>
+<p>A late pulse also causes the largest voltage errors, because its edges are steep. In the
+multiply–accumulate unit the clock pulse leaves 1.4 ps late, 1.05 ns after it entered:</p>
+<p><img alt="The clock output of the RSFQ multiply–accumulate unit at several timesteps" src="../img/timestep.png" /></p>
+<p><strong>LC ladders need a small step.</strong> This unit is worse at 0.25 ps than the square law predicts. It models its
+passive lines by LC ladders with a delay of about 0.3 ps per section, √(LC), and a step of 0.25 ps
+does not resolve them. We tested one such line of 3 mm between its driver and its receiver: with
+0.25 ps the pulse at its end is 17 % too low, with 0.0625 ps 1.7 %.</p>
+<h3 id="the-same-time-a-smaller-error">The same time, a smaller error<a class="headerlink" href="#the-same-time-a-smaller-error" title="Permanent link">&para;</a></h3>
+<p>Because Josaic is faster, it can use a smaller step in the time that JoSIM needs for the
+step in the netlist:</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th style="text-align: right;">JoSIM 3.1.0: step, time</th>
+<th style="text-align: right;">Largest shift</th>
+<th style="text-align: right;">Josaic: step, time</th>
+<th style="text-align: right;">Largest shift</th>
+<th style="text-align: right;">More accurate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4-bit Kogge–Stone adder</td>
+<td style="text-align: right;">0.25 ps, 2.53 s</td>
+<td style="text-align: right;">159 fs</td>
+<td style="text-align: right;">0.005 ps, 2.06 s</td>
+<td style="text-align: right;">0.009 fs</td>
+<td style="text-align: right;">10,000×</td>
+</tr>
+<tr>
+<td>Partial-product generator</td>
+<td style="text-align: right;">0.25 ps, 5.62 s</td>
+<td style="text-align: right;">49.3 fs</td>
+<td style="text-align: right;">0.0039 ps, 5.25 s</td>
+<td style="text-align: right;">0.041 fs</td>
+<td style="text-align: right;">1,000×</td>
+</tr>
+<tr>
+<td>JTL string</td>
+<td style="text-align: right;">0.25 ps, 4.57 s</td>
+<td style="text-align: right;">88.6 fs</td>
+<td style="text-align: right;">0.0039 ps, 1.37 s</td>
+<td style="text-align: right;">0.040 fs</td>
+<td style="text-align: right;">2,000×</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit</td>
+<td style="text-align: right;">0.25 ps, 54.4 s</td>
+<td style="text-align: right;">1,362 fs</td>
+<td style="text-align: right;">0.01 ps, 44.7 s</td>
+<td style="text-align: right;">1.24 fs</td>
+<td style="text-align: right;">1,000×</td>
+</tr>
+<tr>
+<td>Multiplexer</td>
+<td style="text-align: right;">0.1 ps, 6.79 s</td>
+<td style="text-align: right;">34.1 fs</td>
+<td style="text-align: right;">0.0031 ps, 3.78 s</td>
+<td style="text-align: right;">0.038 fs</td>
+<td style="text-align: right;">800×</td>
+</tr>
+<tr>
+<td>8-bit Kogge–Stone adder</td>
+<td style="text-align: right;">0.02 ps, 189 s</td>
+<td style="text-align: right;">1.02 fs</td>
+<td style="text-align: right;">0.0025 ps, 46.8 s</td>
+<td style="text-align: right;">0.016 fs</td>
+<td style="text-align: right;">60×</td>
+</tr>
+</tbody>
+</table>
+<p>The reference has at most half the step of the Josaic run, and the shift of that run is corrected for
+the remaining error of the reference. "More accurate" is the ratio of the two shifts, rounded
+down to one digit.</p>
+<h2 id="comparison-with-wrspice">Comparison with WRspice<a class="headerlink" href="#comparison-with-wrspice" title="Permanent link">&para;</a></h2>
+<p><a href="http://wrcad.com">WRspice</a> 4.3.23 shares no code with JoSIM. It chooses its steps itself, up to a
+limit, and iterates every step until it has converged (Gear integration of order 2, <code>reltol</code> 10⁻⁶,
+<code>abstol</code> 10⁻¹² A, <code>vntol</code> 10⁻⁹ V). A script converted the netlists, with the same junction model
+(<code>RTYPE=1</code>). The results of WRspice were interpolated to the print times of JoSIM.</p>
+<p>If both programs are right, their results must come closer as their steps get smaller. They do,
+in every circuit. The table gives the largest pulse shift and the largest voltage error between
+WRspice at the given step limit and</p>
+<ul>
+<li>Josaic at its smallest step, and</li>
+<li>JoSIM 3.1.0 at the step of the netlist.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Circuit and compared time</th>
+<th style="text-align: right;">WRspice step, at most</th>
+<th style="text-align: right;">Josaic: shift</th>
+<th style="text-align: right;">Josaic: error</th>
+<th style="text-align: right;">JoSIM: shift</th>
+<th style="text-align: right;">JoSIM: error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JTL string, 2,000 ps</td>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">21.7 fs</td>
+<td style="text-align: right;">24.1 µV</td>
+<td style="text-align: right;">73.8 fs</td>
+<td style="text-align: right;">206 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0625 ps</td>
+<td style="text-align: right;">7.67 fs</td>
+<td style="text-align: right;">12.0 µV</td>
+<td style="text-align: right;">84.3 fs</td>
+<td style="text-align: right;">201 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0312 ps</td>
+<td style="text-align: right;">2.07 fs</td>
+<td style="text-align: right;">3.07 µV</td>
+<td style="text-align: right;">87.5 fs</td>
+<td style="text-align: right;">197 µV</td>
+</tr>
+<tr>
+<td>Partial-product generator, 1,000 ps</td>
+<td style="text-align: right;">0.125 ps</td>
+<td style="text-align: right;">79.6 fs</td>
+<td style="text-align: right;">12.7 µV</td>
+<td style="text-align: right;">129 fs</td>
+<td style="text-align: right;">15.4 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0625 ps</td>
+<td style="text-align: right;">20.3 fs</td>
+<td style="text-align: right;">3.26 µV</td>
+<td style="text-align: right;">69.6 fs</td>
+<td style="text-align: right;">7.50 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0312 ps</td>
+<td style="text-align: right;">5.13 fs</td>
+<td style="text-align: right;">0.823 µV</td>
+<td style="text-align: right;">54.4 fs</td>
+<td style="text-align: right;">7.88 µV</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder, 1,000 ps</td>
+<td style="text-align: right;">0.0625 ps</td>
+<td style="text-align: right;">56.0 fs</td>
+<td style="text-align: right;">83.1 µV</td>
+<td style="text-align: right;">119 fs</td>
+<td style="text-align: right;">237 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0312 ps</td>
+<td style="text-align: right;">15.5 fs</td>
+<td style="text-align: right;">24.1 µV</td>
+<td style="text-align: right;">143 fs</td>
+<td style="text-align: right;">274 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0156 ps</td>
+<td style="text-align: right;">3.92 fs</td>
+<td style="text-align: right;">6.15 µV</td>
+<td style="text-align: right;">155 fs</td>
+<td style="text-align: right;">290 µV</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit, 1,200 ps</td>
+<td style="text-align: right;">0.125 ps</td>
+<td style="text-align: right;">1,282 fs</td>
+<td style="text-align: right;">1,493 µV</td>
+<td style="text-align: right;">188 fs</td>
+<td style="text-align: right;">195 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0625 ps</td>
+<td style="text-align: right;">648 fs</td>
+<td style="text-align: right;">1,002 µV</td>
+<td style="text-align: right;">714 fs</td>
+<td style="text-align: right;">1,014 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0312 ps</td>
+<td style="text-align: right;">170 fs</td>
+<td style="text-align: right;">306 µV</td>
+<td style="text-align: right;">1,192 fs</td>
+<td style="text-align: right;">1,423 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0156 ps</td>
+<td style="text-align: right;">42.8 fs</td>
+<td style="text-align: right;">80.8 µV</td>
+<td style="text-align: right;">1,320 fs</td>
+<td style="text-align: right;">1,478 µV</td>
+</tr>
+<tr>
+<td>Multiplexer, 2,345 ps</td>
+<td style="text-align: right;">0.1 ps</td>
+<td style="text-align: right;">74.2 fs</td>
+<td style="text-align: right;">93.3 µV</td>
+<td style="text-align: right;">48.4 fs</td>
+<td style="text-align: right;">41.9 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.025 ps</td>
+<td style="text-align: right;">6.30 fs</td>
+<td style="text-align: right;">8.18 µV</td>
+<td style="text-align: right;">27.8 fs</td>
+<td style="text-align: right;">45.8 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.0125 ps</td>
+<td style="text-align: right;">1.59 fs</td>
+<td style="text-align: right;">2.07 µV</td>
+<td style="text-align: right;">32.5 fs</td>
+<td style="text-align: right;">51.8 µV</td>
+</tr>
+<tr>
+<td>8-bit Kogge–Stone adder, 410 ps</td>
+<td style="text-align: right;">0.01 ps</td>
+<td style="text-align: right;">0.032 fs</td>
+<td style="text-align: right;">0.157 µV</td>
+<td style="text-align: right;">0.55 fs</td>
+<td style="text-align: right;">0.264 µV</td>
+</tr>
+<tr>
+<td></td>
+<td style="text-align: right;">0.005 ps</td>
+<td style="text-align: right;">0.009 fs</td>
+<td style="text-align: right;">0.039 µV</td>
+<td style="text-align: right;">0.58 fs</td>
+<td style="text-align: right;">0.363 µV</td>
+</tr>
+</tbody>
+</table>
+<p>So WRspice confirms the small-step result of Josaic. Once its step is small, halving it again divides
+what remains between the two by about four, so this is mostly the timestep error of WRspice.
+With coarse steps both programs err in the same direction: in the multiply–accumulate unit WRspice at
+0.125 ps is nearly as late as JoSIM at 0.25 ps.</p>
+<h2 id="transmission-lines">Transmission lines<a class="headerlink" href="#transmission-lines" title="Permanent link">&para;</a></h2>
+<p>JoSIM rounds the delay of every lossless line (<code>T</code>) to a whole number of timesteps, at least
+one. Josaic does the same by default, so that the results agree. The error of a single line is
+at most half a step, or up to a whole one for a line much shorter than the step. It adds up over
+lines in a row, and it does not fall smoothly with the step: it vanishes when the step
+divides the delay.</p>
+<p>Josaic prints a warning if the rounding makes some lines more than 10% too long or too short and the errors
+of these lines add up to more than 0.1 ps and more than one timestep. It suggests a round timestep that keeps
+every line within 1%, or <code>-A</code>. JoSIM rounds without a message.</p>
+<p>With <code>-A</code> Josaic uses the exact delays at any step. It interpolates the recorded wave, and
+solves for the present sample where a line is shorter than one step. If a delay is not a
+multiple of the step, such a run uses the <a href="../performance/#block-solver">previous engine</a>.</p>
+<h3 id="rsfq-adder-with-241-lines">RSFQ adder with 241 lines<a class="headerlink" href="#rsfq-adder-with-241-lines" title="Permanent link">&para;</a></h3>
+<p>In the 4-bit Kogge–Stone adder 192 of the 241 delays are not multiples of 0.25 ps, but all of
+them are multiples of 0.01 ps. Largest pulse shift and largest voltage error:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Timestep</th>
+<th style="text-align: right;">Rounded delays (default, as JoSIM)</th>
+<th style="text-align: right;">Exact delays (<code>-A</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.25 ps</td>
+<td style="text-align: right;">159 fs, 295 µV</td>
+<td style="text-align: right;">26.8 fs, 138 µV</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.125 ps</td>
+<td style="text-align: right;">106 fs, 123 µV</td>
+<td style="text-align: right;">13.6 fs, 40.0 µV</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.0625 ps</td>
+<td style="text-align: right;">30.8 fs, 57.4 µV</td>
+<td style="text-align: right;">2.04 fs, 11.1 µV</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.05 ps</td>
+<td style="text-align: right;">40.8 fs, 54.4 µV</td>
+<td style="text-align: right;">1.26 fs, 6.74 µV</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.03125 ps</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.31 fs, 2.77 µV</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.025 ps</td>
+<td style="text-align: right;">14.7 fs, 20.1 µV</td>
+<td style="text-align: right;">0.17 fs, 1.86 µV</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.01 ps</td>
+<td style="text-align: right;">0.028 fs, 0.303 µV</td>
+<td style="text-align: right;">the same</td>
+</tr>
+</tbody>
+</table>
+<h3 id="aqfp-adder-with-7517-line-segments">AQFP adder with 7,517 line segments<a class="headerlink" href="#aqfp-adder-with-7517-line-segments" title="Permanent link">&para;</a></h3>
+<p>The clock of the 32-bit AQFP adder is a single line that runs through all 3,484 gates. The netlist
+builds it from 3,485 short segments in series, 690 ps long in total. 2,584 of them have a
+delay of 20 fs. The netlist asks for a step of 1 ps, which JoSIM lowers to 0.03125 ps, still
+more than 20 fs. Each of these segments then takes 31.25 fs. Added up along the line, the rounding of all
+segments delays the clock by 28.1 ps at the output gates. That explains the first row of the table:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Timestep</th>
+<th>Delays</th>
+<th style="text-align: right;">Off by</th>
+<th style="text-align: right;">Bits that differ</th>
+<th style="text-align: right;">Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.03125 ps</td>
+<td>rounded (default), also JoSIM 3.1.0</td>
+<td style="text-align: right;">27.9 ps late</td>
+<td style="text-align: right;">39</td>
+<td style="text-align: right;">16.2 s (Josaic)</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.02 ps</td>
+<td>rounded</td>
+<td style="text-align: right;">0.25 ps early</td>
+<td style="text-align: right;">27</td>
+<td style="text-align: right;">27.1 s</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.01 ps</td>
+<td>rounded</td>
+<td style="text-align: right;">0.03 ps early</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">37.1 s</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.005 ps</td>
+<td>rounded</td>
+<td style="text-align: right;">0.03 ps late</td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">77.3 s</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.0025 ps</td>
+<td>rounded</td>
+<td style="text-align: right;">0.01 ps late</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">169 s</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.03125 ps</td>
+<td>exact (<code>-A</code>)</td>
+<td style="text-align: right;">less than 0.001 ps</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">about 10 min</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.001 ps</td>
+<td>whole steps</td>
+<td style="text-align: right;">reference</td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;">about 6 min</td>
+</tr>
+</tbody>
+</table>
+<p>"Off by" is the median over all output pulses, measured against the run at 0.001 ps, where
+every delay is a whole number of steps. "Bits that differ" counts the output bits, out of 396, that are not those
+of that run. The <a href="#circuits-that-decide-by-a-hair">next section</a> explains why this number does not go
+to zero.</p>
+<h3 id="aqfp-output-buffer-against-wrspice">AQFP output buffer against WRspice<a class="headerlink" href="#aqfp-output-buffer-against-wrspice" title="Permanent link">&para;</a></h3>
+<p>The <a href="https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/accuracy/README.md">four-junction buffer</a>
+is cut out of that adder at the point with its largest error (output Sum 11). Its four lines have
+delays between 20 fs and 2.3 ps. The reference is a WRspice run with exact delays and steps of at
+most 0.98 fs.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Timestep</th>
+<th>Delays</th>
+<th style="text-align: right;">Zero crossing of the output current</th>
+<th style="text-align: right;">RMS error (µA)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.03125 ps</td>
+<td>rounded, JoSIM 3.1.0</td>
+<td style="text-align: right;">292 fs late</td>
+<td style="text-align: right;">1.54</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.03125 ps</td>
+<td>rounded, Josaic</td>
+<td style="text-align: right;">281 fs early</td>
+<td style="text-align: right;">0.97</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.03125 ps</td>
+<td>exact (<code>-A</code>)</td>
+<td style="text-align: right;">49 fs early</td>
+<td style="text-align: right;">0.12</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.02 ps</td>
+<td>exact (<code>-A</code>)</td>
+<td style="text-align: right;">21 fs early</td>
+<td style="text-align: right;">0.053</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.01 ps</td>
+<td>exact (<code>-A</code>)</td>
+<td style="text-align: right;">3.8 fs early</td>
+<td style="text-align: right;">0.023</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.005 ps</td>
+<td>exact (<code>-A</code>)</td>
+<td style="text-align: right;">0.6 fs early</td>
+<td style="text-align: right;">0.019</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.001 ps</td>
+<td>whole steps</td>
+<td style="text-align: right;">0.3 fs late</td>
+<td style="text-align: right;">0.018</td>
+</tr>
+</tbody>
+</table>
+<h2 id="circuits-that-decide-by-a-hair">Circuits that decide by a hair<a class="headerlink" href="#circuits-that-decide-by-a-hair" title="Permanent link">&para;</a></h2>
+<p>An AQFP gate decides by the sign of a small input current. If that current is almost zero when the
+clock rises, the smallest change decides: another timestep, another compiler, or a bias
+current that differs in the 13th digit. In the 32-bit adder this concerns 38 of the 396 output
+bits: they are not the same in all of the five most accurate runs. No simulator can predict such
+a bit, and noise would decide it in a chip. So it is worth looking for them: run the circuit at two or
+three timesteps and compare the outputs.</p>
+<p>The same holds for comparators near their threshold, and for pulses that arrive at a gate at
+almost the same time.</p>
+<h2 id="check-your-own-circuit">Check your own circuit<a class="headerlink" href="#check-your-own-circuit" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/accuracy/timestep.py"><code>benchmarks/accuracy/timestep.py</code></a>
+runs a netlist at several steps and prints a table like those above. It is a single file that needs
+Python 3 and nothing else, and it writes nothing next to your netlist:</p>
+<div class="highlight"><pre><span></span><code>python3<span class="w"> </span>timestep.py<span class="w"> </span>josaic<span class="w"> </span>my_circuit.cir
+python3<span class="w"> </span>timestep.py<span class="w"> </span>josaic<span class="w"> </span>my_circuit.cir<span class="w"> </span>--steps<span class="w"> </span><span class="m">0</span>.25,0.1,0.05,0.01<span class="w"> </span>-A
+</code></pre></div>
+<p>Choose the largest step whose error you can live with. Compare it with what matters in your
+circuit, for example its setup and hold times. If the netlist has transmission lines, include a
+step that divides their delays. Switch noise off for this test, because a run with another
+step draws other noise. How accurate the noise itself is, and which timestep it needs, is on the page
+<a href="../noise_sources/#how-accurate-is-it">Noise</a>.</p>
+<h2 id="how-this-was-measured">How this was measured<a class="headerlink" href="#how-this-was-measured" title="Permanent link">&para;</a></h2>
+<ul>
+<li>JoSIM 3.1.0 is the official Linux binary. Josaic was measured as version 0.1.0, which has the same
+  engine as version 1.0.0: the errors come from a build with GCC 16.2.1, the times from the Linux package for download. At the
+  timesteps of the netlists both write the same files, byte for byte.</li>
+<li>The longest runs of Josaic (the multiply–accumulate unit at 0.01 ps, the 8-bit adder at 0.0025 ps and the AQFP adder at 0.02 to 0.0025 ps)
+  were timed while other programs ran on other cores. Alone they are a few percent faster.</li>
+<li>The circuits are those of the <a href="../performance/#measured-results">runtime table</a>, printed
+  at the same times in all runs. All times are for one performance core of an Intel Core i9-12900K at
+  2.7 GHz.</li>
+<li>A pulse is timed where its trace passes half of the largest value of that trace, on a cubic
+  through the four nearest samples. It counts if the trace rises from below 35 % to above 65 % of
+  that value.</li>
+<li>The reference of the first two tables is the Josaic run at half of each circuit's smallest step (marked
+  "reference" where the table has a column for it). Its own error makes the last number of each
+  row about a quarter too small.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../gate_junctions/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Junctions with a gate">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Junctions with a gate
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../performance/" class="md-footer__link md-footer__link--next" aria-label="Next: Runtime and memory">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Runtime and memory
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Josaic is a fork of <a href="https://github.com/JoeyDelp/JoSIM">JoSIM</a>, Copyright &copy; 2020 Johannes Delport, under the MIT license
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.footer", "search.suggest", "search.highlight", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      
+        <script src="../javascripts/config.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

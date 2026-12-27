@@ -1,0 +1,26 @@
+* A line of 50 ohm that is cut into 40 pieces of 0.13 ps, as a layout tool writes it
+.param PIECE=0.13p
+
+.subckt pieces4 in out
+T1   in  0  1    0  Z0=50 TD=PIECE
+T2   1   0  2    0  Z0=50 TD=PIECE
+T3   2   0  3    0  Z0=50 TD=PIECE
+T4   3   0  out  0  Z0=50 TD=PIECE
+.ends
+.subckt pieces20 in out
+X1   in  1    pieces4
+X2   1   2    pieces4
+X3   2   3    pieces4
+X4   3   4    pieces4
+X5   4   out  pieces4
+.ends
+
+VIN  src 0    PWL(0 0 10p 0 12p 1m 14p 0)
+RS   src in   50
+X1   in  mid  pieces20
+X2   mid out  pieces20
+RL   out 0    50
+
+.tran 0.1p 40p
+.print V(in) V(out)
+.end

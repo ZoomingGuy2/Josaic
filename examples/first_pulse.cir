@@ -1,0 +1,16 @@
+* One Josephson junction that makes one SFQ pulse
+.model nb jj(rtype=1, vg=2.8m, icrit=100u, cap=70f, r0=160, rn=16)
+
+* The junction and its shunt resistor, between node 1 and ground (0)
+B1    1  0  nb
+R1    1  0  6.8
+
+* Bias current: 0 at the start, 70 uA from 5 ps on
+IBIAS 0  1  PWL(0 0 5p 70u)
+
+* Trigger: a triangle of 100 uA, 4 ps wide, with its peak at 32 ps
+ITRIG 0  1  PWL(0 0 30p 0 32p 100u 34p 0)
+
+.tran 0.05p 60p
+.print V(1) P(B1) I(ITRIG)
+.end
