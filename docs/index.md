@@ -74,6 +74,7 @@ Further guides:
 
 - [Gate-controlled junctions](gate_junctions.md)
 - [Noise](noise_sources.md)
+- [Microscopic tunnel junctions](tunnel_junctions.md)
 
 #### TimeEx and other tools
 

@@ -127,7 +127,7 @@ The current through a tunnel barrier consists of single electrons. At a voltage 
 S_I(0)=2eI\coth\frac{eV}{2kT},
 \]
 
-which is \(4kT/R\) without a voltage and \(2eI\) at high voltages. It applies to junctions with `RTYPE=1`, whose
+which is \(4kT/R\) without a voltage and \(2eI\) at high voltages. It applies to junctions with `RTYPE=1` or `RTYPE=2`, whose
 resistance is that of the barrier; \(I\) is the resistive current at the present voltage. The resistance of a
 junction with `RTYPE=0` stands for a shunt, which is a normal metal and has no shot noise.
 

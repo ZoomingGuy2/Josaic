@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New [microscopic tunnel junction model](docs/tunnel_junctions.md), `LEVEL=3` in a junction model. It follows from the BCS
+  theory of tunnelling, for any temperature and gap, and runs on the fast solver. Netlists without it give the same results as before.
 - `RTYPE=2` in a junction model gives the quasiparticle current a [smooth gap](docs/model_limits.md#smooth-gap), with the
   same curve as `RTYPE=2` in WRspice. It was an error before.
 - More kinds of automatic noise. `.option noise=` adds them to the thermal noise that `.temp` gives all resistors

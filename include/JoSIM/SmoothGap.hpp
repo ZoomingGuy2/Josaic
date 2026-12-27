@@ -12,7 +12,7 @@ namespace JoSIM {
 //     I(V) = [1 - f(V)] * leak * V + f(V) * [normal * V - excess],   f(V) = 1 / (1 + exp(-(V - gap) / width)),
 //
 // for V >= 0, and odd in V. The normal branch runs parallel to V / Rn, below it by excess = (1 - ICFCT) / 2 * Vg / Rn, so
-// that the curve has the gap, the width and the step of a real junction. Such curves go back to D. E. Jewett, "Josephson
+// that the curve has the gap, the width and the step of a real junction. Such curves go back to R. E. Jewett, "Josephson
 // junctions in SPICE2G5", University of California, Berkeley (1982).
 struct SmoothGap {
     double gap = 0, width = 0, leak = 0, normal = 0, excess = 0;
