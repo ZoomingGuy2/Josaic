@@ -59,9 +59,7 @@ timestep and the same output:
 | 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 231 s | 7.06 s | **33×** | 10.9 GiB → 187 MiB |
 
 These are measured times on Linux with an Intel Core i9-12900K at 2.7 GHz. Both programs ran on the
-same core, in turns. Josaic was measured as version 0.1.0; version 1.0.0 has the same engine. If you build
-JoSIM yourself with a newer compiler, for this processor only, it needs between 9% less and 6% more time.
-The three circuits with a link are in this repository, so you can
+same core, in turns. The three circuits with a link are in this repository, so you can
 [repeat the measurement](benchmarks/memory/README.md). [Runtime and memory](docs/performance.md) has the
 details.
 
@@ -170,27 +168,26 @@ It makes a difference: after 20 unshunted junctions of 100 µA the timing jitter
 ### Is the noise right?
 
 **Each kind of noise follows its formula, also inside running junctions, and pulses get the right jitter.** The dots are
-Josaic. The lines are exact formulas. For the jitter, where there is none, they come from a second solver that shares no code with
-Josaic and draws other random numbers:
+Josaic. The lines are exact formulas. For the jitter, where there is none, they come from a short Python solver in this
+repository, written only for this check. It shares no code with Josaic and draws other random numbers:
 
-![Noise of a resistor, of an unshunted junction, voltage of small junctions with noise, and jitter of SFQ pulses: Josaic agrees with the formulas and with an independent solver](docs/img/noise.png)
+![Noise of a resistor, of an unshunted junction, voltage of shunted junctions near their critical current, and jitter of SFQ pulses: Josaic agrees with the formulas and with the short Python solver](docs/img/noise.png)
 
 | At 4.2 K | Expected | Josaic |
 |---|---:|---:|
 | Mean square voltage of a 1 pF capacitor with a resistor, kT/C | 58.0 µV² | 58.2 µV² |
 | Quantum noise of a 10 Ω resistor at 1 THz | 132.5 pA²/Hz | 131.9 pA²/Hz |
 | Shot noise of an unshunted junction at 3.5 mV | 70.1 pA²/Hz | 70.3 pA²/Hz |
-| Voltage of a 1 µA junction at its critical current | 44.5 µV | 45.0 µV |
+| Voltage of a 50 µA junction at its critical current | 60.5 µV | 61.2 µV |
 | Linewidth of a junction that oscillates at 545 GHz, with quantum noise | 518 MHz | 533 MHz |
 | Jitter after 20 junctions of a JTL, thermal noise | 147.0 fs | 147.1 fs |
 | Jitter after 20 unshunted junctions, quantum noise | 97.1 fs | 94.2 fs |
 
-These are averages over ten runs, and over 20,000 pulses for the jitter. The remaining differences of up to 3% come from the
-timestep and the bandwidth. They shrink to about 1% when the timestep is made smaller.
+The remaining differences of up to 3% come from the timestep and the bandwidth. They shrink to about 1% when the timestep is made smaller.
 
 **Check it yourself.** Both tests are in this repository as single files:
 [`noise.py`](benchmarks/accuracy/noise.py) compares 14 values with formulas and needs only Python,
-[`jitter.py`](benchmarks/accuracy/jitter.py) contains the second solver and needs NumPy. Each takes about a minute:
+[`jitter.py`](benchmarks/accuracy/jitter.py) contains the Python solver and needs NumPy. Each takes about a minute:
 
 ```sh
 python3 noise.py josaic

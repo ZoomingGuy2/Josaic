@@ -2,7 +2,7 @@
 
 - [`timestep.py`](timestep.py) shows how much the result of any netlist depends on the timestep.
 - [`noise.py`](noise.py) compares the noise of resistors and junctions with exact formulas.
-- [`jitter.py`](jitter.py) compares the timing jitter of SFQ pulses with an independent solver.
+- [`jitter.py`](jitter.py) compares the timing jitter of SFQ pulses with a separate solver of about 40 lines of Python in the same file.
 - [`run_accuracy.py`](run_accuracy.py) compares rounded and exact transmission-line delays with a WRspice
   reference, on a small AQFP circuit.
 

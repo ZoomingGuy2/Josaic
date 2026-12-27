@@ -64,8 +64,8 @@ def linewidth(critical, resistance, current, temperature, quantum):
     return math.pi / FLUX ** 2 * slope ** 2 * 4 * K * temperature / resistance * (1 + mixed)
 
 
-def rounded_voltage(critical, resistance, current, temperature, points=1500):
-    """Mean voltage of a shunted junction without capacitance whose energy is not much larger than kT (Ambegaokar and
+def rounded_voltage(critical, resistance, current, temperature, points=6000):
+    """Mean voltage of a shunted junction without capacitance that noise helps over its energy barrier (Ambegaokar and
     Halperin)."""
     gamma, bias, step = FLUX * critical / (2 * math.pi * K * temperature), current / critical, 2 * math.pi / points
     total = 0.0
@@ -173,10 +173,10 @@ class Bench:
         return mean / (2 * math.pi * lag), value / (2 * math.pi * lag), error / value
 
     def rounded_voltage(self, critical, resistance, current):
-        lines, start, every = [f".model small jj(rtype=0, icrit={critical}, rn={resistance}, cap=0)"], 0.1e-9, 0.1e-9
+        lines, start, every = [f".model shunted jj(rtype=0, icrit={critical}, rn={resistance}, cap=0)"], 0.1e-9, 0.1e-9
         for k in range(1, self.copies + 1):
-            lines += [f"I{k} 0 {k} pwl(0 0 1p {current:.12g})", f"B{k} {k} 0 small", f".print phase B{k}"]
-        traces = self.run("small junctions", lines, "", 10.15e-9, start, every)
+            lines += [f"I{k} 0 {k} pwl(0 0 1p {current:.12g})", f"B{k} {k} 0 shunted", f".print phase B{k}"]
+        traces = self.run("junctions at their critical current", lines, "", 10.15e-9, start, every)
         span = every * (len(traces[0]) - 1)
         value, error = average([FLUX / (2 * math.pi) * (t[-1] - t[0]) / span for t in traces])
         return value, error / value
@@ -206,9 +206,9 @@ def checks(bench):
                    barrier(current, voltage, T, f, quantum) * 1e24, value * 1e24, error)
     value, error = bench.capacitor(10, 1e-12)
     yield "Mean square voltage of 10 ohm and 1 pF", "kT/C", "µV²", K * T / 1e-12 * 1e12, value * 1e12, error
-    value, error = bench.rounded_voltage(1e-6, 100, 1e-6)
-    yield ("Voltage of a 1 µA junction at its critical current", "Ambegaokar–Halperin", "µV",
-           rounded_voltage(1e-6, 100, 1e-6, T) * 1e6, value * 1e6, error)
+    value, error = bench.rounded_voltage(50e-6, 10, 50e-6)
+    yield ("Voltage of a 50 µA junction at its critical current", "Ambegaokar–Halperin", "µV",
+           rounded_voltage(50e-6, 10, 50e-6, T) * 1e6, value * 1e6, error)
     for quantum in (False, True):
         frequency, value, error = bench.oscillator(1e-3, 1.0, 1.5, quantum)
         yield (f"Linewidth of a junction at {frequency / 1e9:.0f} GHz, {'quantum' if quantum else 'thermal'} noise",

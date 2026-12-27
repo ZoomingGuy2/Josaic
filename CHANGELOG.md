@@ -29,7 +29,7 @@
 - Some error messages showed the wrong arguments for `NOISE`, `EXP`, `PULSE` and `PWL`.
 - The page [Noise](docs/noise_sources.md) explains formulas, settings, accuracy and limits.
   [`noise.py`](benchmarks/accuracy/noise.py) compares the noise with exact formulas, and
-  [`jitter.py`](benchmarks/accuracy/jitter.py) the jitter of SFQ pulses with an independent solver.
+  [`jitter.py`](benchmarks/accuracy/jitter.py) the jitter of SFQ pulses with a separate, short Python solver in the same file.
 - The shared-library ABI is version 14, so C++ applications have to be compiled again.
 
 ## 1.0.0

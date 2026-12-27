@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw docs/img/noise.png: the noise of Josaic as dots, formulas and the independent solver as lines.
+"""Draw docs/img/noise.png: the noise of Josaic as dots, formulas and the solver in jitter.py as lines.
 
 Uses the two scripts in benchmarks/accuracy. Needs matplotlib (see requirements-qualification.txt).
 """
@@ -27,7 +27,8 @@ THERMAL, QUANTUM, SHOT = "#f47230", "#257de0", "#00b894"
 INK, MUTED, GRID = "#191919", "#666666", "#e3e3e3"
 FREQUENCIES = np.arange(0.05, 1.5, 0.1)  # THz
 VOLTAGES = np.arange(0, 2.7, 0.2)  # mV
-CRITICAL, BIAS = (1e-6, 10e-6), np.arange(0.2, 1.7, 0.1)
+CRITICAL, BIAS = (50e-6, 200e-6), np.arange(0.9, 1.105, 0.01)  # A, and in units of the critical current
+PRODUCT = 0.5e-3  # critical current times shunt, in V
 JITTER = [("JTL", "thermal"), ("JTL", "quantum"), ("unshunted", "thermal"), ("unshunted", "quantum")]
 ALL = tuple(range(21))  # junctions to show, counted from the one where the time starts
 SOME = (0, 1, 2, 3, 4, 5, 7, 10, 13, 16, 20)
@@ -44,7 +45,7 @@ def measure(job):
             _, results = bench.spectrum("junctions", model, "B{0} {0} 0 barrier", rest[1] * 1e-3, rest[0], np.arange(0.1, 0.9, 0.1) * 1e12)
             return np.mean([value for value, _ in results]) * 1e24
         critical, bias = rest
-        return bench.rounded_voltage(critical, 100, bias * critical)[0] / (100 * critical)
+        return bench.rounded_voltage(critical, PRODUCT / critical, bias * critical)[0] / PRODUCT
 
 
 def travel(job):
@@ -101,18 +102,18 @@ def draw(resistor, junction, curves, spread, output):
     ax.set(xlabel="Voltage (mV)", ylabel="Current noise (pA²/Hz)", xlim=(0, 2.6), ylim=(0, 6), xticks=(0, 0.5, 1, 1.5, 2, 2.5))
 
     ax = axes[1, 0]
-    ax.set_title("Small shunted junctions", loc="left")
-    i = np.linspace(0.02, 1.6, 120)
+    ax.set_title("Shunted junctions near the critical current", loc="left")
+    i = np.linspace(0.9, 1.1, 201)
     ax.plot(i, np.sqrt(np.maximum(i ** 2 - 1, 0)), color=MUTED, linewidth=1.2, linestyle=(0, (5, 3)), zorder=1)
     for critical, points in zip(CRITICAL, curves):
-        ax.plot(i, [noise.rounded_voltage(critical, 100, x * critical, 4.2) / (100 * critical) for x in i], color=THERMAL, **line)
+        ax.plot(i, [noise.rounded_voltage(critical, PRODUCT / critical, x * critical, 4.2) / PRODUCT for x in i], color=THERMAL, **line)
         ax.plot(BIAS, points, color=THERMAL, **dots)
-    for text, x, y, to in (("1 µA", 0.62, 0.3, (0.86, 0.26)), ("10 µA", 1.16, 0.26, (1.015, 0.25)),
-                           ("without noise", 1.16, 0.1, (1.008, 0.1))):
+    for text, x, y, to in (("50 µA", 0.972, 0.13, (0.9925, 0.088)), ("200 µA", 1.024, 0.1, (1.0015, 0.085)),
+                           ("without noise", 1.024, 0.045, (1.001, 0.045))):
         ax.annotate(text, to, (x, y), va="center", ha="right" if x < 1 else "left", fontsize=9,
                     arrowprops=dict(arrowstyle="-", color=MUTED, linewidth=0.8, shrinkA=2, shrinkB=0))
-    ax.set(xlabel="Current / critical current", ylabel="Voltage / (critical current × shunt)", xlim=(0, 1.6), ylim=(0, 1.3),
-           xticks=(0, 0.5, 1, 1.5), yticks=(0, 0.5, 1))
+    ax.set(xlabel="Current / critical current", ylabel="Voltage / (critical current × shunt)", xlim=(0.9, 1.1), ylim=(0, 0.5),
+           xticks=(0.9, 0.95, 1, 1.05, 1.1), yticks=(0, 0.1, 0.2, 0.3, 0.4, 0.5))
 
     ax = axes[1, 1]
     ax.set_title("Jitter of SFQ pulses in a line of junctions", loc="left")
@@ -128,7 +129,7 @@ def draw(resistor, junction, curves, spread, output):
     colors = [Line2D([], [], color=color, label=label, linewidth=6) for color, label in
               ((THERMAL, "Thermal noise at 4.2 K"), (QUANTUM, "With quantum noise"), (SHOT, "With shot noise"))]
     marks = [Line2D([], [], color=MUTED, label="Josaic", **dots),
-             Line2D([], [], color=MUTED, label="Exact formula; for the jitter an independent solver", **line)]
+             Line2D([], [], color=MUTED, label="Exact formula; for the jitter, the short Python solver in jitter.py", **line)]
     for handles, height in ((colors, 1.0), (marks, 0.962)):
         figure.add_artist(figure.legend(handles=handles, loc="upper left", ncols=3, frameon=False, handlelength=1.4,
                                         bbox_to_anchor=(0.005, height), columnspacing=1.6, handletextpad=0.6))

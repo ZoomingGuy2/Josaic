@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the timing jitter of SFQ pulses with an independent solver.
+"""Compare the timing jitter of SFQ pulses with a separate, short Python solver.
 
 Pulses run through two lines of junctions with noise. Each line goes to Josaic as a netlist and to the short solver in
 this file, which has another integration method and other random numbers. Needs NumPy and takes about a minute.
@@ -145,7 +145,7 @@ def main():
     batches = max(1, round(args.pulses / copies))
     cases = [("JTL", "thermal"), ("JTL", "quantum"), ("unshunted", "thermal"), ("unshunted", "quantum"),
              ("unshunted", "quantum,shot")]
-    print("| Line | Noise | Junctions passed | Independent solver | Josaic | Difference | Statistical error |")
+    print("| Line | Noise | Junctions passed | Python solver | Josaic | Difference | Statistical error |")
     print("|---|---|---:|---:|---:|---:|---:|")
     with ProcessPoolExecutor(args.jobs) as pool:
         waiting, notes = [], []
