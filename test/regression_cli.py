@@ -1094,6 +1094,108 @@ class CliRegression(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertNotIn("rounded to whole", result.stdout + result.stderr)
 
+    def message(self, result):
+        return " ".join((result.stdout + result.stderr).split())
+
+    def assert_error(self, deck, *texts, extra=()):
+        # A crash has another exit code.
+        result, rows = self.run_deck(deck, extra=extra)
+        self.assertIn(result.returncode, (1, 255, 4294967295), result.stdout + result.stderr)
+        self.assertIsNone(rows)
+        for text in texts:
+            self.assertIn(text, self.message(result))
+
+    def test_sources_that_cannot_be_read_are_errors(self):
+        cases = {"PULS(0 1m 1p 1p 1p 2p 10p)": "There is no waveform called PULS. Line: I1 0 N PULS(0 1M 1P 1P 1P 2P 10P)",
+                 "SQRT(4)*1u": "There is no waveform called SQRT.", "PWL 0 0 1p 1m": "The values of PWL have to be in parentheses.",
+                 "PULSE(0 1m 1p": "The parentheses of PULSE are not closed.", "SIN()": "The parentheses of SIN are empty.",
+                 "PWL(0 0 1p (1m)": "The parentheses of PWL are not closed.", "DC": "The source has no value. Line: I1 0 N DC",
+                 "DC ABC": "ABC", "AC 1": "AC", "DC - 1u": "expression", "2*(1u + 1u)": "parenthesis",
+                 "PWL(0 0 1p)": "3 numbers specified. Please refer to the PWL definition: PWL(0 V0 T1 V1",
+                 "PULSE(1m)": "PULSE(V1 V2 [TD [TR [TF [PW [PER]]]]])", "EXP(1m)": "required for EXP. 1 specified. Please refer to the EXP definition: EXP(V1 V2 [TD1"}
+        for definition, text in cases.items():
+            for source in ("I1 0 N ", "V1 N 0 ", "P1 N 0 "):
+                with self.subTest(source=source + definition):
+                    self.assert_error(f"{source}{definition}\nR1 N 0 10\n.tran .1p 2p DST\n.print V(N)\n.end\n", text.replace("I1 0 N ", source))
+        for noise in ("NOYSE(1 1)", "PNOISE(1 1"):
+            with self.subTest(noise=noise):
+                self.assert_error("I1 0 N DC 1u\nB1 N 0 JJ1 ICNOISE=" + noise + "\n.model JJ1 JJ()\n.tran .1p 2p DST\n.print P(B1)\n.end\n")
+
+    def test_constant_sources_and_words_after_them(self):
+        silent = {"DC 2u": 2, "2u": 2, "DC=2u": 2, "DC = 2u": 2, "DC(2u)": 2, "(2u)": 2, "DC -2u": -2, "-2u": -2, "2*(IB+1u)": 4, "DC 2*(IB+1u)": 4,
+                  "{2 * (IB + 1u)}": 4, "DC {IB}": 1, "IB": 1, "DC SQRT(4)*1u": 2, "DC 5u PWL(0 2u 1p 2u)": 2, "DC 2u ; about 70": 2, "2u ; bias (top)": 2, "5u pwl (0 2u 1p 2*(IB))": 2}
+        warned = {"DC 2u * about 70": (2, "* ABOUT 70", "2U"), "2u (bias)": (2, "(BIAS)", "2U"), "2u AC 1": (2, "AC 1", "2U"), "DC 2u, 7u": (2, "7U", "2U"),
+                  "PWL(0 2u 1p 2u) * 3": (2, "* 3", "PWL(...)"), "3 * PWL(0 2u 1p 2u)": (2, "3 *", "PWL(...)"), "DC 0 SIN(2u 0 1g) AC 1": (2, "AC 1", "SIN(...)")}
+        for definition, expected in {**silent, **warned}.items():
+            with self.subTest(definition=definition):
+                value, unused, used = expected if definition in warned else (expected, None, None)
+                result, rows = self.run_deck(f".param IB=1u\nI1 0 N {definition}\nR1 N 0 10\n.tran .1p 2p DST\n.print V(N)\n.end\n")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertAlmostEqual(float(rows[-1][1]), value * 1e-5, delta=1e-11)
+                if unused:
+                    self.assertIn(f'have no effect: I1: "{unused}" (used: {used}) Expressions', self.message(result))
+                else:
+                    self.assertNotIn("have no effect", self.message(result))
+
+    def test_words_without_effect_are_named_once(self):
+        deck = (".param RX=3\n.subckt CELL A\nR1 A 0 2 * RX\nR2 A 0 5 TEMP = 4.2\nR3 A 0 {2 * RX} TEMP=0 NEB=1T SPREAD=0 nfree ; bias * 2\nC1 A 0 1p M=2\n.ends\n"
+                + "".join(f"X{k} CELL N\n" for k in range(9)) + "I1 0 N DC 1u\n{more}.tran .1p 2p DST\n.print V(N)\n.end\n")
+        result, _ = self.run_deck(deck.replace("{more}", "L1 N 0 1p\nL2 N 0 1p\nL3 N 0 1p\nK1 L1 L2 {0.2 * 2}\nK2 L1 L3 0.1 * 2\nE1 P 0 N 0 2 * RX\nR9 P 0 1\n"))
+        output = self.message(result)
+        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(output.count("have no effect"), 1)
+        self.assertRegex(output, r'have no effect: R1\|X\d: "\* RX" \(used: 2\) R2\|X\d: "TEMP = 4.2" \(used: 5\) C1\|X\d: "M=2" \(used: 1P\) '
+                                 r'K2: "\* 2" \(used: 0.1\) E1: "\* RX" \(used: 2\) Expressions with spaces need braces')
+        result, _ = self.run_deck(deck.replace("{more}", "C2 N 0 1p IC = 0\n" + "".join(f"R{k} N 0 1 M={k}\n" for k in range(10, 20))))
+        self.assertIn("and 8 more lines like these", self.message(result))
+
+    def test_coupling_factors(self):
+        deck = "I1 0 A PWL(0 0 1p 100u)\nL1 A 0 2p\nL2 B 0 {}\nR1 A 0 1\nR2 B 0 1\nK1 L1 L2 {}\n.tran .1p 5p DST\n.print V(A) V(B)\n.end\n"
+        for factor, shown in (("1.7", "1.7"), ("-1.001", "-1.001"), ("{2 * 0.6}", "1.2"), ("1e9", "1e+09")):
+            with self.subTest(factor=factor):
+                self.assert_error(deck.format("2p", factor), "Infringing line: K1 L1 L2", f"must lie between -1 and 1. Here it is {shown}.")
+        # Perfectly coupled inductors have no inverse inductance. Without leakage the exact solution is that of one inductor.
+        for second in ("2p", "8p", "7p"):
+            for factor in ("1", "-1", "0.9999999999999999", "{1 / 3 * 3}"):
+                for extra in ((), ("--blocks",), ("-a", "0")):
+                    with self.subTest(second=second, factor=factor, extra=extra):
+                        result, rows = self.run_deck(deck.format(second, factor), extra=extra)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        ratio = math.sqrt(float(second[:-1]) / 2) * (-1 if factor == "-1" else 1)
+                        tau = 2e-12 * (1 + ratio * ratio)
+                        t, v, w = map(float, rows[-1])
+                        exact = 100e-6 / (1 + ratio * ratio) * tau / 1e-12 * (math.exp(1e-12 / tau) - 1) * math.exp(-t / tau)
+                        self.assertAlmostEqual(v, exact, delta=.003 * exact)
+                        self.assertAlmostEqual(w, ratio * v, delta=1e-5 * abs(ratio) * v)
+
+    def test_transmission_lines_need_delay_and_impedance(self):
+        deck = "V1 A 0 PWL(0 0 1p 1m)\nT1 A 0 B 0 {}\nR1 B 0 5\n.tran .1p 5p DST\n.print V(B)\n.end\n"
+        for values in ("Z0=5", "TD=1p", "Z0=5 TD=0", "Z0=5 TD=-1p", "Z0=0 TD=1p", "Z0=-5 TD=1p", "Z0=5 TD = 1p", "Z0=5 DELAY=1p"):
+            for extra in ((), ("--blocks",)):
+                with self.subTest(values=values, extra=extra):
+                    self.assert_error(deck.format(values), "Infringing line: T1 A 0 B 0", "needs a delay and an impedance", extra=extra)
+        result, rows = self.run_deck(deck.format("LOSSLESS TD=1p Z0=5"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertAlmostEqual(float(rows[-1][1]), 1e-3, delta=1e-8)
+
+    def test_spread_of_junctions_in_every_notation(self):
+        def phase(attributes, control="", seed=7):
+            result, rows = self.run_deck(f".option seed={seed}\n.param LOCAL=0.3 BIG=0.3\n{control}\n.model JJ1 JJ(ICRIT=100u)\nB1 N 0 JJ1 {attributes}\n"
+                                         "I1 0 N PWL(0 0 5p 50u)\n.tran .1p 60p DST\n.print P(B1)\n.end\n")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return rows[-1][1]
+        nominal, spread = phase(""), phase("AREA=1 SPREAD=0.3")
+        self.assertNotEqual(nominal, spread)
+        self.assertNotEqual(spread, phase("AREA=1 SPREAD=0.3", seed=8))
+        for case in (("SPREAD=0.3 AREA=1",), ("SPREAD=0.3",), ("SPREAD=0.3 IC=100u",), ("IC=100u SPREAD=0.3",), ("", ".spread 0.3"), ("", ".spread B=0.3"), ("AREA=1", ".spread B=0.3"),
+                     ("", ".spread R=0.1 B={LOCAL}"), ("", ".spread LOCAL"), ("", ".spread BIG"), ("SPREAD=0.3", ".spread B=0.1")):
+            with self.subTest(case=case):
+                self.assertEqual(phase(*case), spread)
+        self.assertEqual(phase("", ".spread R=0.3 L=0.3 C=0.3"), nominal)
+        for control in ("J=0.3", "0.1 AREA=0.3", "B="):
+            with self.subTest(control=control):
+                self.assert_error(self.SIMPLE + f".spread {control}\n.end\n", f"Invalid spread: SPREAD {control}", "R=, L=, C= and B=")
+
     def test_layout_mark_after_an_inductance(self):
         deck = "I1 0 A DC 1u\nL1 A B 2P{}\nR1 B 0 10\n.tran .1p 2p DST\n.print V(A) V(B) I(L1)\n.end\n"
         _, expected = self.run_deck(deck.format(""))

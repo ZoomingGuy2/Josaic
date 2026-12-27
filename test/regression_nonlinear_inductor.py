@@ -227,9 +227,9 @@ class NonlinearInductor(unittest.TestCase):
                                          ("ALPHA={EXP(1000)}", "EXP"), ("UNKNOWN=1", "unknown inductor parameter")):
             self.assertIn(diagnostic, self.run_deck(base.replace("ALPHA=1e8", declaration), 0, False))
         self.assertIn("positive L0", self.run_deck(base.replace("100p ALPHA", "-100p ALPHA"), 0, False))
-        for coupling in (1, 1.1, -1):
+        for coupling, diagnostic in ((1, "positive-definite"), (-1, "positive-definite"), (1.1, "between -1 and 1")):
             deck = base.replace(".tran", f"L2 M 0 100p\nK1 L1 L2 {coupling}\n.tran")
-            self.assertIn("positive-definite", self.run_deck(deck, 0, False))
+            self.assertIn(diagnostic, self.run_deck(deck, 0, False))
         indefinite = base.replace(".tran", "L2 M 0 100p\nL3 P 0 100p\nK1 L1 L2 .9\nK2 L1 L3 .9\nK3 L2 L3 -.9\n.tran")
         self.assertIn("positive-definite", self.run_deck(indefinite, 0, False))
         self.assertIn("self-coupling", self.run_deck(base.replace(".tran", "K1 L1 L1 .1\n.tran"), 0, False))

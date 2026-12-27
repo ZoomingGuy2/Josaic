@@ -14,6 +14,16 @@
   better values. It also warns if a temperature looks like a misprint (`4.2K` means 4200 kelvin), and if kinds of noise are
   chosen but nothing in the netlist has a temperature.
 - A resistor of 0 Ω no longer stops a simulation with noise. It has none.
+- Mistakes in a netlist that used to go unnoticed or crash the program are reported now:
+    - A misspelt waveform, `PULS(...)`, and missing or unclosed parentheses are errors that show the line.
+    - A constant source has the value after `DC`, no longer the last word of the line. `I1 0 1 DC 100u * about 70` was 70 A.
+    - A warning lists the words that have no effect, such as `* RX` in `R1 1 0 2 * RX`.
+    - Coupling factors above 1 and transmission lines without `TD=` or `Z0=` are errors.
+- `.spread` and `spread=` now also work for junctions without `area=` and `ic=`, with `spread=` anywhere on the line, and with
+  parameters whose names start with R, L, C or B. In these cases a seed gives other random values than before.
+- Perfectly coupled inductors, with a factor of exactly 1 or -1, gave wrong results in the default solver since version 0.1.0.
+- `tools/circuit_sweep.py --analysis` selected the opposite mode. The default is now called what it always was: phase mode.
+- Some error messages showed the wrong arguments for `NOISE`, `EXP`, `PULSE` and `PWL`.
 - The page [Noise](docs/noise_sources.md) explains formulas, settings, accuracy and limits.
   [`noise.py`](benchmarks/accuracy/noise.py) compares the noise with exact formulas, and
   [`jitter.py`](benchmarks/accuracy/jitter.py) the jitter of SFQ pulses with an independent solver.

@@ -598,6 +598,11 @@ class Reduction {
                 }
             }
             if (!invert(n, group.gamma)) { throw NotCovered{"singular group of inductors"}; }
+            // For a pair this product is 1 / (1 - k^2). Perfect coupling would make it infinite, but rounding leaves some
+            // large number, and then the inverse has few correct digits or none.
+            for (int i = 0; i < n; ++i) {
+                if (!(fabs(group.gamma[i * n + i] * coils[group.coils[i]].L) < real(1e9L))) { throw NotCovered{"perfectly coupled inductors"}; }
+            }
             const int hubs = static_cast<int>(group.hubs.size());
             group.toHub.assign(n * hubs, 0);
             for (const auto& x : toHub) { group.toHub[x.coil * hubs + x.hub] += x.L; }

@@ -32,7 +32,7 @@ class SweepRegression(unittest.TestCase):
         return subprocess.run([sys.executable, "-B", str(OWNER), "--binary", str(BINARY),
                                "--template", str(template), "--output", str(output), "--values=" + values,
                                "--trace", trace, "--start", start, "--stop", stop,
-                               "--analysis", analysis, "--timeout", timeout],
+                               *(["--analysis", analysis] if analysis else []), "--timeout", timeout],
                               capture_output=True, text=True, timeout=30)
 
     def test_five_resistances_and_existing_files_preserved(self):
@@ -77,6 +77,23 @@ class SweepRegression(unittest.TestCase):
                     self.assertAlmostEqual(point["mean"], reference, delta=.01 * abs(reference) + 1e-10)
                 MEASUREMENTS.append({"kind": "complete_squid_iv", "mode": mode,
                                      "analytic_voltage_V": [-expected, 0, expected], "points": report["points"]})
+
+    def test_analysis_mode_reaches_the_simulator(self):
+        def statistics(log):
+            return [line for line in log.splitlines() if line.startswith(("Solver unknowns", "Compact junctions", "Domains"))]
+        for chosen, option in (("voltage", "0"), ("phase", "1"), (None, "1")):
+            with self.subTest(mode=chosen), tempfile.TemporaryDirectory(prefix="sweep-mode-", dir=pathlib.Path.cwd()) as tmp:
+                output = pathlib.Path(tmp) / "output"
+                result = self.invoke(ROOT / "test/param/sweep_squid_bias.cir.in", output,
+                                     values="0.0002", start="5e-10", stop="9.9e-10", analysis=chosen)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(json.loads((output / "report.json").read_text())["analysis"], chosen or "phase")
+                direct = subprocess.run([str(BINARY), "-m", "1", "-V", "1", "-a", option, "-o", str(output / "direct.csv"), str(output / "point-0000/effective.cir")],
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(direct.returncode, 0, direct.stdout + direct.stderr)
+                self.assertTrue(statistics(direct.stdout))
+                self.assertEqual(statistics((output / "point-0000/simulator.log").read_text()), statistics(direct.stdout))
+                self.assertEqual((output / "point-0000/traces.csv").read_text(), (output / "direct.csv").read_text())
 
     def test_includes_and_custom_files_resolve_from_template(self):
         with tempfile.TemporaryDirectory(prefix="sweep paths ", dir=pathlib.Path.cwd()) as tmp:

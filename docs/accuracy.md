@@ -31,7 +31,7 @@ difference between their output files:
 | 8-bit Kogge–Stone adder | 0.02 ps | 1 × 10⁻¹⁰ V |
 | 32-bit Kogge–Stone adder, first 1.5 ns | 0.03125 ps | 2 × 10⁻¹¹ A |
 
-The CSV files have 15 digits. "Identical" means that the two files are the same, byte for
+The CSV files have 7 digits. "Identical" means that the two files are the same, byte for
 byte.
 
 In the 32-bit AQFP adder 473 of the 475 output pulses agree, and the typical shift between

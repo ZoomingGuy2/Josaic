@@ -26,6 +26,9 @@ Lines that start with a plus sign (**+**) indicate that the line is a continuati
 
 In most cases the **VALUE** of a component can be replaced by a variable name or an expression. Variables can be defined using the **.PARAM** control. These will be discussed in detail further.
 
+An expression with spaces needs braces: `2*RX` or `{2 * RX}`. Named values such as `TEMP=4.2` are written without spaces.
+Words that have no effect, such as `* RX` in `R1 1 0 2 * RX`, are listed in a warning.
+
 Values in JoSIM can be modified with engineering notation or through suffixes. A list of the available suffixes is found below:
 
 | Suffix | Meaning | Engineering Notation Equivalent |
@@ -49,7 +52,8 @@ We will now run through all the available physical components and their limitati
 
 **R**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]
 
-The value of a resistor is in Ohms.
+The value of a resistor is in Ohms. The word `NFREE` after it, a mark of some layout tools,
+is ignored.
 
 `temp=` is the temperature of the [noise](#automatic-noise) of this resistor in kelvin, in place of the global `.temp`. Write
 the number without a unit: **K** means a factor of 1000, so 4K would be 4000 kelvin.
@@ -155,6 +159,8 @@ The **CPR** parameter alters each individual harmonic of the junction supercurre
 
 **Z0** is the impedance in Ohms.
 
+Both are required and must be above zero.
+
 The delay is rounded to a whole number of timesteps, at least one. A warning appears if that
 makes some lines more than 10% too long or too short and the errors of these lines add up to more than
 0.1 ps and more than one timestep. A smaller timestep helps, or the option `-A`, which uses
@@ -164,7 +170,8 @@ the exact delays. See [how much this matters](accuracy.md#transmission-lines).
 
 **K**Label&emsp;$L_{1}$&emsp;$L_{2}$&emsp;**VALUE**
 
-The value is the coupling factor *k*.
+The value is the coupling factor *k*, from -1 to 1. The fast solver needs some leakage: at 1 or -1,
+to within 5·10⁻¹⁰, the slower solver of `-b` takes over.
 
 ## Sources
 
@@ -292,7 +299,10 @@ it does not enforce derivative continuity at a period boundary. *PER* must be 0
 
 *dc*&emsp;$A$
 
-A DC source that is always at $A$ at any given time during the simulation.
+A DC source that is always at $A$ at any given time during the simulation. The word *dc* can be left out.
+
+Lines for other SPICE programs often contain more than one definition. In `DC 0 SIN(0 1m 5G)` the waveform counts,
+and `AC 1` after a value or a waveform has no effect.
 
 #### Noise
 
@@ -489,21 +499,21 @@ component. The temperature must be finite and not negative, the bandwidth finite
 
 ### Spread
 
-JoSIM allows each value of inductors, resistors, capacitors and JJ (area/Ic) to be spread uniformly within a specified percentage range from the nominal value. Each time the value is used (in matrix creation), a new random value from the uniform distribution is chosen.
-
-This allows for process variation to be simulated.
+The values of inductors, resistors, capacitors and the size of junctions (`area=` or `ic=`) can vary at random around their nominal values. This simulates process variation. The values follow a normal distribution. Its standard deviation is a third of the specified spread, so 99.7% of the values lie within the spread. Every element gets a value of its own, and every run new values, unless a [seed](#reproducibility) is set.
 
 To set the spread globally, the following control needs to be set:
 
 **.spread**&emsp;*Normalized percentage*&emsp;*[L=Inductor spread]*&emsp;*[B=JJ spread]*&emsp;*[C=Capacitor spread]*&emsp;*[R=Resistor spread]*
 
-Each individual component can also be spread by adding the **spread=** named parameter to the component declaration line.
+The value without a name applies to everything that has no value of its own. A spread of 0.1 means 10%.
+
+Each individual component can also be spread by adding the **spread=** named parameter to the component declaration line. For a junction it applies to `area=` or `ic=`, or to the default area of 1 if neither is given.
 
 The order of precedence is taken as local, specific global and then global. This means that if a global spread exists but  a global inductor specific spread also exists and the inductor being added has a local spread then the local spread will take precedence.
 
 An example:
 
-If an inductor has a value of *2pH*, this is its nominal value. If a local spread of *0.2* is specified this means a random value can be chosen anywhere between *1.6pH* and *2.4pH*. If global inductor specific spread is specified as *0.3* and the local spread is not defined, the value can be anything within the range *1.4pH -  2.6pH*. Similarly if the global spread is defined as *0.5* then the value each time the simulation is run can be anywhere between *1pH* and *3pH*.
+An inductor has a nominal value of *2pH*. With a local spread of *0.2*, 99.7% of its random values lie between *1.6pH* and *2.4pH*. With a spread of *0.3* for all inductors and no local spread, they lie between *1.4pH* and *2.6pH*. With only a global spread of *0.5* they lie between *1pH* and *3pH*.
 
 ### Reproducibility
 

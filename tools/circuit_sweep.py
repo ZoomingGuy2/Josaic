@@ -120,7 +120,7 @@ def main():
     parser.add_argument("--start", required=True, type=float, help="measurement start, seconds")
     parser.add_argument("--stop", required=True, type=float, help="measurement stop, seconds")
     parser.add_argument("--output", required=True, type=pathlib.Path, help="new output directory")
-    parser.add_argument("--analysis", choices=("voltage", "phase"), default="voltage")
+    parser.add_argument("--analysis", choices=("voltage", "phase"), default="phase")
     parser.add_argument("--timeout", type=float, default=60, help="maximum seconds per simulator process")
     args = parser.parse_args()
     try:
@@ -160,7 +160,7 @@ def main():
             deck = original.replace(MARKER, format(value, ".17g"))
             (point / "effective.cir").write_text(deck, encoding="utf-8")
             csv_path = point / "traces.csv"
-            command = [str(binary), "-m", "1", "-V", "1", "-a", "1" if args.analysis == "voltage" else "0", "-o", str(csv_path)]
+            command = [str(binary), "-m", "1", "-V", "1", "-a", "0" if args.analysis == "voltage" else "1", "-o", str(csv_path)]
             try:
                 result = subprocess.run(command, input=deck, cwd=template.parent, capture_output=True,
                                         text=True, encoding="utf-8", errors="replace", timeout=args.timeout)
