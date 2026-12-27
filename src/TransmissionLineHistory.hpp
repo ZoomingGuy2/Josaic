@@ -63,12 +63,14 @@ std::array<double, 2> stamp_phase_line_fractional(History& line, int64_t sample,
     const auto at = [](auto&& fetch, int64_t index) {
         return index >= 0 ? fetch(index) : 0.0;
     };
+    // Nothing left before sample 0. Between that and sample 0 lies a part of the first wave: without it, a circuit
+    // that is already biased at sample 0 would lose some of the flux that belongs to its current.
     const auto interpolate = [&](auto&& fetch, double position) {
-        if (position < 0.0) { return 0.0; }
         const auto index = static_cast<int64_t>(std::floor(position));
         const double fraction = position - static_cast<double>(index);
-        if (fraction == 0.0) { return fetch(index); }
-        return (1.0 - fraction) * fetch(index) + fraction * fetch(index + 1);
+        const double older = index >= 0 ? fetch(index) : 0.0;
+        if (fraction == 0.0) { return older; }
+        return (1.0 - fraction) * older + fraction * (index >= -1 ? fetch(index + 1) : 0.0);
     };
     if (delay < 1.0) {
         const double alpha = delay;
@@ -88,7 +90,7 @@ std::array<double, 2> stamp_phase_line_fractional(History& line, int64_t sample,
                 h2 + (alpha / denominator) * (previous0 + beta * previous1)};
     }
     const double position = static_cast<double>(sample) - delay;
-    if (position < 0.0) { return {h1, h2}; }
+    if (position <= -1.0) { return {h1, h2}; }
     const auto p0 = interpolate([&](int64_t s) { return phase(0, s); }, position);
     const auto p1 = interpolate([&](int64_t s) { return phase(1, s); }, position);
     const auto p0m1 = interpolate([&](int64_t s) { return phase(0, s); }, position - 1.0);
@@ -109,12 +111,14 @@ template<class History, class VoltageAt, class CurrentAt>
 std::array<double, 2> stamp_voltage_line_fractional(History& line, int64_t sample, double delay,
                                                    double impedance, VoltageAt voltage, CurrentAt current) {
     if (!(delay > 0.0)) { return {0.0, 0.0}; }
+    // Nothing left before sample 0. Between that and sample 0 lies a part of the first wave: without it, a circuit
+    // that is already biased at sample 0 would lose some of the flux that belongs to its current.
     const auto interpolate = [&](auto&& fetch, double position) {
-        if (position < 0.0) { return 0.0; }
         const auto index = static_cast<int64_t>(std::floor(position));
         const double fraction = position - static_cast<double>(index);
-        if (fraction == 0.0) { return fetch(index); }
-        return (1.0 - fraction) * fetch(index) + fraction * fetch(index + 1);
+        const double older = index >= 0 ? fetch(index) : 0.0;
+        if (fraction == 0.0) { return older; }
+        return (1.0 - fraction) * older + fraction * (index >= -1 ? fetch(index + 1) : 0.0);
     };
     if (delay < 1.0) {
         const double alpha = delay;
@@ -130,7 +134,7 @@ std::array<double, 2> stamp_voltage_line_fractional(History& line, int64_t sampl
                 (alpha / denominator) * (previous0 + beta * previous1)};
     }
     const double position = static_cast<double>(sample) - delay;
-    if (position < 0.0) { return {0.0, 0.0}; }
+    if (position <= -1.0) { return {0.0, 0.0}; }
     const auto v0 = interpolate([&](int64_t s) { return voltage(0, s); }, position);
     const auto v1 = interpolate([&](int64_t s) { return voltage(1, s); }, position);
     const auto i0 = interpolate([&](int64_t s) { return current(0, s); }, position);
