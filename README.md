@@ -5,14 +5,22 @@
   </picture>
 </p>
 
-**A fast simulator for superconducting circuits. It is a fork of JoSIM with a new engine: typically 20 to 65
-times faster, with the same netlists, the same options and the same waveforms.**
+**A fast simulator for superconducting circuits. It is a fork of JoSIM with a new engine, more junction models and
+more kinds of noise, and it runs your JoSIM netlists as they are.**
+
+- **Speed:** typically 20 to 65 times faster than JoSIM on one core, with [the same waveforms](#can-i-trust-the-results).
+- **Several threads:** `-j 4` shares one long simulation of a large circuit among four threads, with the same results.
+- **Two more junction models:** the [microscopic theory](docs/tunnel_junctions.md) of the tunnel current, and an RCSJ model with a
+  [smooth gap](docs/model_limits.md#smooth-gap). Both run on the fast engine.
+- **Noise beyond thermal noise:** [quantum noise, shot noise and 1/f noise](#noise) take one more line in the netlist.
+
+Threads on the new engine, the two junction models and the additional noise are newer than version 1.0.0. Until the next release,
+[build Josaic yourself](#build-it-yourself) to use them.
 
 Josaic simulates superconducting circuits over time: RSFQ, AQFP, PCL, SQUIDs and
 anything else made of Josephson junctions, inductors, capacitors, resistors and transmission lines.
 You describe the circuit in a SPICE-style netlist and get voltages, currents and phases as
-a CSV file. It is based on [JoSIM](https://github.com/JoeyDelp/JoSIM) by Johannes Delport,
-and it runs your JoSIM netlists as they are:
+a CSV file. It is based on [JoSIM](https://github.com/JoeyDelp/JoSIM) by Johannes Delport:
 
 ```sh
 josaic -o result.csv my_circuit.cir
@@ -255,6 +263,7 @@ The [build instructions](docs/DEVELOPMENT.md) cover Windows, the tests and the C
 josaic -o result.csv my_circuit.cir        # .csv, .dat or .raw
 josaic -V 1 -o result.csv my_circuit.cir   # also show the timestep and the engine that were used
 josaic -A -o result.csv my_circuit.cir     # exact delays of transmission lines
+josaic -j 4 -o result.csv my_circuit.cir   # four threads, for a long simulation of a large circuit
 ```
 
 The options are those of `josim-cli`, the program of JoSIM, so in your scripts only the name of the program has
@@ -282,7 +291,7 @@ shows that the new engine ran.
 
 Also keep in mind:
 
-- One simulation uses one core.
+- One simulation uses one core, unless you give it more threads with `-j`.
 - AQFP gates with almost no input current decide by a hair. Any small change, such as another
   timestep or another simulator, can flip such a bit. In the 32-bit adder this
   affects about one output bit in ten; [here](docs/accuracy.md#circuits-that-decide-by-a-hair) is how to find them.

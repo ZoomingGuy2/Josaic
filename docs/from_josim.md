@@ -10,19 +10,21 @@ At the same timestep you get the same waveforms; the page [Accuracy](accuracy.md
 
 - **A faster engine**, which is used automatically whenever it can be. A few things in a netlist
   [rule it out](not_supported.md#what-runs-on-a-slower-engine), above all a missing `.print` line.
+- **`-j`** shares a long simulation of a large circuit among [several threads](cli.md#calculation).
+- **Two more junction models:** a [smooth gap](model_limits.md#smooth-gap) and the [microscopic theory](tunnel_junctions.md) of the tunnel current.
+- **More kinds of noise:** quantum noise, shot noise and 1/f noise, with [one more line](noise_sources.md) in the netlist.
 - **`-A`** uses the exact delays of transmission lines instead of rounding them to whole timesteps. The
   [guide about lines](guide_lines.md) shows when that matters.
-- **`-b` and `-r`** select older methods, to check a result: `-r` follows JoSIM's own method.
+- **`-b` and `-r`** calculate the same circuit in another way, so that you can check a result that looks wrong. `-b` uses the
+  [previous engine](performance.md#block-solver) of Josaic, and `-r` follows JoSIM's own method. Both are slower. If they give the same result,
+  the new engine is not the cause.
 - **Warnings** about [rounded line delays](messages.md#rounded-delays) and about
   [noise settings](messages.md#noise) that spoil a result.
 - **Mistakes in a netlist** that used to go unnoticed are reported, such as [words without effect](messages.md#words-without-effect) or an impossible
   coupling factor.
-- **`-j`** shares a long simulation of a large circuit among [several threads](cli.md#calculation).
-- **Two more junction models:** a [smooth gap](model_limits.md#smooth-gap) and the [microscopic theory](tunnel_junctions.md) of the tunnel current.
-- **More kinds of noise:** quantum noise, shot noise and 1/f noise, with [one more line](noise_sources.md) in the netlist.
 
-The last four and the warnings about noise settings are newer than version 1.0.0; until the next release,
-[build Josaic yourself](install.md#build-it-yourself) to use them.
+Threads on the new engine, the two junction models, the additional noise with its warnings, and the reports of mistakes in a netlist are
+newer than version 1.0.0; until the next release, [build Josaic yourself](install.md#build-it-yourself) to use them.
 
 The old options `-p` and `-x` do not exist any more. If you come from JoSIM 3.0 or older, [Updating](compatibility.md) lists what
 changed since then.
