@@ -11,8 +11,8 @@ The seed chooses the random numbers: the same seed gives exactly the same run, a
 number such as a jitter or an error rate you need many pulses, and that means many runs with different seeds.
 
 **Settings.** For shunted junctions, as in RSFQ, nothing else is needed. For junctions without shunts add `.neb 5T` and use a timestep of
-0.025 ps. The page [Noise](noise_sources.md) explains why, and which circuits also need quantum noise, shot noise or 1/f noise. These three kinds are
-newer than version 1.0.0; until the next release, [build Josaic yourself](install.md#build-it-yourself) to use them.
+0.025 ps. The page [Noise](noise_sources.md) explains why, and which circuits also need quantum noise, shot noise or 1/f noise. These three kinds
+came with version 1.1.0.
 
 ## Jitter of SFQ pulses
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - The [manual](https://zoomingguy2.github.io/Josaic/) is new: installing, a first simulation, guides with complete examples (gates, margins
   and yield, SQUIDs, AQFP, transmission lines, jitter, long runs, Python), and pages about options, messages, output files and what Josaic

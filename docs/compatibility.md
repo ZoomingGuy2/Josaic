@@ -1,10 +1,17 @@
 # Updating
 
-## From 1.0.0 to the next version
+## From 1.0.0 to 1.1.0
 
-Netlists and results stay the same. There are new [kinds of noise](noise_sources.md), which are off unless the netlist
-asks for them: with the same seed, thermal noise is the same as before. C++ applications have to be rebuilt,
-because the ABI is now version 14.
+Correct netlists run as before and give the same results. The new [junction models](tunnel_junctions.md) and
+[kinds of noise](noise_sources.md) are off unless the netlist asks for them. With the same seed, thermal noise is the same as before.
+What can differ:
+
+- Some mistakes in a netlist that went unnoticed are [errors or warnings](messages.md#errors-in-the-netlist) now.
+- [`.spread`](syntax.md#spread) also reaches junctions without `area=` and `ic=`. Such netlists get other random values for a seed.
+- Inductors coupled with a factor of exactly 1 or -1 give right results now.
+
+C++ applications have to be compiled again, because the ABI is now version 14, and those that ask for version 1.0.0 in `find_package`
+can ask for 1.1.0.
 
 ## From 0.1.0 to 1.0.0
 
@@ -74,7 +81,7 @@ so the compiler and C++ runtime must also be compatible.
 The CMake target is `josim::josim`:
 
 ```cmake
-find_package(josim 1.0.0 CONFIG REQUIRED)
+find_package(josim 1.1.0 CONFIG REQUIRED)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 

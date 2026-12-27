@@ -14,9 +14,6 @@ more kinds of noise, and it runs your JoSIM netlists as they are.**
   [smooth gap](docs/model_limits.md#smooth-gap). Both run on the fast engine.
 - **Noise beyond thermal noise:** [quantum noise, shot noise and 1/f noise](#noise) take one more line in the netlist.
 
-Threads on the new engine, the two junction models and the additional noise are newer than version 1.0.0. Until the next release,
-[build Josaic yourself](#build-it-yourself) to use them.
-
 Josaic simulates superconducting circuits over time: RSFQ, AQFP, PCL, SQUIDs and
 anything else made of Josephson junctions, inductors, capacitors, resistors and transmission lines.
 You describe the circuit in a SPICE-style netlist and get voltages, currents and phases as
@@ -159,9 +156,6 @@ Every resistor and every junction gets its noise by itself. Two or three lines i
 
 `.temp` switches thermal noise on, at this temperature in kelvin. `noise=` adds the other kinds, `.neb` is the bandwidth in Hz,
 and a run with the same `seed` repeats the same noise.
-
-Quantum, shot and 1/f noise are newer than version 1.0.0. Until the next release, [build Josaic yourself](#build-it-yourself) to use
-them.
 
 | Noise | Density | When you need it |
 |---|---|---|

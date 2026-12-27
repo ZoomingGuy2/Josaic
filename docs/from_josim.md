@@ -23,8 +23,8 @@ At the same timestep you get the same waveforms; the page [Accuracy](accuracy.md
 - **Mistakes in a netlist** that used to go unnoticed are reported, such as [words without effect](messages.md#words-without-effect) or an impossible
   coupling factor.
 
-Threads on the new engine, the two junction models, the additional noise with its warnings, and the reports of mistakes in a netlist are
-newer than version 1.0.0; until the next release, [build Josaic yourself](install.md#build-it-yourself) to use them.
+Threads on the new engine, the two junction models, the additional noise with its warnings, and the reports of mistakes in a netlist came with
+version 1.1.0.
 
 The old options `-p` and `-x` do not exist any more. If you come from JoSIM 3.0 or older, [Updating](compatibility.md) lists what
 changed since then.
@@ -43,7 +43,7 @@ There is no `.measure`, no `.dc` or `.ac` and no script language; do such things
 | Comments at the end of a line after `$` or `;` | A comment needs a line of its own that begins with `*` or `#` |
 | `.tran 1p 1n`: the first number is the interval of the output, and the program chooses its timestep | The first number **is the timestep**, for example `.tran 0.05p 1n 0 1p`. The fourth number is the interval of the output |
 | `B1 1 0 jj1 ics=200u` | `B1 1 0 jj1 ic=200u`. `ic=` is the critical current here, not an initial state |
-| `I1 0 1 100u ac 1` | `I1 0 1 100u`. `ac 1` has no effect, but in version 1.0.0 it makes 1 A of this source |
+| `I1 0 1 100u ac 1` | `I1 0 1 100u`. `ac 1` has no effect, but up to version 1.0.0 it made 1 A of this source |
 | `lser=`, `lsh=`, `vshunt=` on a junction or in a model | Write these inductors and shunt resistors as components of their own |
 | `temp_k=4.2` on a junction | `temp=4.2` |
 | `rtype=` 0 to 4 | `rtype=` 0, 1 or 2, with the [same smooth curve](model_limits.md#smooth-gap) for 2. The parameters `cct` and `icon` are ignored with a warning, like all unknown ones |

@@ -101,7 +101,7 @@ Take the timestep that it suggests, or add `-A`. The [guide about lines](guide_l
 
 ## Noise
 
-Versions after 1.0.0 look at the settings before a run with noise starts.
+Since version 1.1.0, Josaic looks at the settings before a run with noise starts.
 
 <div class="messages" markdown>
 
@@ -133,7 +133,7 @@ Some mistakes look like a correct netlist, so nobody warns you:
 - **Units:** `5F` is 5 femtofarad, `1M` is one thousandth. A million is `1MEG`.
 - **A timestep that is too large** gives a plausible but shifted result. [Check it once](guide_timestep.md).
 
-**Version 1.0.0** also says nothing about these, which newer versions report or do right:
+**Version 1.0.0** also says nothing about these, which later versions report or do right:
 
 - **A misspelt waveform,** such as `PULS(…)`, makes the program crash.
 - **The last word of a constant source is its value.** `I1 0 1 DC 100u * about 70` is a current of 70 A.

@@ -62,7 +62,7 @@ Open PowerShell (Start menu, type `powershell`) and run this, with the version t
 
 ```powershell
 cd ~
-Expand-Archive Downloads\Josaic-v1.0.0-windows-x64.zip -DestinationPath josaic
+Expand-Archive Downloads\Josaic-v1.1.0-windows-x64.zip -DestinationPath josaic
 josaic\bin\josaic.exe --version
 ```
 
@@ -76,7 +76,7 @@ To type only `josaic` from any folder, choose *Edit environment variables for yo
 | Folder | Content |
 |---|---|
 | `bin/` | The program `josaic`, and `josim-worker`, a helper for [programs that start many small simulations](DEVELOPMENT.md#install-the-library) |
-| `docs/` | This manual as text files; in versions after 1.0.0 also [all examples](examples.md), in `docs/examples` |
+| `docs/` | This manual as text files, and [all examples](examples.md), in `docs/examples` |
 | `lib/`, `include/` | The [C++ library](API.md) |
 | `CHANGELOG.md` | What changed in each version |
 
