@@ -64,6 +64,35 @@ compares the first 1.5 ns. Josaic keeps only what the lines and the requested ou
 254 MiB for the complete run, which takes 16.2 s. How far the outputs of the complete runs
 agree is described [here](accuracy.md#josaic-and-josim-at-the-same-timestep).
 
+### Junction models
+
+The times above are for the RCSJ model with `RTYPE=0` or `RTYPE=1`. This table shows what the two more advanced models cost:
+the [smooth gap](model_limits.md#smooth-gap), `RTYPE=2`, and the [microscopic tunnel junction model](tunnel_junctions.md), `LEVEL=3`.
+
+| Circuit | Noise | `RTYPE=1` | `RTYPE=2` | `LEVEL=3` | `LEVEL=3` against `RTYPE=1` |
+|---|---|---:|---:|---:|---:|
+| JTL string | none | 0.0722 s | 0.0739 s | 0.134 s | 1.9× |
+| Partial-product generator | none | 0.173 s | 0.173 s | 0.284 s | 1.6× |
+| 4-bit Kogge–Stone adder | none | 0.109 s | 0.107 s | 0.182 s | 1.7× |
+| Multiply–accumulate unit | none | 1.16 s | 1.16 s | 1.55 s | 1.3× |
+| JTL string | thermal | 0.265 s | 0.270 s | 0.389 s | 1.5× |
+| Partial-product generator | thermal | 0.390 s | 0.394 s | 0.582 s | 1.5× |
+| 4-bit Kogge–Stone adder | thermal | 0.201 s | 0.201 s | 0.281 s | 1.4× |
+| Multiply–accumulate unit | thermal | 4.02 s | 4.01 s | 5.45 s | 1.4× |
+| JTL string | quantum and shot | 0.469 s | 0.466 s | 0.725 s | 1.5× |
+| Partial-product generator | quantum and shot | 0.724 s | 0.715 s | 1.66 s | 2.3× |
+| 4-bit Kogge–Stone adder | quantum and shot | 0.306 s | 0.305 s | 0.481 s | 1.6× |
+| Multiply–accumulate unit | quantum and shot | 7.41 s | 7.36 s | 9.62 s | 1.3× |
+
+- **The smooth gap** costs nothing measurable in these circuits: all times are within 3% of those with `RTYPE=1`.
+- **The tunnel junction model** takes 1.3 to 1.9 times as long without noise, and 1.3 to 2.3 times with it. It runs on the fast engine too.
+- The timestep is that of the netlist, 0.25 ps. Noise is at 4.2 K, with `.option noise=quantum,shot` for the last four rows. In each circuit
+  the printed signals carry the same number of pulses with all three models.
+- The original partial-product generator has junctions with `RTYPE=0`, which has no gap. For this table they have a gap of 2.8 mV, IcRN = 1.6 mV and
+  a subgap resistance ten times as large as RN.
+- **These times come from another computer** than those above, so compare them only with each other: one core of a cloud server with an Intel Xeon
+  at 2.3 GHz, with a build by GCC 13.3.0. They are medians of 5 to 15 runs, in turns.
+
 ### Windows, macOS and ARM
 
 All packages are built from the same code and contain the same engine. It computes with four numbers at a time:
