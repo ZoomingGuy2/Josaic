@@ -24,12 +24,16 @@ enum : unsigned {
     Driven = 64,              // the branch adds its own current: a source, or thermal noise
     Extra = 128,              // more branches for a row that already has some
     Shifted = 256,            // junction with a phase offset
-    Tunnel = 512              // junction with a microscopic tunnel current, see JoSIM/Tunnel.hpp
+    Tunnel = 512,             // junction with a microscopic tunnel current, see JoSIM/Tunnel.hpp
+    Between = 1024,           // line with a delay between two steps: what arrives is interpolated between the waves of both
+    Section = 2048            // part of lines that are shorter than a step, see Branch::memory
 };
 // Packets a row takes from the two streams of its group:
-//   coefficients  [a b] if folded, then  junction: k0 k1 k2 Ic [offset]  tunnel junction: k0 k1 k2 Ic, number of its table  capacitor: k0 k1 k2  resistor: k0  line: Y, Y of the line
+//   coefficients  [a b] if folded, then  junction: k0 k1 k2 Ic [offset]  tunnel junction: k0 k1 k2 Ic, number of its table  capacitor: k0 k1 k2  resistor: k0  line: Y, Y of the line [share of the older wave]
+//                 section: k0 k1 k2 gain decay
 //   state         junction, capacitor: four past phases [J]   resistor: past phase [J]   line: past phase, 2H + wave [J H wave]
 //                 tunnel junction: four past phases [J], then what TunnelSize lists
+//                 section: past phase, history of the step, S [J]
 //                 driven branches: value and slope of the current
 // J = k0 P0 + k1 P1 + k2 P2 + k3 P3 with P0 the newest phase. Two of the four are always related: k3 = -k2 / 8 for a
 // capacitance, and k1 = -k0 / 4 for a pure resistance.
@@ -43,7 +47,7 @@ struct TunnelSize {
     int table() const { return constants + 6 * complex + 3 * real; } // the constants, then decay and weights of each exponential
 };
 struct TunnelRow { const double* table = nullptr; TunnelSize size; }; // TunnelTable for the four lanes of a packet
-constexpr int rowKindCount = 64;
+constexpr int rowKindCount = 79;
 struct RowKinds { unsigned kind[rowKindCount]; };
 // Every combination a row can start with, then the ones that add branches to a started row.
 constexpr RowKinds row_kinds() {
@@ -55,6 +59,8 @@ constexpr RowKinds row_kinds() {
         for (const unsigned f : {0u, Folded + 0u}) { r.kind[n++] = b | f; if (b != Capacitor) { r.kind[n++] = b | f | Driven; } }
     }
     for (const unsigned b : {Junction + 0u, Capacitor + 0u, Resistor + 0u, Line + 0u, NearLine + 0u, Junction | Shifted, Tunnel + 0u}) { r.kind[n++] = b | Folded | Extra; if (b != Capacitor) { r.kind[n++] = b | Folded | Extra | Driven; } }
+    for (const unsigned b : {Line | Between, NearLine | Between}) { for (const unsigned f : {0u, Folded + 0u, Folded | Extra}) { r.kind[n++] = b | f; r.kind[n++] = b | f | Driven; } }
+    for (const unsigned f : {0u, Folded + 0u, Folded | Extra}) { r.kind[n++] = Section | f; }
     return r;
 }
 inline int row_kind_index(unsigned kind) {
@@ -206,7 +212,16 @@ template <bool Stack> JOSIM_INLINE void multiply(const double* A, int M, const d
 JOSIM_KERNEL inline void combine(const double* A, int M, const double* x, int n, const double* y0, double* y) { multiply<false>(A, M, x, n, y0, y); }
 
 // ---- transmission lines: one ring per distinct delay, each row holding the waves that left in one step
-struct Wave { double* ring; int ports; int64_t delay; double* out; const double* in; };
+// If the delays are between two steps, two rows arrive, the second of which may be the one that is just leaving.
+struct Wave {
+    double* ring; int ports; int64_t delay; bool between; double* out; const double *in, *newer;
+    void turn(int64_t& at) { // on to the next step
+        out = ring + at * ports; // the last step leaves here; what left `delay` steps before the coming one arrives
+        if (++at == delay) { at = 0; }
+        in = ring + at * ports;
+        newer = between ? ring + (at + 1 == delay ? 0 : at + 1) * ports : in;
+    }
+};
 
 struct Context {
     alignas(64) double current[4 * maxRows];       // J of every pair of the group at hand, then the predicted junction phases
@@ -224,6 +239,8 @@ struct Context {
 JOSIM_INLINE V running(const Context* c) { return load(c->begun); }
 JOSIM_INLINE const double* arriving(const Wave* w, Port p) { return w[p.wave].in + p.partner; } // the wave that left at the other end
 JOSIM_INLINE V arriving(const Wave* w, const Port* p) { return collect(arriving(w, p[0]), arriving(w, p[1]), arriving(w, p[2]), arriving(w, p[3])); }
+JOSIM_INLINE const double* newer(const Wave* w, Port p) { return w[p.wave].newer + p.partner; }
+JOSIM_INLINE V newer(const Wave* w, const Port* p) { return collect(newer(w, p[0]), newer(w, p[1]), newer(w, p[2]), newer(w, p[3])); }
 JOSIM_INLINE double* leaving(const Wave* w, Port p) { return w[p.wave].out + p.column; }
 JOSIM_INLINE void send(const Wave* w, const Port* p, V v) { scatter(v, leaving(w, p[0]), leaving(w, p[1]), leaving(w, p[2]), leaving(w, p[3])); }
 
@@ -353,13 +370,27 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
             const Port* p = c->port;
             c->port = p + 4;
             if constexpr ((K & Line) != 0) { send(c->waves, p, minus(plus(p0, p0), load(z + 4))); }
-            const V wave = arriving(c->waves, p), H = mla(minus(p0, load(z)), all(1.0 / 3.0), p0);
+            V wave = arriving(c->waves, p);
+            if constexpr ((K & Between) != 0) { const V later = newer(c->waves, p); wave = mla(load(q + 8), minus(wave, later), later); }
+            const V H = mla(minus(p0, load(z)), all(1.0 / 3.0), p0);
             const V J = with_drive<K>(mla(load(q), H, mul(load(q + 4), wave)), z + (folded ? 20 : 8), c);
             store(z, p0);
             store(z + 4, mla(all(2.0), H, wave));
             if constexpr (folded) { store(z + 8, J); store(z + 12, H); store(z + 16, wave); }
-            q += 8;
+            q += K & Between ? 12 : 8;
             z += 8 + (folded ? 12 : 0) + (driven ? 8 : 0);
+            sum = extra ? plus(sum, J) : J;
+        }
+        if constexpr ((K & Section) != 0) {
+            const V p0 = both(branch_phase<K>(pair, q, z + 12), running(c)), p1 = load(z);
+            const V S = mls(load(q + 16), load(z + 8), mul(load(q + 12), minus(p0, load(z + 4))));
+            const V J = mla(load(q), p0, mla(load(q + 4), p1, mul(load(q + 8), S)));
+            store(z, p0);
+            store(z + 4, mla(minus(p0, p1), all(1.0 / 3.0), p0));
+            store(z + 8, S);
+            if constexpr (folded) { store(z + 12, J); }
+            q += 20;
+            z += 12 + (folded ? 4 : 0);
             sum = extra ? plus(sum, J) : J;
         }
         store(current, sum);
@@ -639,9 +670,14 @@ JOSIM_KERNEL inline void note_waves(const Context& c, const Port* p, int rows, d
     }
 }
 // ... and repeats them while it rests; true if something new arrives.
-JOSIM_KERNEL inline bool repeat_waves(const Context& c, const Port* p, int rows, const double* held, double tolerance) {
+template <bool Interpolated> JOSIM_KERNEL bool repeat_waves(const Context& c, const Port* p, int rows, const double* held, double tolerance) {
     V stir = zero();
-    for (; rows--; p += 4, held += 8) { send(c.waves, p, load(held)); stir = either(stir, above(magnitude(minus(arriving(c.waves, p), load(held + 4))), all(tolerance))); }
+    for (; rows--; p += 4, held += 8) {
+        send(c.waves, p, load(held));
+        const V before = load(held + 4), limit = all(tolerance);
+        stir = either(stir, above(magnitude(minus(arriving(c.waves, p), before)), limit));
+        if constexpr (Interpolated) { stir = either(stir, above(magnitude(minus(newer(c.waves, p), before)), limit)); }
+    }
     return any(stir);
 }
 

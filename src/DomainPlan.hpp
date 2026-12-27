@@ -20,13 +20,16 @@
 
 namespace JoSIM::domains {
 
-enum MemberKind { PlainJunction, PlainCapacitor, PlainResistor, FarLine, ShortLine, OffsetJunction, TunnelJunction, memberKinds };
-constexpr unsigned rowFlag[memberKinds] = {Junction, Capacitor, Resistor, Line, NearLine, Junction | Shifted, Tunnel};
+// The last three: lines with a delay between two steps, and parts of lines that are shorter than a step.
+enum MemberKind { PlainJunction, PlainCapacitor, PlainResistor, FarLine, ShortLine, OffsetJunction, TunnelJunction, FarBetween, ShortBetween, LineSection, memberKinds };
+constexpr unsigned rowFlag[memberKinds] = {Junction, Capacitor, Resistor, Line, NearLine, Junction | Shifted, Tunnel, Line | Between, NearLine | Between, Section};
 constexpr bool is_junction(int kind) { return kind == PlainJunction || kind == OffsetJunction || kind == TunnelJunction; }
-constexpr bool is_line(int kind) { return kind == FarLine || kind == ShortLine; }
+constexpr bool is_between(int kind) { return kind == FarBetween || kind == ShortBetween; }
+constexpr bool is_near(int kind) { return kind == ShortLine || kind == ShortBetween; }
+constexpr bool is_line(int kind) { return kind == FarLine || kind == ShortLine || is_between(kind); }
 
 // A branch as part of a domain, with its coefficients ready for the time loop.
-struct Member { int kind, pair; bool driven; double k[3], critical, a, b, offset, advance, subgap; int tunnel = -1; };
+struct Member { int kind, pair; bool driven; double k[3], critical, a, b, offset, advance, subgap; int tunnel = -1; double gain = 0, decay = 0; };
 struct Domain {
     int n = 0, inner = 0, s = 0;                  // pairs, inner vertices, boundary vertices
     std::vector<Member> members;
@@ -46,6 +49,7 @@ struct Leaf { std::vector<int> stamps, inner, boundary, pairs, branches; int dom
 struct Place { int row = -1, lane = -1, state = -1, drive = -1, port = -1; bool folded = false; };
 struct Layout {
     int R = 0, state = 0, ports = 0;
+    bool between = false;                         // has lines with a delay between two steps
     double alarm = 0;                             // squared motion up to which no junction can have reached a limit
     std::vector<Run> runs;
     std::vector<double> coef, limits;

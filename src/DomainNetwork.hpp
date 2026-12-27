@@ -43,7 +43,7 @@ struct Term { int signal; real factor; };
 using Terms = std::vector<Term>;
 
 enum class SourceType : char { Unused, Current, Voltage, Phase };
-enum class BranchKind { Junction, Capacitor, Resistor, Line };
+enum class BranchKind { Junction, Capacitor, Resistor, Line, Section };
 
 struct Branch {
     BranchKind kind = BranchKind::Resistor;
@@ -62,6 +62,10 @@ struct Branch {
     int noise = -1;                              // junction: its entry in Network::noise
     int port = -1;                               // line: 2 * line + side
     real lineY = 0;                              // line: its own part of Y, without resistors merged into the branch
+    // Section: a part of lines that are shorter than a step, see Reduction::add_sections(). With P0 and P1 its last two phases,
+    //     J = memory[0] P0 + memory[1] P1 + memory[2] S,   S = gain * (step of the BDF2 formula that led to P0) - decay * (S before).
+    real memory[3] = {0, 0, 0};
+    double gain = 0, decay = 0;
     Terms phaseOffset;                           // phase of the sources between the vertices and the device
     Terms current;                               // source current inside the branch: a resistor to a voltage source
     bool noisy = false;                          // carries thermal noise
@@ -126,7 +130,10 @@ struct Network {
     std::vector<char> isCurrent;                 // vertex stands for the current of a strongly coupled inductor
     std::vector<Signal> signals;
     std::vector<SourceType> sourceType;
+    // Lines of a step or more. A delay between two steps is a delay of the larger number of steps and a share: what
+    // arrives is `share` of the wave that left then, and the rest of the one that left a step later.
     std::vector<int64_t> lineDelay;              // in steps
+    std::vector<double> lineShare;               // 0: exactly that many steps
     std::vector<NoiseSource> noise;
     NoiseLines first, second;                    // one per entry of `noise`; one per junction with shot noise
     std::vector<Unsteady> unsteady;

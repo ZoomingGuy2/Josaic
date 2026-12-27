@@ -55,10 +55,12 @@ struct Run {
 
 const std::filesystem::path scratch = std::filesystem::temp_directory_path() / ("josim-domains-" + std::to_string(std::random_device{}()));
 
+bool exactDelays = false; // as with -A
 Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& choose, bool write = false) {
     const auto file = scratch.string() + ".cir", written = scratch.string() + ".csv";
     { std::ofstream(file) << "* domains\n.option seed=123\n" << deck << "\n.end\n"; }
     Input input(AnalysisType::Phase, 0, true);
+    input.accurateDelays = exactDelays;
     input.parse_input(file);
     input.netlist.expand_maindesign(input.parameters);
     Transient::identify_simulation(input.controls, input.transSim, input.parameters);
@@ -902,6 +904,62 @@ void random_circuits() {
     require(errors[errors.size() / 2] < 1e-10, "Typical error too large");
 }
 
+// Delays between two steps, and lines shorter than one.
+void exact_delays() {
+    exactDelays = true;
+    struct Reset { ~Reset() { exactDelays = false; } } reset;
+    const std::string ramp = "I1 0 1 pwl(0 0 5p 60u 12p 60u 13p 0.4m 15p 60u)\nB1 1 0 ja\nL1 1 2 1p\n", bias = "I1 0 1 dc 60u\nB1 1 0 ja\nL1 1 2 1p\n";
+    const std::string end = "L2 3 4 2p\nB2 4 0 jb\nR2 4 0 6\n.print P(3)\n.print V(1)\n.tran 0.1p 40p 0 0.1p\n";
+    const auto line = [](const std::string& delay) { return "T1 2 0 3 0 Z0=6 TD=" + delay + "p\n"; };
+    for (const std::string delay : {"0.05", "0.063", "0.0999", "0.1", "0.101", "0.15", "0.2", "0.237", "1.234", "39.95"}) {
+        check("exact delay of " + delay, ramp + line(delay) + end);
+        // Biased from the first sample on, at rest or not: a line must not lose any of the flux of its current.
+        for (const std::string settled : {"", " DST"}) {
+            const std::string deck = models + bias + line(delay) + end.substr(0, end.size() - 1) + settled + "\n";
+            const Run expected = reference(deck + everything(deck)), actual = domains(deck + everything(deck)), blocks = run(deck + everything(deck), [](auto& o) { o.domains = false; });
+            require(actual.statistics.domains > 0, "biased line: domains not used");
+            require(difference(expected, actual, "biased line") < 1e-9 && difference(expected, blocks, "biased line, blocks") < 1e-9, "A biased line of " + delay + " ps differs between solvers");
+        }
+    }
+    // A short line is an inductance of Z0 * TD for a constant current.
+    for (const bool useDomains : {true, false}) {
+        const Run settled = run(models + "I1 0 1 dc 50u\nR1 1 0 5\nT1 1 0 2 0 Z0=8 TD=0.07p\nL1 2 0 3p\n.print P(1)\n.print P(2)\n.tran 0.1p 60p 0 0.1p\n", [&](auto& o) { o.domains = useDomains; });
+        const auto last = [&](const char* name) { return settled.requests.at(name)[0].back(); };
+        const double ratio = (last("\"P(1)\"") - last("\"P(2)\"")) / last("\"P(2)\"");
+        require(std::abs(ratio - 0.56 / 3) < 1e-6, "The flux of a short line is wrong: " + std::to_string(ratio));
+    }
+    // Chains whose segments share nodes, some of the same delay and some in parallel.
+    const std::string chain = repeat(24, [](int k) {
+        const std::string a = "c" + std::to_string(k), b = "c" + std::to_string(k + 1), delay[] = {"0.064", "0.064", "0.081", "0.17", "0.33", "0.064"};
+        return "T" + b + " " + a + " 0 " + b + " 0 Z0=" + std::to_string(4 + k % 3) + " TD=" + delay[k % 6] + "p\n" + (k % 4 ? "" : "B" + b + " " + b + " 0 jb\nR" + b + " " + b + " 0 8\n")
+             + (k % 7 ? "" : "Tp" + b + " " + a + " 0 " + b + " 0 Z0=9 TD=0.064p\nCp" + b + " " + b + " 0 0.02p\n");
+    });
+    const std::string pulse = "V1 s 0 PULSE(0 0.8m 5p 1p 1p 2p 25p)\nRs s c0 4\n.print P(c6)\n.print V(c20)\n";
+    check("chain of short lines", pulse + chain + ".tran 0.1p 50p 0 0.1p\n", 1e-8);
+    // Both ends off ground, turned round, shorted, between sources, and with an inductance in the ground.
+    check("short lines off ground", "I1 0 1 pwl(0 0 5p 80u 12p 80u 13p 0.4m 15p 80u)\nB1 1 0 jb\nR1 1 0 8\nT1 1 5 2 6 Z0=5 TD=0.07p\nL5 5 0 1p\nR5 5 0 9\nL6 6 0 2p\nB2 2 6 jb\nR2 2 6 7\n"
+          "T2 2 0 0 3 Z0=5 TD=0.055p\nR3 3 0 4\nT3 3 0 7 7 Z0=5 TD=0.08p\nL7 7 0 1p\nT4 1 2 3 0 Z0=11 TD=0.09p\n.print P(2)\n.print V(3)\n.tran 0.1p 40p 0 0.1p\n");
+    check("short lines at sources", "V1 1 0 pwl(0 0 5p 0.3m 6p 0)\nT1 1 0 2 0 Z0=5 TD=0.07p\nB2 2 0 jb\nR2 2 0 7\nV2 3 2 sin(0 0.1m 50g)\nT2 3 0 4 0 Z0=5 TD=0.07p\nT3 3 0 4 0 Z0=5 TD=0.16p\nR4 4 0 3\nT4 1 0 5 0 Z0=7 TD=0.06p\nP5 5 0 pwl(0 0 9p 1)\n.print P(2)\n.print V(4)\n.tran 0.1p 40p 0 0.1p\n");
+    const std::string noisy = pulse + chain + ".temp 4.2\n.neb 1t\n";
+    for (const std::string kinds : {"thermal", "quantum,shot"}) { check("chain with " + kinds + " noise", noisy + ".option noise=" + kinds + "\n.tran 0.1p 50p 0 0.1p\n", 1e-7); }
+    // Rest, with waves that wake a part up again, and several threads.
+    const std::string fading = repeat(3, [&](int c) { return "V" + std::to_string(c) + " s" + std::to_string(c) + " 0 PULSE(0 0.8m " + std::to_string(5 + 60 * c) + "p 1p 1p 2p 400p)\nRs" + std::to_string(c) + " s" + std::to_string(c) + " x" + std::to_string(c) + "y0 3\n"
+        + repeat(14, [&](int k) { const std::string n = "x" + std::to_string(c) + "y", a = n + std::to_string(k), b = n + std::to_string(k + 1), delay[] = {"0.07", "0.15", "0.777", "0.06"};
+            return "T" + b + " " + a + " 0 " + b + " 0 Z0=4 TD=" + delay[k % 4] + "p\nB" + b + " " + b + " 0 jb\nR" + b + " " + b + " 0 5\n"; }); });
+    const std::string long_run = fading + ".print P(x0y3)\n.print V(x1y9)\n.print P(x2y14)\n.tran 0.1p 300p 0 0.1p\n";
+    check_rest("exact delays at rest", long_run);
+    check_threads("exact delays, threads", models + long_run);
+    check_threads("chain with noise, threads", models + noisy + ".option noise=all\n.tran 0.1p 50p 0 0.1p\n");
+    const std::string plain = models, tunnel = ".model jb jj(level=3, vg=2.8m, icrit=0.1m, cap=0.05p, rn=16, r0=160)";
+    std::string changed = plain;
+    const auto at = changed.find(".model jb ");
+    changed.replace(at, changed.find('\n', at) - at, tunnel);
+    const std::string microscopic = changed + pulse + chain + ".tran 0.1p 50p 0 0.1p\n";
+    const Run mosaic = domains(microscopic);
+    require(mosaic.statistics.domains > 0, "exact delays with tunnel junctions: domains not used");
+    require(difference(reference(microscopic), mosaic, "exact delays with tunnel junctions") < 1e-7, "exact delays with tunnel junctions: error too large");
+}
+
 } // namespace
 
 int main() {
@@ -914,7 +972,7 @@ int main() {
         return 1;
     }
     int failures = 0;
-    for (const auto part : {branches, stacks, rest, noise, gaps, steps, team, threads, output, random_circuits}) {
+    for (const auto part : {branches, stacks, rest, noise, gaps, steps, team, threads, output, random_circuits, exact_delays}) {
         try { part(); } catch (const std::exception& error) { std::cout << "FAILED: " << error.what() << std::endl; ++failures; }
     }
     return failures ? 1 : 0;

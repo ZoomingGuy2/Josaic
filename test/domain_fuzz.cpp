@@ -60,7 +60,7 @@ struct Settings {
     uint64_t first = 1, count = 1000;
     size_t jobs = 1, threads = 1;
     double limit = 5, rest = 1e-12;
-    bool lowGaps = false, tunnel = false, smooth = false, large = false, everything = false, recording = false, blocks = false, verbose = false;
+    bool lowGaps = false, tunnel = false, exact = false, smooth = false, large = false, everything = false, recording = false, blocks = false, verbose = false;
     std::string keep = ".", shrink;
 } settings;
 
@@ -73,6 +73,7 @@ void print_usage() {
                  "  --low-gaps       junctions that cross their gap again and again\n"
                  "  --tunnel         microscopic tunnel junctions (LEVEL=3) among the others\n"
                  "  --smooth         junctions with a smooth gap (RTYPE=2) among the others, often beyond it\n"
+                 "  --exact          exact delays of lines (-A), many of them between two steps or shorter than one\n"
                  "  --large          some hundred nodes instead of about ten\n"
                  "  --everything     compare every node and device instead of a few\n"
                  "  --rest X         restTolerance of the solver (1e-12); 0 keeps all domains awake\n"
@@ -450,6 +451,30 @@ class Generator {
         }
     }
 
+    // Lines with any delay, some of them in a chain of short segments, as programs that extract a layout write them.
+    void exact_lines(Names& nodes, Names& devices) {
+        // JoSIM halves the step if a delay is less than half of it. Then the lines that were meant to be shorter are not.
+        const double usual = uniform(0.5, 1); // segments of one kind meet at a node
+        for (int k = whole(1, settings.large ? 12 : 3); k--;) {
+            auto from = pick(nodes);
+            const auto last = chance(0.7) ? pick(nodes) : next('t');
+            const bool shorter = chance(0.6);
+            for (int left = chance(0.5) ? 1 : whole(2, 8); left--;) {
+                const auto to = left ? next('t') : last;
+                if (from == to) { break; }
+                const auto ground = [&] { return chance(0.93) ? std::string("0") : pick(nodes); };
+                const auto groundA = ground(), groundB = ground();
+                const double steps = shorter ? (chance(0.5) ? usual : chance(0.05) ? logarithmic(0.1, 1) : uniform(0.5, 1)) : chance(0.4) ? uniform(1, 2) : chance(0.2) ? whole(1, 5) : uniform(2, 20);
+                const auto name = next('T');
+                out << name << " " << from << " " << groundA << " " << to << " " << groundB << " Z0=" << number(logarithmic(1, 60)) << " TD=" << number(steps * h, "P") << "\n";
+                devices.push_back(name);
+                if (left && chance(0.2)) { Names coils; element(to, "0", devices, coils); }
+                if (left || to[0] == 't') { nodes.push_back(to); }
+                from = to;
+            }
+        }
+    }
+
     void requests(const Names& nodes, const Names& devices, const Instances& instances, bool everything) {
         const bool large = settings.large;
         const auto request = [&](const char* kind, const std::string& of) { out << ".print " << kind << "(" << of << ")\n"; };
@@ -495,6 +520,7 @@ class Generator {
         network(nodes, uniform(0.1, 0.8), devices, coils);
         const auto instances = place(cells, nodes);
         for (int k = settings.large ? whole(3, 25) : whole(1, 5); k--;) { source(nodes, devices, coils); }
+        if (settings.exact) { exact_lines(nodes, devices); }
         if (chance(0.35)) { lines(nodes, devices); }
         if (chance(0.25)) { couplings(coils, whole(1, settings.large ? 40 : 4)); }
         if (chance(0.12)) { crowded_coil(nodes, devices); }
@@ -531,6 +557,7 @@ Run run(const std::string& circuit, const std::function<void(SimulationOptions&)
     std::ofstream(file) << circuit;
     try {
         Input input(AnalysisType::Phase, 0, true);
+        input.accurateDelays = settings.exact;
         input.parse_input(file);
         input.netlist.expand_maindesign(input.parameters);
         Transient::identify_simulation(input.controls, input.transSim, input.parameters);
@@ -899,7 +926,7 @@ int fuzz() {
 }
 
 void parse(int argc, char** argv) {
-    const std::map<std::string, bool*> switches{{"--low-gaps", &settings.lowGaps}, {"--tunnel", &settings.tunnel}, {"--smooth", &settings.smooth}, {"--large", &settings.large}, {"--everything", &settings.everything},
+    const std::map<std::string, bool*> switches{{"--low-gaps", &settings.lowGaps}, {"--tunnel", &settings.tunnel}, {"--exact", &settings.exact}, {"--smooth", &settings.smooth}, {"--large", &settings.large}, {"--everything", &settings.everything},
                                                 {"--recording", &settings.recording}, {"--blocks", &settings.blocks}, {"--verbose", &settings.verbose}};
     for (int k = 1; k < argc; ++k) {
         const std::string option = argv[k];

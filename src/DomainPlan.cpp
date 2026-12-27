@@ -293,7 +293,8 @@ Layout arrange(Plan& plan, const Domain& d, bool stack, bool keep) {
             const bool ring = is_junction(k) || k == PlainCapacitor;
             int memory = -1;
             if (folded) { put(l.coef, 0, [](const Member& m) { return m.a; }); put(l.coef, 0, [](const Member& m) { return m.b; }); }
-            for (int w = 0; w < (ring ? 3 : k == PlainResistor ? 1 : 2); ++w) { put(l.coef, 0, [&](const Member& m) { return m.k[w]; }); }
+            for (int w = 0; w < (ring || k == LineSection || is_between(k) ? 3 : k == PlainResistor ? 1 : 2); ++w) { put(l.coef, 0, [&](const Member& m) { return m.k[w]; }); }
+            if (k == LineSection) { put(l.coef, 0, [](const Member& m) { return m.gain; }); put(l.coef, 0, [](const Member& m) { return m.decay; }); }
             if (is_junction(k)) {
                 put(l.coef, 0, [](const Member& m) { return m.critical; });
                 if (k == OffsetJunction) { put(l.coef, 0, [](const Member& m) { return m.offset; }); }
@@ -312,15 +313,16 @@ Layout arrange(Plan& plan, const Domain& d, bool stack, bool keep) {
                 put(l.limits, never, [](const Member& m) { return m.advance; });
                 put(l.limits, never, [](const Member& m) { return m.subgap; });
             }
-            if (!ring) { l.past.push_back(l.state); if (is_line(k)) { l.past.push_back(l.state + 1); } }
-            if (ring) { l.rings.push_back(l.state); l.state += folded ? 5 : 4; } else { l.state += k == PlainResistor ? (folded ? 2 : 1) : (folded ? 5 : 2); }
+            if (!ring) { l.past.push_back(l.state); if (is_line(k) || k == LineSection) { l.past.push_back(l.state + 1); } if (k == LineSection) { l.past.push_back(l.state + 2); } }
+            l.between = l.between || is_between(k);
+            if (ring) { l.rings.push_back(l.state); l.state += folded ? 5 : 4; } else { l.state += k == PlainResistor ? (folded ? 2 : 1) : k == LineSection ? (folded ? 4 : 3) : (folded ? 5 : 2); }
             if (k == TunnelJunction) { // the sums over the past; what else is stored there follows from the past phases
                 for (int w = TunnelSize::fixed; w < plan.size_of(plan.tunnelSets[memory]).state(); ++w) { l.past.push_back(l.state + w); }
                 l.state += plan.size_of(plan.tunnelSets[memory]).state();
             }
             const int driveAt = drive && k != PlainCapacitor ? l.state : -1;
             if (driveAt >= 0) { l.state += 2; }
-            if (k == ShortLine) { l.near.push_back({static_cast<uint16_t>(r), static_cast<uint16_t>(stateAt), static_cast<uint16_t>(coefAt), static_cast<uint16_t>(l.ports), static_cast<uint16_t>(folded)}); }
+            if (is_near(k)) { l.near.push_back({static_cast<uint16_t>(r), static_cast<uint16_t>(stateAt), static_cast<uint16_t>(coefAt), static_cast<uint16_t>(l.ports), static_cast<uint16_t>(folded)}); }
             for (int lane = 0; lane < 4; ++lane) {
                 if (who[lane] < 0) { continue; }
                 const Member& m = d.members[who[lane]];
@@ -339,7 +341,7 @@ Layout arrange(Plan& plan, const Domain& d, bool stack, bool keep) {
         for (const int k : {TunnelJunction, PlainJunction, PlainCapacitor, PlainResistor}) {
             if (!rows[r][k].empty() && !(k == PlainJunction && !which.empty())) { which.push_back(k); } // both kinds of junction in a row: the plain ones are added later
         }
-        if (which.empty()) { for (const int k : {FarLine, ShortLine}) { if (which.empty() && !rows[r][k].empty()) { which.push_back(k); } } }
+        if (which.empty()) { for (const int k : {FarLine, ShortLine, FarBetween, ShortBetween, LineSection}) { if (which.empty() && !rows[r][k].empty()) { which.push_back(k); } } }
         place(r, which, 0, false);
         for (const int k : which) { begun[r][k] = 1; }
     }
@@ -357,7 +359,7 @@ Layout arrange(Plan& plan, const Domain& d, bool stack, bool keep) {
 double price(const Domain& d, const Layout& l) {
     static constexpr RowKinds kinds = row_kinds();
     double c = 40 + 0.6 * (d.n * l.R + 2 * d.s * l.R);
-    for (const auto& r : l.runs) { const unsigned k = kinds.kind[r.kind]; c += r.rows * ((k & Junction ? 14 : 0) + (k & Tunnel ? 60 : 0) + (k & Capacitor ? 5 : 0) + (k & Resistor ? 5 : 0) + (k & (Line | NearLine) ? 8 : 0)); }
+    for (const auto& r : l.runs) { const unsigned k = kinds.kind[r.kind]; c += r.rows * ((k & Junction ? 14 : 0) + (k & Tunnel ? 60 : 0) + (k & Capacitor ? 5 : 0) + (k & Resistor ? 5 : 0) + (k & (Line | NearLine) ? 8 : 0) + (k & Section ? 7 : 0)); }
     return c;
 }
 const Layout& layout_of(Plan& plan, const std::array<int, 3>& key) {
@@ -383,7 +385,10 @@ struct Catalogue {
             case BranchKind::Junction: return b.tunnel >= 0 ? TunnelJunction : b.offset != 0 ? OffsetJunction : PlainJunction;
             case BranchKind::Capacitor: return PlainCapacitor;
             case BranchKind::Resistor: return PlainResistor;
-            default: return net.lineDelay[b.port / 2] == 1 ? ShortLine : FarLine;
+            case BranchKind::Section: return LineSection;
+            default:
+                if (net.lineShare[b.port / 2] != 0) { return net.lineDelay[b.port / 2] == 2 ? ShortBetween : FarBetween; }
+                return net.lineDelay[b.port / 2] == 1 ? ShortLine : FarLine;
         }
     }
     Member member(const Branch& b) const {
@@ -393,7 +398,13 @@ struct Catalogue {
         m.a = static_cast<double>(b.a);
         m.b = static_cast<double>(b.b / b.a);
         m.advance = m.subgap = std::numeric_limits<double>::infinity();
-        if (is_line(m.kind)) { m.k[0] = static_cast<double>(b.a * b.Y); m.k[1] = static_cast<double>(b.a * b.lineY); return m; }
+        if (is_line(m.kind)) { m.k[0] = static_cast<double>(b.a * b.Y); m.k[1] = static_cast<double>(b.a * b.lineY); m.k[2] = net.lineShare[b.port / 2]; return m; }
+        if (m.kind == LineSection) {
+            for (int j = 0; j < 3; ++j) { m.k[j] = static_cast<double>(b.a * b.memory[j]); }
+            m.gain = b.gain;
+            m.decay = b.decay;
+            return m;
+        }
         m.k[0] = static_cast<double>(b.a * (4 * b.Y / 3 + b.c1));
         m.k[1] = static_cast<double>(b.a * (-b.Y / 3 - 4 * b.c1 / 3 - b.c2));
         m.k[2] = static_cast<double>(b.a * (b.c1 / 3 + 4 * b.c2 / 3));
@@ -427,10 +438,11 @@ struct Catalogue {
                 count[4] = 1;
                 for (const int b : branches[s.pair]) {
                     const Member& m = members[b];
-                    ++count[static_cast<int>(net.branches[b].kind)];
+                    ++count[net.branches[b].kind == BranchKind::Section ? static_cast<int>(BranchKind::Resistor) : static_cast<int>(net.branches[b].kind)]; // costs about as much
                     put(m.kind); put(m.driven);
                     for (const double x : {m.k[0], m.k[1], m.k[2], m.critical, m.a, m.b, m.offset, m.subgap}) { put(x); }
                     if (m.tunnel >= 0) { put(m.tunnel); }
+                    if (m.kind == LineSection) { put(m.gain); put(m.decay); }
                 }
                 type.back() = known.try_emplace(content, static_cast<int>(known.size())).first->second;
             }
@@ -722,7 +734,7 @@ double Plan::estimate() const {
         for (const auto& r : l.runs) {
             const unsigned k = kinds.kind[r.kind];
             junctions += (k & Junction ? r.rows : 0) + (k & Tunnel ? 4 * r.rows : 0);
-            shunts += (k & Capacitor ? r.rows : 0) + (k & Resistor ? r.rows : 0);
+            shunts += (k & Capacitor ? r.rows : 0) + (k & Resistor ? r.rows : 0) + (k & Section ? 2 * r.rows : 0);
             lines += k & (Line | NearLine) ? r.rows : 0;
         }
         solves += 0.64 * d.n * l.R + 0.5 * d.s * l.R;
