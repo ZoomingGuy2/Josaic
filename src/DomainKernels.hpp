@@ -124,8 +124,7 @@ JOSIM_INLINE void half_angle(V x, V& s, V& c) {
     e = mla(e, q, all(-0.001388888888888889));
     e = mla(e, q, all(0.041666666666666664));
     e = mla(e, q, all(-0.5));
-    const V even = mul(e, q); // cos(r) - 1; where the sign flips, -cos(r) - 1 = -even - 2
-    c = minus(flip_if_odd(plus(even, all(1.0)), t), all(1.0));
+    c = minus(flip_if_odd(mla(e, q, all(1.0)), t), all(1.0));
 }
 
 // x * coth(x), see Noise::excess(). With e = exp(-2|x|) - 1 it is -|x| * (2 + e) / e.
@@ -246,9 +245,12 @@ template <unsigned K> JOSIM_INLINE V with_drive(V J, const double* drive, const 
 template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const TunnelRow& row, V solved, V x, double* z) {
     // Cosine and sine of the last step belong to its predicted phase. What the solution changed is small enough for a
     // short series, which spares another sine and cosine.
-    const V one = all(1.0), half = all(0.5), d = mul(half, minus(solved, load(z))), dd = mul(half, mul(d, d)), cube = mls(mul(all(1.0 / 3.0), dd), d, d);
-    const V c1 = load(z + 4), s1 = load(z + 8), C1 = plus(one, c1), fall = mls(mul(all(1.0 / 6.0), dd), dd, dd);
-    const V cosine1 = mls(cube, s1, mls(fall, C1, c1)), sine1 = mla(cube, C1, mls(fall, s1, s1));
+    const V one = all(1.0), half = all(0.5), d = mul(half, minus(solved, load(z))), dd = mul(d, d);
+    const V turn = mla(mul(d, dd), mla(dd, mla(dd, all(-1.0 / 5040), all(1.0 / 120)), all(-1.0 / 6)), d);  // sin(d)
+    const V fall = mul(dd, mla(dd, mla(dd, mla(dd, all(1.0 / 40320), all(-1.0 / 720)), all(1.0 / 24)), all(-0.5))); // cos(d) - 1
+    const V c1 = load(z + 4), s1 = load(z + 8), C1 = plus(one, c1);
+    V cosine1 = mls(turn, s1, mla(fall, C1, c1)), sine1 = mla(turn, C1, mla(fall, s1, s1));
+    if (JOSIM_UNLIKELY(any(above(dd, all(0.0625))))) { half_angle(solved, sine1, cosine1); } // happens in a coarse start-up
     const V cosine2 = load(z + 12), sine2 = load(z + 16);
     store(z, x); store(z + 12, cosine1); store(z + 16, sine1);
     const double* q = row.table;

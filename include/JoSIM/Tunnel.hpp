@@ -32,6 +32,7 @@ struct TunnelFit {
     std::vector<Term> complex, real;
     double critical = 0;                       // Re jp(0): Ic Rn / Vg of the BCS theory
     double leakage = 0;                        // zero-voltage quasiparticle conductance times Rn
+    double subgap = 0;                         // the same at 80% of the gap, as current over voltage
     bool passive = true;                       // takes up energy at every voltage up to twice the gap
     double error = 0;                          // rms of the weighted error of the fit
     TunnelAmplitudes at(double x) const;       // the amplitudes the exponentials stand for

@@ -305,7 +305,10 @@ Layout arrange(Plan& plan, const Domain& d, bool stack, bool keep) {
                     memory = find_set(plan, set);
                     l.coef.insert(l.coef.end(), 4, static_cast<double>(memory));
                 }
-                l.checks.push_back({static_cast<uint16_t>(stateAt), static_cast<uint16_t>(maxRows * (k == OffsetJunction ? 2 : k == TunnelJunction ? (extra ? 4 : 3) : extra ? 1 : 0) + r)});
+                // The exact test finds the predicted phases of a row in one block per version of the row, so only two junctions of a version fit.
+                const auto lead = static_cast<uint16_t>(maxRows * (k == OffsetJunction ? 2 : k == TunnelJunction ? (extra ? 4 : 3) : extra ? 1 : 0) + r);
+                if (std::any_of(l.checks.begin(), l.checks.end(), [&](const Check& c) { return c.lead == lead; })) { throw NotCovered{"several junctions in parallel"}; }
+                l.checks.push_back({static_cast<uint16_t>(stateAt), lead});
                 put(l.limits, never, [](const Member& m) { return m.advance; });
                 put(l.limits, never, [](const Member& m) { return m.subgap; });
             }

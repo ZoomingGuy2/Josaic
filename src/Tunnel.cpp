@@ -89,6 +89,7 @@ TunnelAmplitudes bcs_amplitudes(double x, double alpha) {
 // A. B. Zorin, I. O. Kulik, K. K. Likharev and J. R. Schrieffer, Sov. J. Low Temp. Phys. 5, 537 (1979), as given in the
 // appendix of Gulevich and others: each logarithm and each step gets a finite width.
 TunnelAmplitudes smoothed_amplitudes(double x, double alpha, double smoothing) {
+    if (std::abs(x - 1) < 1e-9) { x = 1 - 1e-9; } // both singularities are infinite right at the gap, only their sum is not
     auto r = bcs_amplitudes(x, alpha);
     alpha = bounded(alpha);
     const double below = 1 - x, above = 1 + x, w = smoothing * smoothing, critical = PI / 4 * std::tanh(alpha / 2);
@@ -287,6 +288,8 @@ class Fitter {
         fit.critical = critical;
         constexpr double small = 1e-3;
         fit.leakage = smoothed_amplitudes(small, alpha, smoothing).quasiparticle.imag() / small;
+        constexpr double usual = 0.8; // where the subgap resistance of a junction is read off
+        fit.subgap = smoothed_amplitudes(usual, alpha, smoothing).quasiparticle.imag() / usual;
         fit.error = std::sqrt(size / static_cast<double>(r.size()));
         for (const double y : x) { if (y <= 2) { fit.passive = fit.passive && fit.at(y).quasiparticle.imag() > 0; } }
         return fit;

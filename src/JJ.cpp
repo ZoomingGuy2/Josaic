@@ -361,7 +361,9 @@ void JJ::set_tunnel() {
     const double normal = static_cast<double>(static_cast<float>(model_.vg() / (model_.rn() * model_.ic())));
     tunnel_ = tunnel_table(fit, normal, h_ / gap);
     past_.rest_at(*tunnel_, 0.0);
-    const double leak = 1 / model_.r0(), barrier = normal * model_.ic() / model_.vg();
+    // R0 is the subgap resistance of the whole junction, which a measured I(V) curve shows. The electrodes account for a
+    // part of that leakage, so only the rest is added. The same reading as that of the TJM of WRspice.
+    const double barrier = normal * model_.ic() / model_.vg(), leak = std::max(0.0, 1 / model_.r0() - barrier * fit->subgap);
     const double plasma = model_.c() > 0 ? gap * std::sqrt(model_.ic() / (Constants::SIGMA * model_.c())) : 0;
     leak_ = leak + barrier * (plasma > 0 && plasma < 0.9 ? smoothed_amplitudes(plasma, alpha, model_.smoothing()).quasiparticle.imag() / plasma : fit->leakage);
     model_.rn(1 / (leak + barrier));
