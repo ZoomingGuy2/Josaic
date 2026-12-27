@@ -5,6 +5,7 @@
 
 #include "JoSIM/Input.hpp"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -12,15 +13,21 @@ namespace JoSIM {
 
 class Components;
 
-// One first-order stage of the filter that turns white noise into quantum noise.
+// One stage of a filter that gives white noise another spectrum, of first order or, with zero2 and pole2, of second.
 struct NoiseStage {
     double gain, zero, pole, state = 0.0;
+    double zero2 = 0.0, pole2 = 0.0, state2 = 0.0;
     double operator()(double x) {
         const double y = gain * x + state;
-        state = pole * y - zero * x;
+        state = pole * y - zero * x + state2;
+        state2 = pole2 * y - zero2 * x;
         return y;
     }
+    bool alike(const NoiseStage& o) const { return gain == o.gain && zero == o.zero && pole == o.pole && zero2 == o.zero2 && pole2 == o.pole2; }
+    bool second_order() const { return zero2 != 0 || pole2 != 0; }
 };
+
+constexpr size_t shapedAtOnce = 16; // sources whose second-order stages the domain solver calculates together
 
 class Noise {
   public:

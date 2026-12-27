@@ -96,8 +96,10 @@ struct NoiseSource { double amplitude; int branch; double gain; }; // adds gain 
 // The lines of all sources that draw from the same random sequence, in the order in which they draw.
 struct NoiseLines {
     std::vector<double> from, to;
-    // Consecutive sources with the same quantum noise filter (none: white noise), and the state of each stage for each of them.
-    struct Run { size_t count; std::vector<NoiseStage> stages; std::vector<std::vector<double>> state; };
+    // Consecutive sources with the same filter (none: white noise), and the state of each stage for each of them.
+    // The stages of second order come last. Their states are in blocks of `shapedAtOnce` sources: per block and stage first
+    // the one, then the other state.
+    struct Run { size_t count; std::vector<NoiseStage> stages; std::vector<std::vector<double>> state; size_t plain; std::vector<double> shaped; };
     std::vector<Run> runs;
     void add(const Function::NoiseLine& line, const std::vector<NoiseStage>& stages);
 };
@@ -109,6 +111,8 @@ struct Unsteady {
     // unit of phase in one BDF2 step.
     int source = -1, second = -1;
     double heat = 0;
+    std::shared_ptr<const NoiseCurve> curve;     // tunnel junction: how its conductance then changes with the voltage
+    double perPhase = 0;                         // that voltage, in units of the gap, per unit of phase in one BDF2 step
     double leak = 0;                             // conductance below the gap
     std::optional<Function> drift;               // relative change of the critical current
 };

@@ -109,6 +109,8 @@ class Function {
     // it is quantum noise. `amplitude` is the spectral density at low frequencies.
     static Function            resistance_noise(double amplitude, double interval, std::optional<double> quantumTemperature = std::nullopt,
                                                 NoiseStream stream = NoiseStream::Thermal);
+    // Further stages for the numbers of a resistance_noise(), before the first of them is used.
+    void                       shape_noise(const std::vector<NoiseStage>& stages);
     // Relative fluctuation of a critical current with the power density `power` / f from 1 Hz up.
     static Function            flicker_noise(double power, double step);
     void                       parse_function(const std::string& str, const Input& iObj, const string_o& subckt);

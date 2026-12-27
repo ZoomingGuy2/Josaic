@@ -107,6 +107,7 @@ add_library(
   src/Transient.cpp
   src/TransmissionLine.cpp
   src/Tunnel.cpp
+  src/TunnelNoise.cpp
   src/VCCS.cpp
   src/VCVS.cpp
   src/Verbose.cpp

@@ -76,6 +76,9 @@ class JJ : public BasicComponent {
     // LEVEL=3: the memory of the tunnel currents. The model's RN and R0 then both hold the constant conductance beside
     // it, that of the barrier in the normal state and of a leak together.
     std::shared_ptr<const TunnelTable> tunnel_;
+    TunnelFluctuations      fluctuations_;
+    std::shared_ptr<const NoiseCurve> noiseCurve_;                         // shot noise without quantum noise
+    void                    follow_voltage(double v);                      // sets the strength of that noise
     TunnelState             past_;
     JoSIM::AnalysisType     at_;
     IndirectFunction thermalNoise;

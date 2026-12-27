@@ -3,6 +3,11 @@
 #ifndef JOSIM_TUNNEL_HPP
 #define JOSIM_TUNNEL_HPP
 
+#include "JoSIM/Noise.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <complex>
 #include <memory>
 #include <vector>
@@ -62,6 +67,37 @@ class TunnelState {
     // Take in the solved phase of the last step, and return the current, in units of Ic, at the predicted next phase.
     double advance(const TunnelTable& table, double solved, double predicted);
 };
+
+// Fluctuations of the tunnel current. At a constant phase, the junction conducts a current of the frequency f, here in units
+// of e Vg / h, like the conductance Im jq(f) / f + cos(phi) * Im jp(f) / f, in units of 1 / Rn. So the noise of an equilibrium
+// needs two independent currents with the quantum noise of the conductances (Im jq + Im jp) / f and (Im jq - Im jp) / f,
+//     i(t) = i1(t) * cos(phi/2) + i2(t) * sin(phi/2).
+// This also holds while the phase moves: V. Ambegaokar, U. Eckern and G. Schoen, Phys. Rev. Lett. 48, 1745 (1982), and
+// Phys. Rev. B 30, 6419 (1984), equations 47 and 56. At a constant voltage it is the shot noise of the quasiparticle current.
+struct TunnelFluctuations {
+    double alpha = 0, smoothing = 0;           // as for the amplitudes
+    double pair = 0;                           // critical current as a share of that of the theory: factor of jp
+    double leak = 0;                           // conductance of what the electrodes do not explain, times Rn
+    double reference = 1;                      // conductance that the amplitude of the noise stands for, times Rn
+    double rest = 0;                           // voltage below which that conductance holds, in units of Vg
+};
+// Filters for the numbers of i1 and i2, drawn at this interval, in units of hbar / (e Vg). They come after those of the
+// quantum noise.
+struct TunnelNoise { std::vector<NoiseStage> cosine, sine; };
+std::shared_ptr<const TunnelNoise> tunnel_noise(const TunnelFluctuations& f, double interval);
+// Without quantum noise there is one white current that follows the voltage. This is I(V) / V for the quasiparticle
+// current, as a share of the reference.
+struct NoiseCurve {
+    static constexpr int points = 512;
+    static constexpr double perGap = 128;
+    std::array<double, points + 1> factor{};
+    double at(double voltage) const { // in units of Vg
+        const double y = std::min(std::fabs(voltage) * perGap, points - 1e-9);
+        const auto k = static_cast<size_t>(y);
+        return factor[k] + (factor[k + 1] - factor[k]) * (y - static_cast<double>(k));
+    }
+};
+std::shared_ptr<const NoiseCurve> noise_curve(const TunnelFluctuations& f);
 
 } // namespace JoSIM
 #endif // JOSIM_TUNNEL_HPP

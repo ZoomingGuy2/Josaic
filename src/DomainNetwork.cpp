@@ -46,12 +46,20 @@ bool invert(int n, std::vector<real>& a) {
 void NoiseLines::add(const Function::NoiseLine& line, const std::vector<NoiseStage>& stages) {
     from.push_back(line.from);
     to.push_back(line.to);
-    const auto alike = [](const NoiseStage& a, const NoiseStage& b) { return a.gain == b.gain && a.zero == b.zero && a.pole == b.pole; };
+    const auto alike = [](const NoiseStage& a, const NoiseStage& b) { return a.alike(b); };
+    const auto plain = static_cast<size_t>(std::find_if(stages.begin(), stages.end(), [](const NoiseStage& s) { return s.second_order(); }) - stages.begin());
     if (runs.empty() || !std::equal(stages.begin(), stages.end(), runs.back().stages.begin(), runs.back().stages.end(), alike)) {
-        runs.push_back({0, stages, std::vector<std::vector<double>>(stages.size())});
+        runs.push_back({0, stages, std::vector<std::vector<double>>(stages.size()), plain, {}});
     }
-    ++runs.back().count;
-    for (size_t k = 0; k < stages.size(); ++k) { runs.back().state[k].push_back(stages[k].state); }
+    auto& run = runs.back();
+    const size_t lane = run.count++ % shapedAtOnce, block = 2 * shapedAtOnce * (stages.size() - plain);
+    if (lane == 0) { run.shaped.resize(run.shaped.size() + block); }
+    for (size_t k = 0; k < plain; ++k) { run.state[k].push_back(stages[k].state); }
+    for (size_t k = plain; k < stages.size(); ++k) {
+        double* at = run.shaped.data() + run.shaped.size() - block + 2 * shapedAtOnce * (k - plain) + lane;
+        at[0] = stages[k].state;
+        at[shapedAtOnce] = stages[k].state2;
+    }
 }
 
 namespace {
@@ -253,7 +261,11 @@ class Reduction {
                 u.source = noiseOf[k];
                 u.leak = 1 / model.r0();
                 if (d.shotNoise) { u.second = static_cast<int>(net.second.from.size()); add_numbers(net.second, *d.shotNoise); }
-                else { u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temp_) / static_cast<double>(phasePerVolt); }
+                else {
+                    u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temp_) / static_cast<double>(phasePerVolt);
+                    u.curve = d.noiseCurve_;
+                    if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model_.vg())); }
+                }
             }
             if (drifts) { u.drift = *d.icNoise; }
             net.unsteady.push_back(std::move(u));

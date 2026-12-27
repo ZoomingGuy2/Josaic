@@ -218,8 +218,15 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
         thermalNoise = Function::resistance_noise(*spAmp_, interval, kinds.quantum ? temp_ : std::nullopt);
         if (*temp_ > 0) {
             // With RTYPE=0 the resistance is that of a shunt or of a normal metal, not of a tunnel barrier.
-            shot_ = kinds.shot && model_.rtype() != 0;
+            shot_ = kinds.shot && (model_.rtype() != 0 || tunnel_);
             if (shot_ && kinds.quantum) { shotNoise = Function::resistance_noise(*spAmp_, interval, temp_, NoiseStream::Shot); }
+            if (shot_ && tunnel_) {
+                if (shotNoise) {
+                    const auto shape = tunnel_noise(fluctuations_, interval * model_.vg() / (2 * Constants::SIGMA));
+                    thermalNoise->shape_noise(shape->cosine);
+                    shotNoise->shape_noise(shape->sine);
+                } else { noiseCurve_ = noise_curve(fluctuations_); }
+            }
             if (kinds.flicker && !icNoise && model_.ic() != 0) { icNoise = Function::flicker_noise(model_.kf() * (*temp_ / 4.2), iObj.transSim.tstep()); }
         }
     }
@@ -237,6 +244,12 @@ double JJ::noise_current(double time) {
     const double noise = thermalNoise->value(time);
     if (!shotNoise) { return noise; }
     return noise * std::cos(phi0_ / 2) + shotNoise->value(time) * std::sin(phi0_ / 2);
+}
+
+void JJ::follow_voltage(double v) {
+    const double base = Noise::determine_spectral_amplitude(1 / leak(), *temp_);
+    spAmp_ = base * std::sqrt(noiseCurve_->at(v / model_.vg()) * Noise::excess(Constants::EV * v / (2 * Constants::BOLTZMANN * *temp_)));
+    thermalNoise->ampValuesRef().at(0) = *spAmp_;
 }
 
 double JJ::subgap_impedance() {
@@ -371,6 +384,9 @@ void JJ::set_tunnel() {
     const double barrier = normal * model_.ic() / model_.vg(), leak = std::max(0.0, 1 / model_.r0() - barrier * fit->subgap);
     const double plasma = model_.c() > 0 ? gap * std::sqrt(model_.ic() / (Constants::SIGMA * model_.c())) : 0;
     leak_ = leak + barrier * (plasma > 0 && plasma < 0.9 ? smoothed_amplitudes(plasma, alpha, model_.smoothing()).quasiparticle.imag() / plasma : fit->leakage);
+    // Rounded for the same reason as above: junctions of any area share their filters.
+    const auto rounded = [](double x) { return static_cast<double>(static_cast<float>(x)); };
+    fluctuations_ = {alpha, model_.smoothing(), rounded(1 / (fit->critical * normal)), rounded(leak / barrier), rounded(leak_ / barrier), plasma < 0.9 ? rounded(plasma) : 0};
     model_.rn(1 / (leak + barrier));
     model_.r0(model_.rn());
     model_.rtype(0);

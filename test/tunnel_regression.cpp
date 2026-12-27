@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -180,8 +181,11 @@ void solvers() {
         {"three in parallel", chain("ta", 7, 1) + "BX 3 0 tc area=0.5\nBY 3 0 tb area=0.5\nBZ 0 3 ta area=0.5\nBW 5 0 jc area=0.4\nBV 5 0 ja area=0.4\n"},
         {"beyond a smooth gap", chain("sa", 9, 1)},
         {"a smooth gap among others", chain("ta", 4, 1) + "LA 4 5 3p\n" + chain("sa", 4, 5) + ".temp 4.2\n.neb 1T\n.option noise=all\n"},
+        {"with shot noise and a fast plasma oscillation", ".model low jj(level=3, vg=1.1m, icrit=0.1m, cap=0.05p, t=1.5, nterms=6)\n" + chain("low", 6, 1) + ".temp 4.2\n.neb 1T\n.option noise=shot\n"},
         {"in series", chain("ta", 5, 1) + "BX 3 30 tb\nBY 30 31 ta\nLX 31 0 4p\n"},
-        {"with noise", chain("ta", 8, 1) + ".temp 4.2\n.neb 1T\n.option noise=all\n"}};
+        {"with noise", chain("ta", 8, 1) + ".temp 4.2\n.neb 1T\n.option noise=all\n"},
+        {"with thermal noise", chain("ta", 8, 1) + ".temp 4.2\n.neb 1T\n"},
+        {"with shot noise alone", chain("ta", 5, 1) + "LA 5 6 3p\n" + chain("tb", 5, 6) + "LB 10 11 3p\n" + chain("ja", 3, 11) + ".temp 4.2\n.neb 1T\n.option noise=shot\n"}};
     for (const auto& [name, circuit] : decks) {
         const std::string deck = models + circuit + pulses + times;
         const auto a = domains(deck), b = reference(deck);
@@ -202,6 +206,98 @@ void solvers() {
     }
 }
 
+double coth(double x) { return 1 / std::tanh(x); }
+double heat(double joule) { const double x = joule / (2 * boltzmann * 4.2); return std::abs(x) < 1e-9 ? 2 * boltzmann * 4.2 : joule * coth(x); } // energy * coth(energy / 2kT)
+
+// The filters of the two noise currents against the conductances they stand for.
+void noise_filters() {
+    struct Case { double alpha, smoothing, pair, leak, interval; };
+    for (const Case& c : {Case{3.868, 0.008, 0.76, 0.07, 0.21}, Case{3.868, 0.008, 0.76, 0.07, 1.06}, Case{3.868, 0.008, 0.76, 0, 0.1}, Case{3.868, 0.008, 0.76, 0.07, 4.2},
+                          Case{2.5, 0.02, 1, 0.02, 0.21}, Case{infinity, 0.008, 0.9, 0.05, 0.21}}) {
+        const auto noise = tunnel_noise({c.alpha, c.smoothing, c.pair, c.leak, 0.5, 0}, c.interval);
+        double worst = 0;
+        for (const int sign : {1, -1}) {
+            for (double x = 0.004; x < pi / c.interval && x < 4; x *= 1.03) {
+                if (std::abs(x - 1) < 0.03) { continue; }
+                const auto a = smoothed_amplitudes(x, c.alpha, c.smoothing);
+                const double expected = (c.leak + (a.quasiparticle.imag() + sign * c.pair * a.pair.imag()) / x) / 0.5;
+                const std::complex<double> z = std::polar(1.0, -x * c.interval);
+                std::complex<double> response = 1;
+                for (const auto& q : sign > 0 ? noise->cosine : noise->sine) {
+                    response *= (q.gain - q.zero * z - q.zero2 * z * z) / (1.0 - q.pole * z - q.pole2 * z * z);
+                    require(std::abs(q.pole2) < 1 && std::abs(q.pole) < 1 - q.pole2, "an unstable noise filter");
+                }
+                worst = std::max(worst, std::abs(std::norm(response) / expected - 1));
+            }
+        }
+        std::cout << "noise filter at alpha = " << c.alpha << ", interval " << c.interval << ": largest error " << worst << "\n";
+        require(worst < 0.04, "a noise filter is off by " + text(worst));
+    }
+}
+
+// Noise at a fixed voltage: thermal without one, shot noise 2eI far above the gap, and what is between them.
+void noise_spectra() {
+    constexpr double gap = 2.8e-3, rn = 16, step = 0.025e-12, bandwidth = 5e12;
+    const double alpha = charge * gap / (2 * boltzmann * 4.2), pair = 1.6 / 2.8 / (pi / 4 * std::tanh(alpha / 2));
+    const auto amplitudes = [&](double x) { return smoothed_amplitudes(std::max(x, 1e-6), alpha, 0.008); };
+    const double extra = 1.0 / 160 - amplitudes(0.8).quasiparticle.imag() / 0.8 / rn;
+    // Conductance at the photon energy or voltage u, in units of the gap; phase: cosine of the phase, or 0 for the mean
+    const auto conductance = [&](double u, double phase) { const double x = std::max(std::abs(u), 1e-6); const auto a = amplitudes(x); return extra + (a.quasiparticle.imag() + phase * pair * a.pair.imag()) / x / rn; };
+    // What the straight lines between the random numbers leave of a frequency
+    const double interval = step * std::floor(1 / (3 * bandwidth) / step);
+    const auto left = [&](double f) { const double z = pi * f * interval; return z == 0 ? 1 : std::pow(std::sin(z) / z, 4); };
+    const auto theory = [&](double v, double f) {
+        if (v == 0) { return 2 * heat(planck * f) * conductance(planck * f / (charge * gap), 1) * left(f); }
+        double sum = 0;
+        for (const int sign : {1, -1}) { const double u = charge * v + sign * planck * f; sum += heat(u) * conductance(u / (charge * gap), 0) * left(u / planck); }
+        return sum;
+    };
+    const double plasma = std::sqrt(1e-4 * 4 * pi * charge / (planck * 0.07e-12)) * planck / (2 * pi * charge * gap);
+    const auto measure = [&](double v, const std::string& kinds, const std::vector<double>& frequencies) {
+        std::ostringstream deck;
+        deck.precision(17);
+        deck << ".model m jj(level=3, vg=2.8m, icrit=0.1m, cap=0.07p, rn=16, r0=160)\n";
+        constexpr int copies = 24;
+        for (int k = 1; k <= copies; ++k) { deck << "B" << k << " " << k << " 0 m\nV" << k << " " << k << " 0 pwl(0 0 1p " << v << ")\n.print i(v" << k << ")\n"; }
+        deck << ".tran 0.025p 1000p 0 0.025p\n";
+        const auto quiet = domains(deck.str());
+        deck << ".temp 4.2\n.neb 5T\n.option noise=" << kinds << "\n";
+        const auto noisy = domains(deck.str()), again = domains(deck.str());
+        require(noisy.statistics.domains > 0, "shot noise is not covered: " + noisy.statistics.domainsDeclined);
+        constexpr int window = 4000; // 100 ps
+        std::vector<double> power(frequencies.size());
+        int segments = 0;
+        for (const auto& [name, x] : noisy.values) {
+            const auto& base = quiet.values.at(name);
+            require(x == again.values.at(name), "the same seed gives another noise");
+            for (size_t start = window; start + window <= x.size(); start += window / 2, ++segments) {
+                for (size_t q = 0; q < frequencies.size(); ++q) {
+                    for (int near = -2; near <= 2; ++near) { // neighbouring frequencies, for better statistics
+                        std::complex<double> sum = 0;
+                        const double turn = 2 * pi * (frequencies[q] * step + near * 1.0 / window);
+                        for (int j = 0; j < window; ++j) { sum += (x[start + j] - base[start + j]) * (1 - std::cos(2 * pi * j / window)) * std::polar(1.0, -turn * j); }
+                        power[q] += std::norm(sum) / 5;
+                    }
+                }
+            }
+        }
+        for (double& p : power) { p *= 2 * step / (1.5 * window * segments); }
+        return power;
+    };
+    const std::vector<double> frequencies{1e11, 5e11, 9e11};
+    for (const double v : {0.0, 1e-3, 2.6e-3, 3e-3, 4.5e-3}) {
+        const auto both = measure(v, "quantum,shot", frequencies);
+        for (size_t q = 0; q < frequencies.size(); ++q) {
+            const std::string what = "noise at " + text(v * 1e3) + " mV and " + text(frequencies[q] * 1e-12) + " THz";
+            std::cout << what << ": " << both[q] / theory(v, frequencies[q]) << " of " << theory(v, frequencies[q]) << " A^2/Hz\n";
+            close(both[q] / theory(v, frequencies[q]), 1, 0.1, "quantum and shot " + what);
+        }
+        const double x = v / gap, expected = v == 0 ? 4 * boltzmann * 4.2 * conductance(plasma, 0) : 2 * heat(charge * v) * conductance(std::max(x, plasma), 0);
+        close(measure(v, "shot", {1e11})[0] / expected, 1, 0.1, "shot noise alone at " + text(v * 1e3) + " mV");
+        if (v > 4e-3) { close(expected / (2 * charge * conductance(x, 0) * v), 1, 1e-3, "2eI"); }
+    }
+}
+
 void refusals() {
     const std::string rest = "B1 1 0 m\nI1 0 1 pwl(0 0 5p 0.05m)\n.tran 0.1p 10p\n.print p(b1)\n";
     const auto refused = [&](const std::string& deck) { try { (void)domains(deck); } catch (const std::exception&) { return true; } return false; };
@@ -217,7 +313,7 @@ void refusals() {
 } // namespace
 
 int main(int argc, char** argv) {
-    const std::map<std::string, std::vector<void (*)()>> parts = {{"theory", {amplitudes, fits, voltages, smooth_gap}}, {"solvers", {solvers, refusals}}};
+    const std::map<std::string, std::vector<void (*)()>> parts = {{"theory", {amplitudes, fits, voltages, smooth_gap}}, {"noise", {noise_filters, noise_spectra}}, {"solvers", {solvers, refusals}}};
     int failures = 0;
     for (const auto& [name, functions] : parts) {
         if (argc > 1 && name != argv[1]) { continue; }

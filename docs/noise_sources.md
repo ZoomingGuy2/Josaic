@@ -147,6 +147,9 @@ i(t)=i_1(t)\cos\frac{\varphi}{2}+i_2(t)\sin\frac{\varphi}{2}
 At a constant voltage the phase \(\varphi\) grows by \(2eV/\hbar\) per second. The two factors then shift every frequency by
 \(\pm eV/h\), and the sum has exactly the spectrum above.
 
+Junctions with [`LEVEL=3`](tunnel_junctions.md#noise) use the same two currents, with the spectra that belong to their own current,
+gap and temperature.
+
 ### 1/f noise
 
 The critical current fluctuates slowly, because single electrons are trapped in the barrier and released again:
@@ -259,7 +262,7 @@ all solvers with each other: with the same seed they give the same noise.
 - **Heating.** Every component has the temperature you give it. A shunt that carries a lot of power is warmer than
   4.2 K; give it its own `TEMP=`.
 - **Details of the tunnel current.** The resistance of a junction follows its momentary voltage. In reality it also depends on the
-  frequency, and leaky barriers pass electrons in groups, which makes more shot noise below the gap.
+  frequency, which [`LEVEL=3`](tunnel_junctions.md#noise) with `noise=quantum,shot` includes, and leaky barriers pass electrons in groups, which makes more shot noise below the gap.
 - **1/f noise of flux and of resistors.** Use the [sources](#flux-noise) below.
 
 ## Noise sources in the netlist

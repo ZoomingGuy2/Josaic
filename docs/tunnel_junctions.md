@@ -66,9 +66,60 @@ exponential. Within a step cos θ and sin θ are interpolated by parabolas, and 
 supercurrent of the RCSJ model. The conductance matrix stays constant, also above the gap, so the fast
 domain solver covers this model.
 
+## Noise
+
+`.temp`, `.neb`, `.option noise=` and `TEMP=` [work as for every junction](noise_sources.md). `.temp` is the temperature of the noise and `T`
+in the model that of the electrodes, so give both the same value.
+
+**`noise=quantum,shot` is the complete theory.** Ambegaokar, Eckern and Schön[^aes][^esa] derived the noise of a tunnel junction
+from the same microscopic theory as its current:
+
+$$i(t)=i_1(t)\cos\frac{\varphi(t)}{2}+i_2(t)\sin\frac{\varphi(t)}{2},\qquad
+S_{1,2}(f)=2hf\,G_\pm(f)\coth\frac{hf}{2kT}$$
+
+with two independent currents and
+
+$$G_\pm(f)=G_\mathrm{extra}+\frac{1}{R_N}\,\frac{\mathrm{Im}\,j_q(x)\pm\kappa\,\mathrm{Im}\,j_p(x)}{x},\qquad x=\frac{hf}{eV_g}$$
+
+- **What is included:** the quasiparticle current (j<sub>q</sub>) and the noise that belongs to the pair and interference currents (j<sub>p</sub>). κ is
+  the IC·RN product as a share of the theoretical one, at most 1 here, because the noise power cannot be negative.
+- **It follows the present phase**, not an averaged voltage. At a constant voltage the two factors shift every frequency by ±eV/h, which gives
+
+$$S(f)=e\left[I(V+\tfrac{hf}{e})\coth\frac{eV+hf}{2kT}+I(V-\tfrac{hf}{e})\coth\frac{eV-hf}{2kT}\right]$$
+
+  with the quasiparticle current I(V) of this model. That is 4kT/R at zero voltage and low frequency, 2eI at high voltages, and right in between, also when
+  V + hf/e lies beyond the gap and V does not. For a constant resistance it is the formula that `RTYPE=1` uses.
+- **Leakage counts once.** G<sub>extra</sub> is what R0 adds to the leakage of the electrodes. It is treated as tunnelling and so has shot noise, as R0 has
+  with `RTYPE=1`.
+- **Approximation:** a digital filter of five second-order stages per current gives the noise this spectrum. It is within 1.5% for the model at the top of
+  this page. With no leakage at all, near T = 0, it can be up to 8% off.
+
+The other choices are simpler:
+
+| `.option noise=` | Noise of the junction |
+| --- | --- |
+| none, only `.temp` | 4kTG, G = conductance below the gap at the plasma frequency, at any voltage |
+| `quantum` | (2hf)·G·coth(hf/2kT) with the same G |
+| `shot` | 2eI·coth(eV/2kT) with the current I(V) at the present voltage and no dependence on frequency. Below the voltage that corresponds to the plasma frequency, I/V is taken there |
+| `quantum,shot` | the complete theory above |
+
+Simulated spectra against the theory, for the model at the top of this page at 4.2 K with 0.025 ps steps, from 0 to 4.5 mV and 0.1 to 1.6 THz:
+
+| Setting | Largest deviation |
+| --- | --- |
+| `.neb 5T`, known loss of the [bandwidth](noise_sources.md#bandwidth-and-timestep) included in the theory | 1.0% |
+| `.neb 5T`, against the plain formula, up to 0.5 THz | −4% |
+| the same, at 1.6 THz | −5% at 1 mV, −7.5% at 2.9 mV, −11% at 4.5 mV |
+| `.neb 20T`, 0.0125 ps steps, at 2.6 and 4.5 mV, bandwidth included | 0.8% |
+
+The factor sinc⁴ for the printed frequency is divided out in all rows. The rest of the loss with `.neb 5T` comes from the noise at f ± eV/h, which at 4.5 mV is noise
+around 1.1 THz even for a slow signal. To reduce it, raise `.neb`.
+
+There is no comparison with WRspice, whose manual lists the `noise` parameter of its tunnel junction model as unused.
+
 ## Accuracy
 
-`regression::tunnel_theory` and `regression::tunnel_solvers` check most of this with every build.
+`regression::tunnel_theory`, `regression::tunnel_noise` and `regression::tunnel_solvers` check most of this with every build.
 
 | Quantity | Compared with | Difference |
 | --- | --- | --- |
@@ -105,11 +156,14 @@ lines per junction lose less. More exponentials cost more, and other numbers tha
 Domains with a tunnel junction count as resting once their phases repeat to within 10⁻⁸ radians per step
 (`tunnelRestTolerance` in the C++ API) instead of 10⁻¹², because the memory fades slowly.
 
+Noise costs about as much on top as it does for the RCSJ model, except for `quantum,shot`: its filters make a run some 30% longer than one with
+`RTYPE=1` and the same noise in a circuit of thousands of junctions.
+
 ## Limits
 
 - Both electrodes have the same gap.
-- Shot noise (`.option noise=shot`) leaves these junctions out. Their thermal and quantum noise are those of the
-  leakage at the plasma frequency.
+- The noise treats the added leakage as tunnelling, and with thermal or quantum noise alone it is that of the leakage at the
+  plasma frequency, see [Noise](#noise).
 - Heating, sub-harmonic structures below the gap and the proximity effect are not part of the theory.
 - With few exponentials and unusual T or SMF a fit can supply energy at some voltage. Such a model is refused, with
   the advice to raise NTERMS or SMF.
@@ -117,4 +171,6 @@ Domains with a tunnel junction count as resting once their phases repeat to with
 [^werthamer]: N. R. Werthamer, "Nonlinear self-coupling of Josephson radiation in superconducting tunnel junctions", Phys. Rev. 147, 255 (1966).
 [^osz]: A. A. Odintsov, V. K. Semenov, A. B. Zorin, "Specific problems of numerical analysis of the Josephson junction circuits", IEEE Trans. Magn. 23, 763 (1987).
 [^zorin]: A. B. Zorin, I. O. Kulik, K. K. Likharev, J. R. Schrieffer, "The sign of the interference current component in superconducting tunnel junctions", Sov. J. Low Temp. Phys. 5, 537 (1979).
+[^aes]: V. Ambegaokar, U. Eckern, G. Schön, "Quantum dynamics of tunneling between superconductors", Phys. Rev. Lett. 48, 1745 (1982).
+[^esa]: U. Eckern, G. Schön, V. Ambegaokar, "Quantum dynamics of a superconducting tunnel junction", Phys. Rev. B 30, 6419 (1984).
 [^gulevich]: D. R. Gulevich, V. P. Koshelets, F. V. Kusmartsev, "Josephson flux-flow oscillator: The microscopic tunneling approach", Phys. Rev. B 96, 024515 (2017).

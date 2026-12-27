@@ -105,6 +105,7 @@ class Engine {
     // Junctions whose noise depends on their phase
     std::vector<UnsteadyRow> unsteadyRows;                        // for each group that has any, ended by an empty one
     Buffer unsteadyData;
+    std::vector<std::shared_ptr<const NoiseCurve>> curves;        // keeps alive what the rows point to
     struct Shot { double* data; int source, second; double leak; };
     std::vector<Shot> shots;
     std::vector<int> shotOf;                                      // per noise source, or -1
@@ -548,6 +549,7 @@ class Engine {
             if (u.source >= 0) {
                 r.shot = true;
                 r.quantum = u.second >= 0;
+                if (u.curve) { r.curved = true; r.curve[x.lane] = u.curve.get(); r.perPhase[x.lane] = u.perPhase; curves.push_back(u.curve); }
                 d[4 * NoiseGain] = static_cast<double>(net.branches[u.branch].a * net.noise[u.source].gain);
                 shotOf[u.source] = static_cast<int>(shots.size());
                 shots.push_back({d, u.source, u.second, u.leak});
@@ -846,7 +848,8 @@ class Engine {
             for (size_t k = 0; k < count; ++k) { lines.to[k] = drawn[k * ticks + t] / net.clock.scale; }
             double* x = lines.to.data();
             for (auto& run : lines.runs) {
-                for (size_t s = 0; s < run.stages.size(); ++s) { filter(run.stages[s], x, run.state[s].data(), run.count); }
+                for (size_t s = 0; s < run.plain; ++s) { filter(run.stages[s], x, run.state[s].data(), run.count); }
+                if (run.plain < run.stages.size()) { shape(run.stages.data() + run.plain, run.stages.size() - run.plain, x, run.shaped.data(), run.count); }
                 x += run.count;
             }
         }

@@ -10,6 +10,7 @@
 
 #include "DomainPacket.hpp"
 #include "JoSIM/Noise.hpp"
+#include "JoSIM/Tunnel.hpp"
 #include <cstdint>
 #include <initializer_list>
 
@@ -73,7 +74,8 @@ struct NearRow { uint16_t row, state, coef, port, folded; };
 // A packet of junctions whose noise depends on their phase, see unsteady_noise(). Its data, in packets:
 enum UnsteadyData { SteadyValue, SteadySlope,      // what else drives the branch, as value and slope
     FoldA, FoldB, PhaseOffset, MinusCritical, NoiseGain, FirstLine, FirstRise, SecondLine, SecondRise, DriftLine, DriftRise, Heat, NoiseNow, unsteadyPackets };
-struct UnsteadyRow { uint16_t row = 0, state = 0, drive = 0; bool folded = false, shot = false, quantum = false, drifts = false; double* data = nullptr; }; // no data: end of the list
+struct UnsteadyRow { uint16_t row = 0, state = 0, drive = 0; bool folded = false, shot = false, quantum = false, drifts = false; double* data = nullptr;
+    const NoiseCurve* curve[4] = {}; double perPhase[4] = {}; bool curved = false; }; // no data: end of the list
 struct Port { int wave, column; };                 // place of a line port in the rings
 
 } // namespace JoSIM::domains
@@ -250,7 +252,13 @@ template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const T
     const V fall = mul(dd, mla(dd, mla(dd, mla(dd, all(1.0 / 40320), all(-1.0 / 720)), all(1.0 / 24)), all(-0.5))); // cos(d) - 1
     const V c1 = load(z + 4), s1 = load(z + 8), C1 = plus(one, c1);
     V cosine1 = mls(turn, s1, mla(fall, C1, c1)), sine1 = mla(turn, C1, mla(fall, s1, s1));
-    if (JOSIM_UNLIKELY(any(above(dd, all(0.0625))))) { half_angle(solved, sine1, cosine1); } // happens in a coarse start-up
+    if (JOSIM_UNLIKELY(any(above(dd, all(0.0625))))) { // happens in a coarse start-up; the other lanes keep what they have
+        const V large = above(dd, all(0.0625)), small = not_below(all(0.0625), dd);
+        V sine, cosine;
+        half_angle(solved, sine, cosine);
+        sine1 = either(both(large, sine), both(small, sine1));
+        cosine1 = either(both(large, cosine), both(small, cosine1));
+    }
     const V cosine2 = load(z + 12), sine2 = load(z + 16);
     store(z, x); store(z + 12, cosine1); store(z + 16, sine1);
     const double* q = row.table;
@@ -268,6 +276,9 @@ template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const T
         otherC = c; c = cosines;
         otherS = s; s = sines;
     }
+    // Sums of their own, so that they do not depend on how many exponentials the other lanes have.
+    const V complexC = plus(c, otherC), complexS = plus(s, otherS);
+    c = otherC = s = otherS = zero();
     for (int k = Complex ? Real : row.size.real; k; --k, q += 12, m += 8) {
         const V p = load(q), a = mla(p, load(m), cosine2), b = mla(p, load(m + 4), sine2);
         store(m, a); store(m + 4, b);
@@ -275,7 +286,7 @@ template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const T
         otherC = c; c = cosines;
         otherS = s; s = sines;
     }
-    c = plus(c, otherC); s = plus(s, otherS);
+    c = plus(complexC, plus(c, otherC)); s = plus(complexS, plus(s, otherS));
     V sine, cosine;
     half_angle(x, sine, cosine);
     store(z + 4, cosine); store(z + 8, sine);
@@ -327,12 +338,15 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
         }
         if constexpr ((K & Resistor) != 0) {
             const V p0 = branch_phase<K>(pair, q, z + 4);
-            const V J = with_drive<K>(mul(load(q), mls(load(z), all(0.25), p0)), z + (folded ? 8 : 4), c);
+            const V change = mls(load(z), all(0.25), p0), Y = load(q), J = with_drive<K>(mul(Y, change), z + (folded ? 8 : 4), c);
             store(z, p0);
             if constexpr (folded) { store(z + 4, J); }
             q += 4;
             z += 4 + (folded ? 4 : 0) + (driven ? 8 : 0);
-            sum = extra || (K & (Junction | Tunnel | Capacitor)) ? plus(sum, J) : J;
+            // Compilers may join the product with this sum or not, depending on what else needs J. Beside a tunnel junction it
+            // makes a difference whether J is recorded, so there the operation is spelled out.
+            if constexpr (tunnel && !driven) { sum = mla(Y, change, sum); }
+            else { sum = extra || (K & (Junction | Capacitor | Tunnel)) ? plus(sum, J) : J; }
         }
         if constexpr ((K & (Line | NearLine)) != 0) {
             const V p0 = both(branch_phase<K>(pair, q, z + 8), running(c));
@@ -494,7 +508,14 @@ JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int tu
                 store(at(NoiseNow), mla(first, sine(plus(half, all(1.5707963267948966))), mul(second, sine(half))));
             } else {
                 const V voltage = minus(x, mla(minus(p0, p1), all(1.0 / 3.0), p0));
-                store(at(NoiseNow), mul(first, root(excess(mul(load(at(Heat)), voltage)))));
+                V power = excess(mul(load(at(Heat)), voltage));
+                if (JOSIM_UNLIKELY(r->curved)) {
+                    alignas(32) double v[4], factor[4];
+                    store(v, voltage);
+                    for (int lane = 0; lane < 4; ++lane) { factor[lane] = r->curve[lane] ? r->curve[lane]->at(v[lane] * r->perPhase[lane]) : 1; }
+                    power = mul(power, load(factor));
+                }
+                store(at(NoiseNow), mul(first, root(power)));
             }
             J = mla(load(at(NoiseGain)), load(at(NoiseNow)), J);
         }
@@ -505,7 +526,28 @@ JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int tu
         store(g.state + 4 * r->drive, J);
     }
 }
-// The next numbers of consecutive noise sources, through one stage of the filter that makes them quantum noise.
+// The next numbers of consecutive noise sources, through the second-order stages of a filter that shapes their spectrum.
+// Sixteen sources pass all stages before the next ones do, and have their states next to each other.
+JOSIM_KERNEL inline void shape(const NoiseStage* stages, size_t stageCount, double* x, double* state, size_t count) {
+    double last[shapedAtOnce];
+    for (size_t k = 0; k < count; k += shapedAtOnce) {
+        const size_t here = std::min(count - k, shapedAtOnce);
+        double* y = x + k;
+        if (here < shapedAtOnce) { std::fill_n(last, shapedAtOnce, 0.0); std::copy_n(x + k, here, last); y = last; }
+        for (size_t s = 0; s < stageCount; ++s, state += 2 * shapedAtOnce) {
+            const NoiseStage& f = stages[s];
+            const V gain = all(f.gain), zero = all(f.zero), pole = all(f.pole), zero2 = all(f.zero2), pole2 = all(f.pole2);
+            for (size_t j = 0; j < shapedAtOnce; j += 4) {
+                const V in = load_anywhere(y + j), out = mla(gain, in, load_anywhere(state + j));
+                store_anywhere(state + j, mla(pole, out, mls(zero, in, load_anywhere(state + shapedAtOnce + j))));
+                store_anywhere(state + shapedAtOnce + j, mls(zero2, in, mul(pole2, out)));
+                store_anywhere(y + j, out);
+            }
+        }
+        if (here < shapedAtOnce) { std::copy_n(last, here, x + k); }
+    }
+}
+// The same through one stage of the filter that makes them quantum noise.
 JOSIM_KERNEL inline void filter(const NoiseStage& s, double* x, double* state, size_t count) {
     const double gain = s.gain, zero = s.zero, pole = s.pole; // copies, so that compilers see that they do not change
     for (size_t k = 0; k < count; ++k) {

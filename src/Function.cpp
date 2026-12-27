@@ -430,6 +430,14 @@ Function Function::resistance_noise(double amplitude, double interval, std::opti
     return f;
 }
 
+void Function::shape_noise(const std::vector<NoiseStage>& stages) {
+    double& first = miscValues_.at(1);
+    for (auto stage : stages) {
+        first = stage(first);
+        stages_.push_back(stage);
+    }
+}
+
 Function Function::flicker_noise(double power, double step) {
     Function f;
     f.fType_ = FunctionType::ICNOISE;

@@ -600,6 +600,7 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
             }
         }
         // Apply one sample using the conductance selected for this step.
+        if (temp.noiseCurve_) { temp.follow_voltage(v0); }
         if (temp.thermalNoise) {
             const double noise = temp.noise_current(step);
             if (temp.indexInfo.posIndex_) { b_.at(*temp.indexInfo.posIndex_) -= noise; }
