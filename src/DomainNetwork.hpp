@@ -12,10 +12,12 @@
 #include "DoubleDouble.hpp"
 #include "JoSIM/Matrix.hpp"
 #include "JoSIM/Noise.hpp"
+#include "JoSIM/Tunnel.hpp"
 
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -48,6 +50,7 @@ struct Branch {
     real Y = 0;
     real c1 = 0, c2 = 0;                         // capacitance: weights of the last two voltages in J
     double critical = 0, offset = 0;             // junction: critical current and phase offset
+    int tunnel = -1;                             // junction with a microscopic tunnel current: its entry in Network::tunnels
     // Junction: voltages, times one BDF2 step, at which its conductance changes: where the gap transition begins, and
     // where the normal state does. In these two regions it passes extra * voltage + shift more than Y accounts for,
     // the shift in the direction of the voltage, and its thermal noise has another amplitude.
@@ -122,6 +125,7 @@ struct Network {
     NoiseLines first, second;                    // one per entry of `noise`; one per junction with shot noise
     std::vector<Unsteady> unsteady;
     NoiseClock clock;
+    std::vector<std::shared_ptr<const TunnelTable>> tunnels;
 };
 
 struct Reduced { Network network; std::vector<Observation> observed; }; // observed: one per requested column

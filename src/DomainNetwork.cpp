@@ -217,6 +217,11 @@ class Reduction {
             b.c2 = (real(C) / (real(2) * h)) / phasePerVolt;
             b.critical = model.ic() * model.cpr_view().front();
             b.offset = model.phiOff();
+            if (d.tunnel_) {
+                auto& known = net.tunnels;
+                b.tunnel = static_cast<int>(std::find(known.begin(), known.end(), d.tunnel_) - known.begin());
+                if (b.tunnel == static_cast<int>(known.size())) { known.push_back(d.tunnel_); }
+            }
             if (model.rtype() == 1) {
                 if (!(d.lowerB_ > 0)) { throw NotCovered{"junction without a subgap region"}; }
                 b.subgap = static_cast<double>(d.lowerB_ * phasePerVolt);
@@ -235,7 +240,7 @@ class Reduction {
             if (t.empty() && !fixed) { junctionAt.try_emplace(between(p, n), id); }
             if (!d.thermalNoise) { continue; }
             const bool unsteady = d.shot() || drifts;
-            add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(model.r0(), *d.temp_), fixed && !unsteady ? -1 : id, 1);
+            add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(1 / d.leak(), *d.temp_), fixed && !unsteady ? -1 : id, 1);
             net.branches[id].noise = noiseOf[k];
             if (!unsteady) { continue; }
             Unsteady u;
@@ -537,9 +542,9 @@ class Reduction {
             const uint64_t key = between(b.positive + 1, b.negative + 1);
             int at = -1;
             if (!alone) { if (const auto it = shared.find(key); it != shared.end()) { at = it->second; } }
-            if (at >= 0 && b.kind == BranchKind::Junction) { // a pair has room for two plain junctions and one with a phase offset
+            if (at >= 0 && b.kind == BranchKind::Junction) { // a pair has room for two plain junctions, two tunnel junctions and one with a phase offset
                 const auto same = std::count_if(net.pairs[at].branches.begin(), net.pairs[at].branches.end(), [&](int q) {
-                    return net.branches[q].kind == BranchKind::Junction && (net.branches[q].offset != 0) == shifted; });
+                    return net.branches[q].kind == BranchKind::Junction && (net.branches[q].offset != 0) == shifted && (net.branches[q].tunnel >= 0) == (b.tunnel >= 0); });
                 if (same >= (shifted ? 1 : 2)) { at = -1; shared.erase(key); }
             }
             if (at < 0) {

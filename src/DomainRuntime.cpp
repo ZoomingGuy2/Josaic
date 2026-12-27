@@ -73,6 +73,9 @@ class Engine {
     std::vector<int64_t> ringAt;
     std::unique_ptr<Context> context = std::make_unique<Context>();
 
+    std::vector<TunnelRow> tunnelRows;                            // per entry of Plan::tunnelSets
+    Buffer tunnelTables;
+
     // ---- sources
     struct Source { Function f; std::array<int, 3> signal{-1, -1, -1}; SourceType type = SourceType::Unused; double phase1 = 0, phase2 = 0, volt1 = 0, volt2 = 0, value = 0, wake = 0; int same = 0; };
     std::vector<Source> sources;
@@ -274,9 +277,35 @@ class Engine {
             const int n = static_cast<int>(plan.uppers[k].unknowns.size()), s = static_cast<int>(plan.uppers[k].boundary.size());
             uppers.push_back({operators.get() + F[k], operators.get() + N[k], arena.get() + result[k], boundaryAt.data() + boundaryOf[k], slotFirst.data() + slotsOf[k], slotAt.data(), n, packets(n), packets(s), s, unknownAt[plan.uppers[k].unknowns[0]]});
         }
+        build_tunnels();
         context->X = X.get();
         context->arena = arena.get();
         context->waves = waves.data();
+    }
+
+    void build_tunnels() {
+        size_t room = 0;
+        for (const auto& set : plan.tunnelSets) { tunnelRows.push_back({nullptr, plan.size_of(set)}); room += 4 * static_cast<size_t>(tunnelRows.back().size.table()); }
+        tunnelTables = make_buffer(room);
+        double* at = tunnelTables.get();
+        for (size_t k = 0; k < tunnelRows.size(); ++k) {
+            const TunnelSize size = tunnelRows[k].size;
+            tunnelRows[k].table = at;
+            for (int lane = 0; lane < 4; ++lane) { // a lane with fewer exponentials than another has zeros in place of the rest
+                const TunnelTable& t = *plan.tunnels[plan.tunnelSets[k][lane]];
+                double* to = at + lane;
+                for (const double x : {t.steady, t.cosine1, t.sine1, t.cosine0, t.sine0}) { *to = x; to += 4; }
+                for (size_t q = 0; q < t.complex.size(); ++q) {
+                    const auto& e = t.complex[q];
+                    double* p = to + 24 * q;
+                    for (const auto& x : {e.decay, e.cosine, e.sine}) { *p = x.real(); p[4] = x.imag(); p += 8; }
+                }
+                to += 24 * size.complex;
+                for (size_t q = 0; q < t.real.size(); ++q) { const auto& e = t.real[q]; to[12 * q] = e.decay.real(); to[12 * q + 4] = e.cosine.real(); to[12 * q + 8] = e.sine.real(); }
+            }
+            at += 4 * size.table();
+        }
+        context->tunnel = tunnelRows.data();
     }
 
     // vertex -> index within a leaf, while the object lives

@@ -626,7 +626,8 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
         // ---- RHS2 (junction current equation row) ----
         b_.at(temp.indexInfo.currentIndex_.value())
                 = temp.matrixInfo.nonZeros_.back()
-                  * (temp.supercurrent(temp.phi0_, gateFactor * (1.0 + dIc))
+                  * ((temp.tunnel_ ? model.ic() * (temp.past_.advance(*temp.tunnel_, temp.pn1_, temp.phi0_) + dIc * std::sin(temp.phi0_))
+                                   : temp.supercurrent(temp.phi0_, gateFactor * (1.0 + dIc)))
                      - ((2.0 * model.c()) / stepSize_) * temp.vn1_
                      + (model.c() / (2.0 * stepSize_)) * temp.vn2_ + temp.it_);
 

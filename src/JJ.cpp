@@ -193,6 +193,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
     lm.emplace(s.first.at(0));
     // Set the model for this JJ instance
     set_model(t,t.empty() ? nullptr : find_model(t.back()));
+    if (model_.microscopic()) { set_tunnel(); }
     // Set the phase constant
     if (at_ == AnalysisType::Voltage) {
         // Use the same Josephson scale as the phase-history RHS.
@@ -213,7 +214,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
     if (temp_) {
         const double interval = Noise::determine_sampling_interval(*neb_, iObj.transSim.tstep(), iObj.noiseKinds.quantum);
         const auto&  kinds    = iObj.noiseKinds;
-        spAmp_ = Noise::determine_spectral_amplitude(this->model_.r0(), temp_.value());
+        spAmp_ = Noise::determine_spectral_amplitude(1 / leak(), temp_.value());
         thermalNoise = Function::resistance_noise(*spAmp_, interval, kinds.quantum ? temp_ : std::nullopt);
         if (*temp_ > 0) {
             // With RTYPE=0 the resistance is that of a shunt or of a normal metal, not of a tunnel barrier.
@@ -345,6 +346,27 @@ void JJ::set_model(const tokens_t& t,const Model* model) {
     // Set the transitional conductance value
     gLarge_ = model_.ic() / (model_.icFct() * model_.deltaV());
     if (model_.rtype() == 0) { model_.r0(model_.rn()); }
+}
+
+// The tunnel current is that of the normal barrier, as a conductance in the matrix, and a rest that follows from the past.
+void JJ::set_tunnel() {
+    const auto refuse = [&](const std::string& why) { Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION, netlistInfo.label_ + ": " + why); };
+    if (gateIndex_) { refuse("GC= does not work with LEVEL=3"); }
+    if (icNoise) { refuse("ICNOISE= does not work with LEVEL=3"); }
+    const double alpha = model_.t() == 0 ? std::numeric_limits<double>::infinity() : Constants::EV * model_.vg() / (2 * Constants::BOLTZMANN * model_.t());
+    const auto fit = tunnel_fit(alpha, model_.smoothing(), model_.tunnelTerms());
+    if (!fit->passive) { refuse("with these T and SMF, a junction with NTERMS=" + std::to_string(model_.tunnelTerms()) + " would supply energy at some voltages. Use a larger NTERMS or SMF"); }
+    const double gap = Constants::SIGMA * 2 / model_.vg(); // hbar / (e Vg)
+    // Junctions that differ by their area only share a table, so the ratio must not depend on it, not even in the last digit.
+    const double normal = static_cast<double>(static_cast<float>(model_.vg() / (model_.rn() * model_.ic())));
+    tunnel_ = tunnel_table(fit, normal, h_ / gap);
+    past_.rest_at(*tunnel_, 0.0);
+    const double leak = 1 / model_.r0(), barrier = normal * model_.ic() / model_.vg();
+    const double plasma = model_.c() > 0 ? gap * std::sqrt(model_.ic() / (Constants::SIGMA * model_.c())) : 0;
+    leak_ = leak + barrier * (plasma > 0 && plasma < 0.9 ? smoothed_amplitudes(plasma, alpha, model_.smoothing()).quasiparticle.imag() / plasma : fit->leakage);
+    model_.rn(1 / (leak + barrier));
+    model_.r0(model_.rn());
+    model_.rtype(0);
 }
 
 // Update the value based on the matrix entry based on voltage value

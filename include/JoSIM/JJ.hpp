@@ -12,6 +12,7 @@
 #include "JoSIM/ParameterName.hpp"
 #include "JoSIM/Parameters.hpp"
 #include "JoSIM/Spread.hpp"
+#include "JoSIM/Tunnel.hpp"
 
 #include <optional>
 #include <unordered_map>
@@ -54,6 +55,7 @@ class JJ : public BasicComponent {
     int64_t state_   = 0;
     double  h_       = 0.0;
     bool    shot_    = false;
+    double  leak_    = 0.0;
 
   public:
     std::optional<int64_t>  gateIndex_;
@@ -68,6 +70,10 @@ class JJ : public BasicComponent {
     double                  pn1_ = 0.0, pn2_ = pn1_, pn3_ = pn2_, pn4_ = pn3_, phi0_ = 0.0;
     double                  vn1_ = 0.0, vn2_ = vn1_, vn3_ = vn2_, vn4_ = vn3_, vn5_ = vn4_, vn6_ = vn5_;
     double                  it_ = 0.0;
+    // LEVEL=3: the memory of the tunnel currents. The model's RN and R0 then both hold the constant conductance beside
+    // it, that of the barrier in the normal state and of a leak together.
+    std::shared_ptr<const TunnelTable> tunnel_;
+    TunnelState             past_;
     JoSIM::AnalysisType     at_;
     IndirectFunction thermalNoise;
     IndirectFunction shotNoise; // with quantum noise: a second current, see noise_current()
@@ -90,6 +96,7 @@ class JJ : public BasicComponent {
     double normal_impedance();
 
     void   set_matrix_info();
+    void   set_tunnel();
 
     void   set_model(const tokens_t& t, const vector_pair_t<Model, string_o>& models, const string_o& subc);
     void   set_model(const tokens_t& t, const Model* model);
@@ -97,6 +104,8 @@ class JJ : public BasicComponent {
     bool   update_value(const double& v);
     double supercurrent(double phase, double scale = 1.0) const;
     double conductance() const;
+    // What damps small oscillations below the gap, and makes the thermal noise there.
+    double leak() const { return tunnel_ ? leak_ : 1.0 / model_.r0(); }
     bool   shot() const { return shot_; }
     double noise_current(double time);
 

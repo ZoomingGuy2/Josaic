@@ -512,6 +512,7 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
         const double voltage = difference(state, p, n);
         const double slope = difference(state, p ? int_o(count + *p) : std::nullopt,
                                                n ? int_o(count + *n) : std::nullopt);
+        if (device.tunnel_) { device.past_.rest_at(*device.tunnel_, phase_difference(p, n, 0)); }
         device.pn2_ = phase_difference(p, n, -1);
         device.pn3_ = phase_difference(p, n, -2);
         device.vn2_ = voltage - slope;
