@@ -592,7 +592,7 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
         temp.vn3_ = temp.vn2_;
 
         // ---- Update junction transition (may trigger LU refactor) ----
-        if (model.rtype() == 1) {
+        if (model.rtype() != 0) {
             const bool testLU = temp.update_value(v0);
             if (testLU) {
                 mObj.update_coefficient(j, temp.matrixInfo.nonZeros_.size() - 1, temp.matrixInfo.nonZeros_.back());

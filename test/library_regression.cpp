@@ -295,7 +295,7 @@ void invalid_models() {
         must_throw([&] { JoSIM::Matrix matrix; matrix.create_matrix(run); }, diagnostic);
     };
     JoSIM::Model model;
-    model.rtype(2); rejects(model, "RTYPE");
+    model.rtype(3); rejects(model, "RTYPE");
     model = {}; model.d(2); rejects(model, "D must");
     model = {}; model.c(-1e-12); rejects(model, "CAP");
     model = {}; model.rn(std::numeric_limits<double>::infinity()); rejects(model, "RN");

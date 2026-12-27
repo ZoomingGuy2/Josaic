@@ -135,6 +135,7 @@ class Engine {
         double a, b;                                              // phase = a * pair phase + b * J
         double normal;                                            // voltage (times a BDF2 step) from which it is in the normal state
         Branch::Region region[2];                                 // in the gap transition, in the normal state
+        SmoothGap smooth;                                         // or a smooth curve
         int noise;                                                // its thermal noise, or -1
         double share;                                             // how that enters J
     };
@@ -145,6 +146,7 @@ class Engine {
     std::map<int, std::vector<double>> answers;                   // per entry of `gaps`: change of the separator values per unit of J
     size_t answered = 0;                                          // memory these take
     std::vector<int> active, activeBefore;                        // entries of `gaps`, times two, plus one in the normal state
+    std::vector<double> steeper;                                  // their conductances beyond that of the subgap region
     std::vector<double> feedback, extra;                          // equations between the active ones, factored; their currents
     std::vector<int> pivots;
     std::vector<double> loudness;                                 // per noise source: amplitude in the last step
@@ -629,7 +631,7 @@ class Engine {
                     const Branch& b = net.branches[plan.leaves[p.leaves[q]].branches[j]];
                     const int lane = x.lane < 0 ? static_cast<int>(q) : x.lane, noise = b.noise >= 0 && net.noise[b.noise].amplitude != 0 ? b.noise : -1;
                     gapAt[gapsOf.back() + 4 * check + lane] = static_cast<int>(gaps.size());
-                    gaps.push_back({static_cast<int>(k), lane, 4 * x.row + lane, m.pair, x.folded ? 4 * (x.state + 4) + lane : -1, m.a, m.b, b.normal, {b.beyond[0], b.beyond[1]}, noise, noise >= 0 && net.noise[noise].branch >= 0 ? -net.noise[noise].gain : 0});
+                    gaps.push_back({static_cast<int>(k), lane, 4 * x.row + lane, m.pair, x.folded ? 4 * (x.state + 4) + lane : -1, m.a, m.b, b.normal, {b.beyond[0], b.beyond[1]}, b.smooth, noise, noise >= 0 && net.noise[noise].branch >= 0 ? -net.noise[noise].gain : 0});
                 }
             }
         }
@@ -968,11 +970,21 @@ class Engine {
         const size_t m = crossings.size();
         active.clear();
         extra.clear();
+        steeper.clear();
+        bool curved = false;
         for (const auto& x : crossings) {
             const int id = gapAt[gapsOf[x.group - groups.data()] + 4 * x.check + x.lane];
             const Gap& q = gaps[id];
             const bool normal = !(std::fabs(x.ahead) < q.normal);
-            const auto& r = q.region[normal];
+            auto r = q.region[normal];
+            if (q.smooth.width > 0) { // the tangent at the predicted voltage
+                const double v = std::fabs(x.ahead) / phasePerVolt;
+                const auto line = q.smooth.at(v);
+                r = {(line.slope - q.smooth.leak) / phasePerVolt, line.offset, 0};
+                if (q.noise >= 0) { r.amplitude = net.noise[q.noise].amplitude * std::sqrt((line.slope + line.offset / v) / q.smooth.leak); }
+                curved = true;
+            }
+            steeper.push_back(r.extra);
             const Group& g = groups[q.group];
             const double phase = q.a * (g.phase[q.row] + from_boundary(q, X.get())) + (q.state < 0 ? 0 : q.b * g.state[q.state]);
             double current = r.extra * (phase - x.past) + (x.ahead < 0 ? -r.shift : r.shift);
@@ -990,7 +1002,7 @@ class Engine {
             active.push_back(2 * id + normal);
             extra.push_back(current);
         }
-        if (active != activeBefore) { // the equations have changed
+        if (curved || active != activeBefore) { // the equations have changed
             if (answered + m * unknowns * sizeof(double) > memory) { answers.clear(); answered = 0; }
             feedback.assign(m * m, 0.0);
             pivots.assign(m, 0);
@@ -1003,7 +1015,7 @@ class Engine {
                     if (to.group == from.group && (!groups[to.group].stack || to.lane == from.lane)) { w += column(from)[to.row]; }
                     w *= to.a * from.a;
                     if (r == c) { w += to.a * to.b; }
-                    feedback[r * m + c] = to.region[active[r] & 1].extra * w + (r == c);
+                    feedback[r * m + c] = steeper[r] * w + (r == c);
                 }
             }
             for (size_t k = 0; k < m; ++k) {

@@ -12,6 +12,7 @@
 #include "DoubleDouble.hpp"
 #include "JoSIM/Matrix.hpp"
 #include "JoSIM/Noise.hpp"
+#include "JoSIM/SmoothGap.hpp"
 #include "JoSIM/Tunnel.hpp"
 
 #include <cstdint>
@@ -57,6 +58,7 @@ struct Branch {
     double subgap = std::numeric_limits<double>::infinity(), normal = subgap;
     struct Region { double extra = 0, shift = 0, amplitude = 0; };
     Region beyond[2];
+    SmoothGap smooth;                            // RTYPE=2: the curve that takes the place of these two regions, if its width is not 0
     int noise = -1;                              // junction: its entry in Network::noise
     int port = -1;                               // line: 2 * line + side
     real lineY = 0;                              // line: its own part of Y, without resistors merged into the branch

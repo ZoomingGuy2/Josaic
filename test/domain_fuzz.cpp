@@ -60,7 +60,7 @@ struct Settings {
     uint64_t first = 1, count = 1000;
     size_t jobs = 1;
     double limit = 5, rest = 1e-12;
-    bool lowGaps = false, tunnel = false, large = false, everything = false, recording = false, blocks = false, verbose = false;
+    bool lowGaps = false, tunnel = false, smooth = false, large = false, everything = false, recording = false, blocks = false, verbose = false;
     std::string keep = ".", shrink;
 } settings;
 
@@ -72,6 +72,7 @@ void print_usage() {
                  "  --limit SECONDS  leave out circuits that take longer (5)\n"
                  "  --low-gaps       junctions that cross their gap again and again\n"
                  "  --tunnel         microscopic tunnel junctions (LEVEL=3) among the others\n"
+                 "  --smooth         junctions with a smooth gap (RTYPE=2) among the others, often beyond it\n"
                  "  --large          some hundred nodes instead of about ten\n"
                  "  --everything     compare every node and device instead of a few\n"
                  "  --rest X         restTolerance of the solver (1e-12); 0 keeps all domains awake\n"
@@ -319,7 +320,16 @@ class Generator {
             {"jf", "rtype=0, icrit=0.1m, cap=0.03p, rn=10, phi=0.7"},
             {"td", "level=3, vg=2.8m, icrit=0.2m, cap=0.14p, r0=80, rn=8"},
             {"te", "level=3, vg=2.8m, icrit=0.1m, cap=0.03p, nterms=11, smf=0.001"}};
-        const auto& all = settings.lowGaps ? lowGaps : settings.tunnel ? tunnel : usual;
+        const std::vector<Model> smooth{
+            {"sa", "rtype=2, vg=0.5m, delv=0.04m, icrit=0.1m, cap=0.07p, r0=160, rn=16"},
+            {"sb", "rtype=2, vg=2.8m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16"},
+            {"sc", "rtype=2, vg=0.3m, delv=0.03m, icrit=0.05m, cap=0.04p, r0=300, rn=20"},
+            {"jc", "rtype=0, icrit=0.1m, cap=0.05p, rn=8"},
+            {"ja", "rtype=1, vg=0.5m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16"},
+            {"sd", "rtype=2, vg=0.5m, delv=0.05m, icrit=0.1m, cap=0.03p, r0=100, rn=10, phi=0.7"},
+            {"sf", "rtype=2, vg=0.8m, delv=0.05m, icrit=0.2m, cap=0.14p, r0=80, rn=8, kf=1e-4"},
+            {"sg", "rtype=2, vg=0.4m, delv=0.04m, icrit=0.1m, cap=0.03p, icfct=0.5"}};
+        const auto& all = settings.lowGaps ? lowGaps : settings.tunnel ? tunnel : settings.smooth ? smooth : usual;
         const bool simple = chance(0.6);
         for (int k = simple ? whole(1, 2) : whole(2, 5); k--;) {
             const auto& model = all[static_cast<size_t>(simple ? whole(0, 2) : chance(0.04) ? 7 : whole(0, 6))];
@@ -867,7 +877,7 @@ int fuzz() {
 }
 
 void parse(int argc, char** argv) {
-    const std::map<std::string, bool*> switches{{"--low-gaps", &settings.lowGaps}, {"--tunnel", &settings.tunnel}, {"--large", &settings.large}, {"--everything", &settings.everything},
+    const std::map<std::string, bool*> switches{{"--low-gaps", &settings.lowGaps}, {"--tunnel", &settings.tunnel}, {"--smooth", &settings.smooth}, {"--large", &settings.large}, {"--everything", &settings.everything},
                                                 {"--recording", &settings.recording}, {"--blocks", &settings.blocks}, {"--verbose", &settings.verbose}};
     for (int k = 1; k < argc; ++k) {
         const std::string option = argv[k];

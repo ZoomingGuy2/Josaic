@@ -11,6 +11,7 @@
 #include "JoSIM/Model.hpp"
 #include "JoSIM/ParameterName.hpp"
 #include "JoSIM/Parameters.hpp"
+#include "JoSIM/SmoothGap.hpp"
 #include "JoSIM/Spread.hpp"
 #include "JoSIM/Tunnel.hpp"
 
@@ -66,6 +67,8 @@ class JJ : public BasicComponent {
     Model                   model_;
     double                  phaseConst_ = 0.0;
     double                  lowerB_ = 0.0, upperB_ = 0.0, gLarge_ = 0.0;
+    SmoothGap               smooth_;                                       // RTYPE=2
+    SmoothGap::Line         line_{0.0, 0.0};                               // its tangent at the last voltage
     double                  del0_ = 0.0, del_ = 0.0;
     double                  pn1_ = 0.0, pn2_ = pn1_, pn3_ = pn2_, pn4_ = pn3_, phi0_ = 0.0;
     double                  vn1_ = 0.0, vn2_ = vn1_, vn3_ = vn2_, vn4_ = vn3_, vn5_ = vn4_, vn6_ = vn5_;

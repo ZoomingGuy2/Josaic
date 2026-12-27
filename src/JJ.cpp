@@ -218,7 +218,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
         thermalNoise = Function::resistance_noise(*spAmp_, interval, kinds.quantum ? temp_ : std::nullopt);
         if (*temp_ > 0) {
             // With RTYPE=0 the resistance is that of a shunt or of a normal metal, not of a tunnel barrier.
-            shot_ = kinds.shot && model_.rtype() == 1;
+            shot_ = kinds.shot && model_.rtype() != 0;
             if (shot_ && kinds.quantum) { shotNoise = Function::resistance_noise(*spAmp_, interval, temp_, NoiseStream::Shot); }
             if (kinds.flicker && !icNoise && model_.ic() != 0) { icNoise = Function::flicker_noise(model_.kf() * (*temp_ / 4.2), iObj.transSim.tstep()); }
         }
@@ -346,6 +346,11 @@ void JJ::set_model(const tokens_t& t,const Model* model) {
     // Set the transitional conductance value
     gLarge_ = model_.ic() / (model_.icFct() * model_.deltaV());
     if (model_.rtype() == 0) { model_.r0(model_.rn()); }
+    if (model_.rtype() == 2) {
+        smooth_ = {model_.vg(), model_.deltaV() / 2, 1 / model_.r0(), 1 / model_.rn(), (1 - model_.icFct()) / 2 * model_.vg() / model_.rn()};
+        lowerB_ = smooth_.begin();
+        upperB_ = std::numeric_limits<double>::infinity();
+    }
 }
 
 // The tunnel current is that of the normal barrier, as a conductance in the matrix, and a rest that follows from the past.
@@ -401,6 +406,16 @@ bool JJ::update_value(const double& v) {
             // Return that nothing has changed
             return false;
         }
+    } else if (m.rtype() == 2) {
+        // The tangent of the curve at the predicted voltage stands for the curve during this step.
+        line_ = smooth_.at(v);
+        it_ = line_.offset;
+        update_noise(1 / (line_.slope + it_ / v)); // that of the current that flows, with or without shot noise
+        const double entry = -1 / (line_.slope + 3.0 * m.c() / (2.0 * h_));
+        const bool changed = matrixInfo.nonZeros_.back() != entry;
+        matrixInfo.nonZeros_.back() = entry;
+        state_ = 1;
+        return changed;
         // If the absolute value of the voltage is less than the upperbounds
     } else if (fabs(v) < upperB_) {
         // Shot noise belongs to the current that flows. Without it, local equilibrium for the slope is assumed.
@@ -501,5 +516,6 @@ double JJ::supercurrent(double phase, double scale) const {
 
 double JJ::conductance() const {
     if (model_.rtype() == 0 || state_ == 2) { return 1.0 / model_.rn(); }
+    if (model_.rtype() == 2 && state_ == 1) { return line_.slope; }
     return state_ == 1 ? gLarge_ : 1.0 / model_.r0();
 }

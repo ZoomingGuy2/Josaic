@@ -177,8 +177,8 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
         } else if (key == "IC" || key == "ICRIT") {
             temp.ic(value);
         } else if (key == "RTYPE") {
-            if (value != 0.0 && value != 1.0) {
-                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "RTYPE must be 0 or 1");
+            if (value != 0.0 && value != 1.0 && value != 2.0) {
+                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "RTYPE must be 0, 1 or 2");
             }
             temp.rtype(static_cast<int64_t>(value));
         } else if (key == "RN") {
@@ -255,8 +255,8 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
         for (const char* key : {"CPR", "D", "PHI", "BETA_C", "GWIDTH"}) {
             if (was_given(key)) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": " + key + " has no meaning with LEVEL=3"); }
         }
-        if (was_given("RTYPE") && temp.rtype() == 0) {
-            Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": RTYPE=0 has no meaning with LEVEL=3; the barrier always has its gap");
+        if (was_given("RTYPE") && temp.rtype() != 1) {
+            Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": RTYPE=0 and RTYPE=2 have no meaning with LEVEL=3, which follows the gap from the theory");
         }
         // T is the temperature of the electrodes here, not a switch to another current-phase relation.
         temp.tDep(false);
@@ -285,7 +285,7 @@ void Model::validate() const {
     const auto require = [&](bool valid, const char* diagnostic) {
         if (!valid) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, modelName_ + ": " + diagnostic); }
     };
-    require(rtype_ == 0 || rtype_ == 1, "RTYPE must be 0 or 1");
+    require(rtype_ >= 0 && rtype_ <= 2, "RTYPE must be 0, 1 or 2");
     require(std::isfinite(rn_) && rn_ > 0, "RN must be finite and positive");
     require(std::isfinite(r0_) && r0_ > 0, "R0 must be finite and positive");
     require(std::isfinite(c_) && c_ >= 0, "CAP must be finite and non-negative");
@@ -293,6 +293,7 @@ void Model::validate() const {
     require(std::isfinite(vg_), "VG must be finite");
     require(std::isfinite(phiOff_), "PHI must be finite");
     require(std::isfinite(deltaV_) && deltaV_ > 0, "DELV must be finite and positive");
+    require(rtype_ != 2 || deltaV_ <= 0.1000001 * vg_, "RTYPE=2 requires a DELV of at most a tenth of VG");
     require(std::isfinite(icFct_) && icFct_ > 0, "ICFCT must be finite and positive");
     require(std::isfinite(t_) && t_ >= 0, "T must be finite and non-negative");
     require(std::isfinite(tc_) && tc_ > 0, "TC must be finite and positive");

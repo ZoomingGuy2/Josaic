@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `RTYPE=2` in a junction model gives the quasiparticle current a [smooth gap](docs/model_limits.md#smooth-gap), with the
+  same curve as `RTYPE=2` in WRspice. It was an error before.
 - More kinds of automatic noise. `.option noise=` adds them to the thermal noise that `.temp` gives all resistors
   and junctions: `quantum` for the zero-point fluctuations at high frequencies, (2hf/R)·coth(hf/2kT) instead of 4kT/R; `shot`
   for the shot noise of tunnel junctions (`RTYPE=1`), 2eI·coth(eV/2kT); `1/f` (or `flicker`) for slow fluctuations of the critical

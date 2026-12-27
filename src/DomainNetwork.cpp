@@ -233,6 +233,10 @@ class Reduction {
                     b.beyond[1].amplitude = Noise::determine_spectral_amplitude(model.rn(), *d.temp_);
                 }
             }
+            if (model.rtype() == 2) {
+                b.smooth = d.smooth_;
+                b.subgap = static_cast<double>(d.lowerB_ * phasePerVolt);
+            }
             const Terms t = difference(op, on);
             if (!t.empty()) { b.phaseOffset = asSignals(t, SignalKind::Phase, 1); inject(b.positive, b.negative, b.phaseOffset, -b.Y); }
             const int p = b.positive, n = b.negative, id = add_branch(std::move(b));

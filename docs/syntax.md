@@ -108,7 +108,7 @@ The only junction model currently supported by JoSIM is the RCSJ model and thus 
 
 | Parameter       | Range                 | Default         | Description                                                  |
 | --------------- | --------------------- | --------------- | ------------------------------------------------------------ |
-| RTYPE           | 0, 1                  | 1               | Linearization model used                                     |
+| RTYPE           | 0, 1, 2               | 1               | Quasiparticle current: 0 constant RN, 1 three straight lines, 2 [smooth gap](model_limits.md#smooth-gap) |
 | VG or VGAP      | -$\infty$, $\infty$   | 2.8E-3          | Junction gap voltage                                         |
 | IC or ICRIT     | -$\infty$, $\infty$   | 1E-3            | Junction critical current                                    |
 | RN              | 0, $\infty$           | 5               | Junction normal resistance                                   |
