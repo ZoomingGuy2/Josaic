@@ -128,8 +128,11 @@ Gallagher et al. measured pulses of 1 ps that were 1.4 ps wide after 3 mm, with 
 Such lines also radiate and have dispersion that has nothing to do with the metal, and the model has neither: it finds only 1.07 ps.
 For lines over or between ground planes, as in digital circuits, these effects are small.
 
-Talanov et al.[^talanov] calculate reaches of 7 mm for single SFQ pulses and 28 mm for double ones on 20 Ω lines, if 3 dB of the peak may get lost. How far a
-pulse gets depends strongly on its width, so compare at the same width.
+Talanov et al.[^talanov] measured how far pulses travel on 20 Ω lines with 200 nm of insulator: single SFQ pulses 7 mm and double ones 28 mm, if the margin of the
+AC bias has to stay above 3 dB. That is a property of their driver and receiver too, not of the line alone, so it does not compare directly with the table at the top.
+Their field simulation of a 1 mV pulse on lines of 0.25 to 1.6 µm has half of the peak left after 64 mm. The theory of this page, with their materials and a cross-section
+calculated for lines that narrow, has half left after 23 to 31 mm if their 1.88 ps is the full width at half maximum, as they write, and after 76 to 101 mm if it is the τ of
+their formula exp(−t²/2τ²), which is 4.4 ps wide. Neither agrees; a width of 3.1 to 3.9 ps would.
 
 ## Run time
 
