@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "JoSIM/Function.hpp"
+#include "JoSIM/FileNames.hpp"
 
 #include "JoSIM/Misc.hpp"
 #include "JoSIM/Noise.hpp"
@@ -210,11 +211,10 @@ void Function::parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s
             Errors::function_errors(FunctionErrors::INVALID_PWL_PARAMETERS, "Time/value pairs must be finite");
         }
 
-        // Enforce strictly increasing time
-        if (ti <= timesteps.back()) {
-            Errors::function_errors(FunctionErrors::TOO_FEW_TIMESTEPS,
-                                    "Time values must be strictly increasing. Got " + std::to_string(ti) + " after "
-                                            + std::to_string(timesteps.back()));
+        // The same time twice is a jump: from that time on the later value holds.
+        if (ti < timesteps.back()) {
+            Errors::function_errors(FunctionErrors::INVALID_PWL_PARAMETERS,
+                                    "Times must not decrease, but " + t.at(i) + " comes after " + t.at(i - 2));
             // You can choose to return/throw; returning prevents undefined behavior later
             timeValues_.clear();
             ampValues_.clear();
@@ -329,18 +329,18 @@ void Function::parse_cus(const tokens_t& t, const Input& iObj, const string_o& s
     ampValues_.clear();
     miscValues_.clear();
     // First argument is required and is the wave file name
-    std::filesystem::path WFline(t.at(0));
+    auto WFline = FileNames::path(t.at(0));
     if (WFline.is_relative()) {
-        WFline = std::filesystem::path(iObj.fileParentPath.value_or(".")) / WFline;
+        WFline = FileNames::path(iObj.fileParentPath.value_or(".")) / WFline;
     }
     if (!std::filesystem::exists(WFline)) {
         auto pp   = WFline.parent_path();
-        auto stem = WFline.filename().string();
-        std::transform(stem.begin(), stem.end(), stem.begin(), ::tolower);
-        WFline = std::filesystem::path(pp.append(stem));
+        auto stem = FileNames::text(WFline.filename());
+        std::transform(stem.begin(), stem.end(), stem.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        WFline = pp / FileNames::path(stem);
         if (!std::filesystem::exists(WFline)) {
             Errors::function_errors(FunctionErrors::CUS_WF_NOT_FOUND,
-                                    WFline.string() + " (requested " + t.at(0) + ")");
+                                    FileNames::text(WFline) + " (requested " + t.at(0) + ")");
         }
     }
     // Default values for the arguments
@@ -917,7 +917,7 @@ double Function::return_pws(double& x) {
     if (timeValues_.empty() || ampValues_.empty()) { return 0.0; }
 
     // Clamp before first point (optional but usually correct)
-    if (x <= timeValues_.front()) { return ampValues_.front(); }
+    if (x < timeValues_.front()) { return ampValues_.front(); }
 
     // Hold last value after last time (your original behavior)
     if (x >= timeValues_.back()) { return ampValues_.back(); }

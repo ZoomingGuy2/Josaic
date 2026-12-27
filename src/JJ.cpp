@@ -7,6 +7,7 @@
 #include "JoSIM/Errors.hpp"
 #include "JoSIM/Misc.hpp"
 #include "JoSIM/Noise.hpp"
+#include "JoSIM/PhaseOffset.hpp"
 
 #include <cmath>
 #include <limits>
@@ -488,10 +489,14 @@ bool JJ::update_value(const double& v) {
 double JJ::supercurrent(double phase, double scale) const {
     const auto& model = model_;
     const auto& harmonics = model.cpr_view();
+    const auto sine_of = [&](int multiple) {
+        const double sine = std::sin(multiple * (phase - model.phiOff()));
+        return multiple == 1 ? detail::offset_sine(sine, phase, model.phiOff()) : sine;
+    };
     if (!model.tDep()) {
         double s = 0.0;
         for (int harm = 0; harm < (int) harmonics.size(); ++harm) {
-            s += harmonics.at(harm) * std::sin((harm + 1) * (phase - model.phiOff()));
+            s += harmonics.at(harm) * sine_of(harm + 1);
         }
         return scale * model.ic() * s;
     }
@@ -504,7 +509,7 @@ double JJ::supercurrent(double phase, double scale) const {
 
     double sin_phi = 0.0;
     for (int harm = 0; harm < (int) harmonics.size(); ++harm) {
-        sin_phi += harmonics.at(harm) * std::sin((harm + 1) * (phase - model_.phiOff()));
+        sin_phi += harmonics.at(harm) * sine_of(harm + 1);
     }
 
     const double term = model.d() * sin2_half_phi;

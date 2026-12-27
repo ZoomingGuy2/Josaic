@@ -67,10 +67,11 @@ an O(h) capacitor-current error at the first subsequent sample of a curved
 phase source; its value at t=0 is constrained separately. Check timestep
 refinement when that startup current matters.
 
-A junction whose model has `PHI` equal to exactly π begins at the top of its potential, like a pencil that stands on its tip. If nothing else acts on it, only
-rounding errors can tip it over, and they differ between the solvers. In a superconducting loop without any bias current, `-b` and `-r` let it fall during
-the start-up, while the default solver leaves it on the tip for the whole run, because it skips parts of the circuit in which nothing moves. Real
-junctions always fall. A tiny bias current, noise, or `PHI=3.14` instead of `PHI=PI` settles the matter: then all solvers give the same result.
+A junction whose model has `PHI=PI` begins at the top of its potential, like a pencil that stands on its tip. In a superconducting loop with an inductance
+above Φ<sub>0</sub>/(2πI<sub>c</sub>) it falls, even if nothing else acts on it: the number closest to π is a little smaller than π, and this difference of 10<sup>-16</sup>
+grows until the junction carries its spontaneous current. Usually this happens during the start-up, and all solvers fall to the same side. In a real circuit chance
+decides the side. If it matters, give the loop a small bias current. In a loop just above that inductance the fall can take longer than the start-up. In a
+smaller loop zero is a stable phase and the junction stays there.
 
 ## Junction phase {#junction-phase}
 

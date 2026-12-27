@@ -128,7 +128,7 @@ class Engine {
     // look out for that themselves, so that the ones at work need not care.
     int asleep = 0;
     int64_t visits = 0;
-    std::vector<char> awake, restless;                            // per group; restless: has noise and never settles
+    std::vector<char> awake, restless, tilted;                    // per group; restless: has noise and never settles; tilted: has a junction with PHI
     std::vector<uint8_t> watched;                                 // how much is known about the motion of a group: nothing, a snapshot, a change
     std::vector<double> lastChange, cost;                         // cost: rough cycles per step
     std::vector<double> limit;                                    // per group, then per separator block: motion of its boundary from which it takes part again
@@ -460,6 +460,7 @@ class Engine {
         mixOf.assign(count, -1);
         feeds.resize(count);
         restless.assign(count, 0);
+        tilted.assign(count, 0);
         driveOf.assign(net.branches.size(), -1);
         std::vector<size_t> at(count, 0);
         size_t room = 0;
@@ -496,6 +497,7 @@ class Engine {
                     const auto& b = net.branches[leaf.branches[j]];
                     const Place& x = p.layout->place[j];
                     for (const auto& t : b.phaseOffset) { cell(weights(t.signal), d.members[j].pair) += static_cast<double>(t.factor); }
+                    tilted[k] |= b.offset != 0;
                     if (!b.noisy && b.current.empty()) { continue; }
                     if (x.drive < 0) { throw NotCovered{"driven capacitor"}; }
                     driveOf[leaf.branches[j]] = static_cast<int>(drives.size());
@@ -783,6 +785,7 @@ class Engine {
     bool has_settled(int k, double change, double still) {
         const double before = std::exchange(lastChange[k], change);
         if (watched[k] < 2) { ++watched[k]; return false; }
+        if (tilted[k] && change > before) { return false; } // a junction that begins to fall from the top of its potential moves very slowly at first
         return change <= still && (change <= 0.01 * still || change * change <= still * (before - change));
     }
 

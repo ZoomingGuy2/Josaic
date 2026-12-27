@@ -3,6 +3,7 @@
 #include "JoSIM/Simulation.hpp"
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/Noise.hpp"
+#include "JoSIM/PhaseOffset.hpp"
 #include <cmath>
 
 using namespace JoSIM;
@@ -108,7 +109,7 @@ void Simulation::handle_compact_junctions(Matrix& matrix, int64_t i) {
                 needsLU_ = true;
             }
         }
-        const double supercurrent = d.critical * (d.harmonic * std::sin(d.phi0 - d.offset));
+        const double supercurrent = d.critical * (d.harmonic * detail::offset_sine(std::sin(d.phi0 - d.offset), d.phi0, d.offset));
         b_[d.current] = d.stamp * (supercurrent - ((2.0 * d.capacitance) / stepSize_) * d.vn1
                                 + (d.capacitance / (2.0 * stepSize_)) * d.vn2 + d.it);
         d.vn2 = d.vn1;

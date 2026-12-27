@@ -4,6 +4,7 @@
 #include "JoSIM/CliOptions.hpp"
 
 #include "JoSIM/Errors.hpp"
+#include "JoSIM/FileNames.hpp"
 #include "JoSIM/Misc.hpp"
 #include "JoSIM/TypeDefines.hpp"
 
@@ -132,7 +133,7 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                     // If no file name is specified but output is specified
                     if (!i.second) {
                         // Store the output in a file called output.csv at cwd
-                        out.output_file = OutputFile(std::filesystem::current_path().append("output.csv").string());
+                        out.output_file = OutputFile(FileNames::text(std::filesystem::current_path() / "output.csv"));
                         // If a file name was given
                     } else {
                         out.output_file = OutputFile(i.second.value());

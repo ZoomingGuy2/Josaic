@@ -292,7 +292,7 @@ int main() {
     });
     check("piecewise time-grid validation", [&] {
         for (const std::string kind : {"PWL", "PWS"}) {
-            for (const std::string values : {"0 1 2", "0 1 0 2", "0 1 2 2 1 3", "-1 1 2 2",
+            for (const std::string values : {"0 1 2", "0 1 2 2 1 3", "-1 1 2 2",
                                             "UNKNOWN 1 2 2", "0 UNKNOWN 2 2", "0 1 UNKNOWN 2", "0 1 2 UNKNOWN"}) {
                 bool rejected = false;
                 try { Function source; source.parse_function(kind + "(" + values + ")", input, std::nullopt); }
@@ -304,6 +304,34 @@ int main() {
         source.parse_function("PWL(2 1 4 3)", input, std::nullopt);
         near(source.value(0), 1, "hold first specified amplitude before first time");
         near(source.value(3), 2, "linear interpolation after delayed first point");
+    });
+    check("piecewise jumps at a repeated time", [&] {
+        for (const std::string kind : {"PWL", "PWS"}) {
+            Function source;
+            source.parse_function(kind + "(0 0 2 0 2 3 4 3 4 9 4 1)", input, std::nullopt);
+            for (const auto& [time, value] : {std::pair{1.0, 0.0}, {std::nextafter(2.0, 0.0), 0.0}, {2.0, 3.0}, {3.0, 3.0}, {std::nextafter(4.0, 0.0), 3.0}, {4.0, 1.0}, {5.0, 1.0}, {2.0, 3.0}, {0.0, 0.0}}) {
+                near(source.value(time), value, kind + " with jumps at " + std::to_string(time));
+            }
+            near(source.held_until(0.5), 2.0, "constant until the first jump");
+            near(source.held_until(2.5), 4.0, "constant until the second jump");
+            source.parse_function(kind + "(0 5 0 1 2 1)", input, std::nullopt);
+            near(source.value(0.0), 1.0, "jump at the start");
+        }
+    });
+    check("names in UTF-8, also where the code page of the system lacks the letters", [&] {
+        const std::string folder = "function-regression-\xe8\xb6\x85\xe5\xaf\xbc"; // two Chinese letters
+        const auto        root = std::filesystem::current_path() / std::filesystem::u8path(folder);
+        std::filesystem::create_directories(root);
+        std::ofstream(root / "deck.cir") << "V1 1 0 CUS(wave.dat 1p)\nR1 1 0 1\n.include part.inc\n.tran 1p 4p\n.file out.csv\n.end\n";
+        std::ofstream(root / "part.inc") << "R2 1 0 1\n";
+        std::ofstream(root / "wave.dat") << "1 3 5 7\n";
+        Input deck(AnalysisType::Voltage, 0, true);
+        deck.parse_input((root / "deck.cir").u8string());
+        if (deck.fileParentPath != std::filesystem::canonical(root).u8string()) { throw std::runtime_error("folder of the netlist"); }
+        Function source;
+        source.parse_function("CUS(wave.dat 1 1 0)", deck, std::nullopt);
+        near(source.value(1.0), 3.0, "waveform beside the netlist");
+        std::filesystem::remove_all(root);
     });
     check("exponential rise and fall", [&] {
         Function source;
