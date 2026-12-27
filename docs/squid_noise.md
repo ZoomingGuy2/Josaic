@@ -20,10 +20,10 @@ from adding spurious noise to this numerical anchor. In a circuit with other
 paths to ground, the resistor can load a physical mode; verify insensitivity
 instead of treating it as ideal galvanic isolation.
 
-The signed mutuals are \(-5\) pH and \(+5\) pH, so applied loop flux is
-\((M_2-M_1)I_P\). A primary current of 51.6958462 uA gives \(0.25\Phi_0\).
+The signed mutuals are $-5$ pH and $+5$ pH, so applied loop flux is
+$(M_2-M_1)I_P$. A primary current of 51.6958462 uA gives $0.25\Phi_0$.
 The independent flux/KCL equilibrium predicts 48.5021253 uA circulating current
-and junction phases \(\pm0.0485211620\) rad. Both modes, both flux polarities,
+and junction phases $\pm0.0485211620$ rad. Both modes, both flux polarities,
 two timesteps and three reference resistances agree with that prediction.
 Mutual-inductor signs follow the inductor terminal order in the netlist.
 
@@ -31,20 +31,20 @@ Mutual-inductor signs follow the inductor terminal order in the netlist.
 
 `test/comp/squid_noise.cir` uses a symmetric DC-SQUID's zero-loop-inductance
 limit. Opposite model `PHI` offsets represent a constant external flux of
-\(0.25\Phi_0\). This reduction is useful for a checkable noise example; use the
+$0.25\Phi_0$. This reduction is useful for a checkable noise example; use the
 coupled finite-inductance circuit above when screening flux and loop inductance
 matter. A phase-source function does not independently solve magnetic fields.
 
-Each junction has \(I_c=1\) mA, \(R_N=1\) milliohm and \(C=10\) pF.
+Each junction has $I_c=1$ mA, $R_N=1$ milliohm and $C=10$ pF.
 At 1.6 mA total bias the effective parameters give
 
-\[
+```math
 I_{c,eff}=2I_c\cos(\pi\Phi_{ext}/\Phi_0),\quad R_{eff}=R_N/2,\quad C_{eff}=2C,
 \qquad \langle V\rangle=R_{eff}\sqrt{I_b^2-I_{c,eff}^2}.
-\]
+```
 
 The Josephson frequency is 180.946 MHz. The effective plasma frequency is
-73.773 GHz, but the very small \(\beta_c=2.15\times10^{-5}\) makes this example
+73.773 GHz, but the very small $\beta_c=2.15\times10^{-5}$ makes this example
 strongly overdamped. Its weak classical-noise approximation is checked against
 16 seeded runs at each `.NEB` of 20 MHz, 200 MHz and 2 GHz. The internal step
 is 2 ps; output spacing is 20 ps without FIR filtering. Discard 100 ns, then
@@ -74,10 +74,10 @@ Use a new output directory; it will contain the spectra, plots and run settings.
 - Resolve the circuit dynamics and noise interpolation with the internal step.
   Halve that step while holding the physical bandwidth fixed. Setting the step
   equal to the noise update interval does not establish noise accuracy.
-- Josephson oscillations can mix noise near \(f_J\) down into the measurement
-  band. This example changes noise when bandwidth passes through \(f_J\),
+- Josephson oscillations can mix noise near $f_J$ down into the measurement
+  band. This example changes noise when bandwidth passes through $f_J$,
   even though every tested `.NEB` is far below its plasma frequency.
-- There is no universal rule that bandwidth must exceed \(f_P\) or \(f_J\).
+- There is no universal rule that bandwidth must exceed $f_P$ or $f_J$.
   An underdamped plasma resonance, different bias, screening inductance or a
   different noise mechanism can require different choices. Increase bandwidth
   and refine the timestep until the intended observable is stable within its
@@ -86,6 +86,6 @@ Use a new output directory; it will contain the spectra, plots and run settings.
   alias unresolved power. Report warmup, duration, sample interval, window,
   seeds and uncertainty; one noisy trace is not a convergence study.
 - This example uses thermal noise only, so the relevant frequencies
-  must remain well below \(k_BT/h_{Planck}\); that scale is 87.514 GHz at 4.2 K.
+  must remain well below $k_BT/h_{Planck}$; that scale is 87.514 GHz at 4.2 K.
   Add [quantum noise](noise_sources.md#quantum-noise) for higher ones, and
   [1/f noise](noise_sources.md#1f-noise) for signals below about 1 kHz.

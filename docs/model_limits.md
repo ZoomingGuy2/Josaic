@@ -140,11 +140,11 @@ is included in the source tree.
 
 For a sinusoidal RCSJ junction with constant shunt resistance R,
 
-\[
+```math
 \beta_c=\frac{I_c C R^2}{\sigma},\qquad
 R=\sqrt{\frac{\beta_c\sigma}{I_c C}},\qquad
 \sigma=\frac{h}{4\pi e}.
-\]
+```
 
 R is in ohms, Ic in amperes and C in farads. For `RTYPE=0`, set `BETA_C`
 directly; Josaic calculates RN once after parsing the model:
@@ -197,11 +197,11 @@ L1 IN OUT 100p ALPHA=KINETIC
 VALUE is the zero-current inductance L0 in H. ALPHA is a in A^-2. Josaic uses
 **differential inductance**, with the self-flux law
 
-\[
+```math
 L_d(I)=\frac{d\Phi_s}{dI}=L_0(1+aI^2),\qquad
 \Phi_s(I)=L_0\left(I+\frac{aI^3}{3}\right),\qquad
 V=\frac{d\Phi_s}{dt}.
-\]
+```
 
 For the example, Ld is 200 pH at 100 uA, while Phi_s/I is about 133.3 pH.
 The distinction matters: interpreting `L0*(1+a*I^2)` as Phi/I would give a
@@ -217,10 +217,10 @@ within the numerical range.
 
 For coupled inductors, the total linkage is
 
-\[
+```math
 \Phi_i=\Phi_{s,i}(I_i)+\sum_{j\ne i}M_{ij}I_j,\qquad
 M_{ij}=M_{ji}=k_{ij}\sqrt{L_{0i}L_{0j}}.
-\]
+```
 
 M is constant and uses the zero-current inductances. A connected coupling group
 containing a nonlinear inductor must have a positive-definite base inductance
@@ -231,9 +231,9 @@ inductance preserves positivity as current changes.
 
 The stored energy of one uncoupled element is
 
-\[
+```math
 W(I)=L_0\left(\frac{I^2}{2}+\frac{aI^4}{4}\right).
-\]
+```
 
 For a coupled group, sum those energies and add `Mij*Ii*Ij` once per pair.
 Initial currents follow the existing startup or capacitor-initial-voltage

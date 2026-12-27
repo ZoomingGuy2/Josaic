@@ -3,10 +3,10 @@
 Josaic solves the transient circuit equations using voltage or phase as the nodal
 unknown. It uses the second-order backward difference formula (BDF2):
 
-\[
+```math
 \left.\frac{dx}{dt}\right|_n\approx
 \frac{3x_n-4x_{n-1}+x_{n-2}}{2h},
-\]
+```
 
 where `h` is the internal timestep. Nonlinear junction terms are predicted from
 previous samples. Without nonlinear inductors, each step uses one sparse linear
@@ -76,15 +76,15 @@ junctions always fall. A tiny bias current, noise, or `PHI=3.14` instead of `PHI
 
 The Josephson voltage relation is
 
-\[
+```math
 V=\sigma\frac{d\phi}{dt},\qquad \sigma=\frac{\Phi_0}{2\pi}.
-\]
+```
 
 Under constant voltage, phase should therefore increase linearly:
 
-\[
+```math
 \phi(t)-\phi(t_a)=\frac{V}{\sigma}(t-t_a).
-\]
+```
 
 This provides a simple check for long simulations. Phase is not wrapped, so accumulated
 cycles remain available in the output.

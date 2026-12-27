@@ -13,7 +13,7 @@ range: a sweep is one run of the program for each value. There are two ways to d
 ## Five independent resistance points
 
 `test/param/sweep_resistance.cir.in` defines `RX=@VALUE@`. A 1 A current source
-drives RX, giving the independent check \(V=IR\). Run from the repository root:
+drives RX, giving the independent check $V=IR$. Run from the repository root:
 
 ```bash
 python3 -B tools/circuit_sweep.py \
@@ -64,13 +64,13 @@ python3 -B tools/circuit_sweep.py \
 ```
 
 This sweeps the total current through a complete zero-inductance two-junction
-SQUID at fixed external flux. In the overdamped limit, \(I_c^{eff}=\sqrt2\,100\)
-uA and \(R_{eff}=8\) ohms. For \(|I_b|>I_c^{eff}\),
+SQUID at fixed external flux. In the overdamped limit, $I_c^{eff}=\sqrt2\thinspace 100$
+uA and $R_{eff}=8$ ohms. For $|I_b| \gt I_c^{eff}$,
 
-\[
+```math
 \langle V\rangle=\operatorname{sgn}(I_b)R_{eff}
  \sqrt{I_b^2-(I_c^{eff})^2}.
-\]
+```
 
 At +/-200 uA the reference is +/-1.13137085 mV. Both analysis modes give
 +/-1.13153468 mV with the supplied finite measurement window. The 0.015%

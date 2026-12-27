@@ -116,7 +116,14 @@ markdown_extensions:
   - pymdownx.snippets:
       base_path: [!relative $docs_dir/examples]
       check_paths: true
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: math
+          class: arithmatex
+          format: !!python/object/apply:pymdownx.arithmatex.arithmatex_fenced_format
+            kwds:
+              mode: generic
+              tag: div
   - pymdownx.tabbed:
       alternate_style: true
 extra_css:

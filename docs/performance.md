@@ -269,9 +269,9 @@ library callers unless they set `SimulationOptions::outputSamplesOnly`.
 
 If `N` samples are kept, the double arrays need roughly
 
-\[
+```math
 M=8N(1+U+S)\ \text{bytes},\qquad N\le\lfloor TSTOP/h\rfloor,
-\]
+```
 
 where `U` is the number of retained matrix-unknown histories and `S` the number
 of requested applied-current-source histories. The extra history is time.

@@ -11,9 +11,9 @@ VG gate 0 DC 5m
 
 The phenomenological gate model scales the Josephson current by
 
-\[
+```math
 g(V_g)=\max\left(0,1-\frac{|V_g|}{GWIDTH}\right).
-\]
+```
 
 `GWIDTH` is a positive voltage; its default is 0.1 mV. At zero gate voltage the
 Josephson current is unchanged. It reaches zero at `|Vg| >= GWIDTH`. The gate

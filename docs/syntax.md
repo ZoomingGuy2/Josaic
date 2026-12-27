@@ -51,7 +51,7 @@ Parts in square brackets are optional.
 
 ### Resistor
 
-**R**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]&emsp;[spread=<**SPREAD**>]
+**R**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**VALUE**&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]&emsp;[spread=<**SPREAD**>]
 
 The value of a resistor is in Ohms. The word `NFREE` after it, a mark of some layout tools,
 is ignored.
@@ -63,7 +63,7 @@ the number without a unit: **K** means a factor of 1000, so 4K would be 4000 kel
 
 ### Inductor
 
-**L**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[**ALPHA=**$a$]&emsp;[spread=<**SPREAD**>]
+**L**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**VALUE**&emsp;[**ALPHA=** $a$ ]&emsp;[spread=<**SPREAD**>]
 
 The value of an inductor is in Henry. The word `FCHECK` after it, a mark of some layout tools,
 is ignored.
@@ -77,7 +77,7 @@ mutual coupling and examples.
 
 ### Capacitor
 
-**C**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[**IC=**$V_0$]&emsp;[spread=<**SPREAD**>]
+**C**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**VALUE**&emsp;[**IC=** $V_0$ ]&emsp;[spread=<**SPREAD**>]
 
 The value of a capacitor is in Farad.
 
@@ -88,7 +88,7 @@ The initial-voltage path supports RLC/junction circuits, unenergized lines, phas
 
 ### Josephson Junction (JJ)
 
-**B**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;*<PhaseNode\>*&emsp;**MODEL**&emsp;[spread=<**SPREAD**>]&emsp;[area=<**AREA**\>]&emsp;[ic=<**IC**>]&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]&emsp;[gc=*node*]&emsp;[icnoise=*source*]
+**B**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;*<PhaseNode\>*&emsp;**MODEL**&emsp;[spread=<**SPREAD**>]&emsp;[area=<**AREA**\>]&emsp;[ic=<**IC**>]&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]&emsp;[gc=*node*]&emsp;[icnoise=*source*]
 
 A Josephson junction has two electrical terminals. An optional third field is
 normally an unused WRspice phase-node placeholder. A model explicitly specifying
@@ -120,21 +120,21 @@ The only junction model currently supported by Josaic is the RCSJ model and thus
 | Parameter       | Range                 | Default         | Description                                                  |
 | --------------- | --------------------- | --------------- | ------------------------------------------------------------ |
 | RTYPE           | 0, 1                  | 1               | Linearization model used                                     |
-| VG or VGAP      | -$\infty$, $\infty$   | 2.8E-3          | Junction gap voltage                                         |
-| IC or ICRIT     | -$\infty$, $\infty$   | 1E-3            | Junction critical current                                    |
+| VG or VGAP      | $-\infty$, $\infty$   | 2.8E-3          | Junction gap voltage                                         |
+| IC or ICRIT     | $-\infty$, $\infty$   | 1E-3            | Junction critical current                                    |
 | RN              | 0, $\infty$           | 5               | Junction normal resistance                                   |
-| BETA_C          | $0 < \beta_c < \infty$ | unset           | Dimensionless nominal damping; calculates RN for `RTYPE=0`    |
+| BETA_C          | $0 \lt \beta_c \lt \infty$ | unset           | Dimensionless nominal damping; calculates RN for `RTYPE=0`    |
 | R0              | 0, $\infty$           | 30              | Junction subgap resistance                                   |
-| C or CAP        | $0 \le C < \infty$   | 2.5E-12         | Junction capacitance                                         |
-| T               | $0 \le T < T_C$      | 4.2             | Temperature-dependent CPR temperature in K                    |
+| C or CAP        | $0 \le C \lt \infty$   | 2.5E-12         | Junction capacitance                                         |
+| T               | $0 \le T \lt T_C$      | 4.2             | Temperature-dependent CPR temperature in K                    |
 | TC              | 0, $\infty$           | 9.1             | Critical temperature of superconducting material             |
 | DELV            | 0, $\infty$           | 0.1E-3          | Transitional voltage from subgap to normal                   |
 | D               | 0.0, 1                | 0.0             | Point of contact transparency affecting current phase relationship |
 | ICFCT or ICFACT | 0, 1                  | $\frac{\pi}{4}$ | Ratio of critical current to quasiparticle step height       |
 | PHI             | 0, $2\pi$             | 0               | Allows phi-junction capability such as the $\pi$-junction.   |
-| CPR             | {$-\infty$, $\infty$} | {1}             | Sets the Current Phase Relationship harmonic amplitudes.     |
-| GWIDTH          | $0 < GWIDTH < \infty$ | 0.1E-3          | Gate voltage for complete suppression; enable with `GC=node` or explicit third-field gate syntax |
-| KF              | $0 \le KF < \infty$   | $2\cdot10^{-12}\cdot100\,\mu\mathrm{A}/I_c$ | [1/f noise](noise_sources.md#1f-noise) of the critical current: $S_{I_c}/I_c^2$ at 1 Hz and 4.2 K, in 1/Hz, for AREA=1. Used with `.option noise=1/f` |
+| CPR             | { $-\infty$, $\infty$ } | {1}             | Sets the Current Phase Relationship harmonic amplitudes.     |
+| GWIDTH          | $0 \lt GWIDTH \lt \infty$ | 0.1E-3          | Gate voltage for complete suppression; enable with `GC=node` or explicit third-field gate syntax |
+| KF              | $0 \le KF \lt \infty$   | $2\cdot10^{-12}\cdot100\thinspace \mu\mathrm{A}/I_c$ | [1/f noise](noise_sources.md#1f-noise) of the critical current: $S_{I_c}/I_c^2$ at 1 Hz and 4.2 K, in 1/Hz, for AREA=1. Used with `.option noise=1/f` |
 
 The `.model` line belongs to its containing subcircuit. Separate subcircuits can
 use the same model name. Lookup checks the current instance, its containing
@@ -160,7 +160,7 @@ The **CPR** parameter alters each individual harmonic of the junction supercurre
 
 ### Transmission Line
 
-**T**Label&emsp;$N^{+}_{1}$&emsp;$N^{-}_{1}$&emsp;$N^{+}_{2}$&emsp;$N^{-}_{2}$&emsp;**TD=VALUE**&emsp;**Z0=VALUE**
+**T**Label&emsp; $N_{1}^{+}$ &emsp; $N_{1}^{-}$ &emsp; $N_{2}^{+}$ &emsp; $N_{2}^{-}$ &emsp;**TD=VALUE**&emsp;**Z0=VALUE**
 
 **TD** is the time delay in seconds.
 
@@ -175,9 +175,9 @@ the exact delays. See [how much this matters](accuracy.md#transmission-lines).
 
 ### Mutual Inductance
 
-**K**Label&emsp;$L_{1}$&emsp;$L_{2}$&emsp;**VALUE**
+**K**Label&emsp; $L_{1}$ &emsp; $L_{2}$ &emsp;**VALUE**
 
-The value is the coupling factor *k*, from -1 to 1, and the mutual inductance is \(M=k\sqrt{L_1L_2}\). A negative value turns the direction around.
+The value is the coupling factor *k*, from -1 to 1, and the mutual inductance is $M=k\sqrt{L_1L_2}$. A negative value turns the direction around.
 An inductor inside a copy of a subcircuit is `L1|X1` here, with a bar and not with a dot.
 
 The fast solver needs some leakage: at 1 or -1, to within 5·10⁻¹⁰, the slower solver of `-b` takes over.
@@ -190,39 +190,39 @@ The current of a current source flows from the first node through the source to 
 
 #### Voltage Source
 
-**V**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**SOURCETYPE**
+**V**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**SOURCETYPE**
 
 #### Current Source
 
-**I**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**SOURCETYPE**
+**I**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**SOURCETYPE**
 
 #### Phase Source
 
-**P**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**SOURCETYPE**
+**P**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**SOURCETYPE**
 
 ### Dependent Sources
 
 #### Current controlled current source
 
-**F**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;$N^{+}$Control&emsp;$N^{-}$Control&emsp;**CURRENT GAIN**
+**F**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp; $N^{+}$ Control&emsp; $N^{-}$ Control&emsp;**CURRENT GAIN**
 
 #### Current controlled voltage source
 
-**H**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;$N^{+}$Control&emsp;$N^{-}$Control&emsp;**TRANSRESISTANCE IN OHMS**
+**H**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp; $N^{+}$ Control&emsp; $N^{-}$ Control&emsp;**TRANSRESISTANCE IN OHMS**
 
 #### Voltage controlled current source
 
-**G**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;$N^{+}$Control&emsp;$N^{-}$Control&emsp;**TRANSCONDUCTANCE IN MHOS**
+**G**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp; $N^{+}$ Control&emsp; $N^{-}$ Control&emsp;**TRANSCONDUCTANCE IN MHOS**
 
 #### Voltage controlled voltage source
 
-**E**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;$N^{+}$Control&emsp;$N^{-}$Control&emsp;**VOLTAGE GAIN**
+**E**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp; $N^{+}$ Control&emsp; $N^{-}$ Control&emsp;**VOLTAGE GAIN**
 
 ### Source Types
 
 #### Piece Wise Linear (PWL)
 
-**pwl(0**&emsp;**0**&emsp;$T_{1}$&emsp;$A_{1}$&emsp;...&emsp;$T_{n}$&emsp;$A_{n}$**)**
+**pwl(0**&emsp;**0**&emsp; $T_{1}$ &emsp; $A_{1}$ &emsp;...&emsp; $T_{n}$ &emsp; $A_{n}$ **)**
 
 This source linearly interpolates amplitude values for every time point in the simulation between the specified amplitudes.
 
@@ -235,7 +235,7 @@ amplitude before the first point.
 
 #### Pulse
 
-**pulse(**$A_{1}$&emsp;$A_{2}$&emsp;[$T_{D}$&emsp;[$T_{R}$&emsp;[$T_{F}$&emsp;[*PW*&emsp;[*PER*]]]]] **)**
+**pulse(** $A_{1}$ &emsp; $A_{2}$ &emsp;[ $T_{D}$ &emsp;[ $T_{R}$ &emsp;[ $T_{F}$ &emsp;[*PW*&emsp;[*PER*]]]]] **)**
 
 This source generates a pulse between two amplitudes ($A_{1}$ and $A_{2}$), starts after $T_{D}$ and has a rise and fall time ($T_{R}$ & $T_{F}$), which default to the transient simulation step size.
 
@@ -250,37 +250,37 @@ the internal timestep; a finite sampled value does not establish adequate sampli
 
 #### Sinusoidal
 
-**sin(**$A_{O}$&emsp;$A$&emsp;[$f$&emsp;[$T_{D}$&emsp;[$\theta$&emsp;[$\phi$&emsp;[$N_{C}$]]]]] **)**
+**sin(** $A_{O}$ &emsp; $A$ &emsp;[ $f$ &emsp;[ $T_{D}$ &emsp;[ $\theta$ &emsp;[ $\phi$ &emsp;[ $N_{C}$ ]]]]] **)**
 
 A source that generates a (optionally damped) sinusoidal signal with DC offset $A_{O}$ and amplitude $A$ at frequency $f$ (Hz). If omitted, $f$ defaults to $\frac{1}{T_{STOP}}$.
 
-$T_{D}$ is a start delay: for $t<T_{D}$ the output is held at $A_{O}$.
+$T_{D}$ is a start delay: for $t \lt T_{D}$ the output is held at $A_{O}$.
 
 $\theta$ is an exponential damping factor (units $s^{-1}$). When $\theta=0$, no damping is applied.
 
 $\phi$ is supplied in degrees and converted internally by
 $\phi=\phi_{\deg}\pi/180$.
 
-If $N_{C}$ is provided and $N_{C}$ $>0$, the sinusoid runs for that many cycles and then stops, returning to the offset $A_{O}$ for all subsequent times.
+If $N_{C}$ is provided and $N_{C} \gt 0$, the sinusoid runs for that many cycles and then stops, returning to the offset $A_{O}$ for all subsequent times.
 
 The function generates a data point for each step in the transient simulation based on the following piecewise definition (let $\tau=t-T_{D}$):
 
-$$
+```math
 f(t)=
 \begin{cases}
 A_{O}, & t < T_{D}\\[4pt]
 A_{O} + A\,e^{-\theta \tau}\,\sin\!\big(2\pi f\,\tau + \phi\big), &
-T_{D} \le t < T_{D}+\dfrac{\text{$N_{C}$}}{f}\quad(\text{when $N_{C}$}>0)\\[10pt]
-A_{O}, & t \ge T_{D}+\dfrac{\text{$N_{C}$}}{f}\quad(\text{when $N_{C}$}>0)\\[6pt]
+T_{D} \le t < T_{D}+\dfrac{N_{C}}{f}\quad(\text{when }N_{C}>0)\\[10pt]
+A_{O}, & t \ge T_{D}+\dfrac{N_{C}}{f}\quad(\text{when }N_{C}>0)\\[6pt]
 A_{O} + A\,e^{-\theta \tau}\,\sin\!\big(2\pi f\,\tau + \phi\big), &
-t \ge T_{D}\quad(\text{when $N_{C}$}\le 0\ \text{or omitted})
+t \ge T_{D}\quad(\text{when }N_{C}\le 0\ \text{or omitted})
 \end{cases}
-$$
+```
 
 Notes:
 
 - If $N_{C}$ is omitted (or $\le 0$), the sinusoid continues for the full simulation duration.
-- If $N_{C}$ $>0$, $f$ must be positive to define the stop time.
+- If $N_{C} \gt 0$, $f$ must be positive to define the stop time.
 - `SIN` and `SINE` are aliases. Positive fractional cycle counts specify the
   corresponding fraction of a period. At the stop time output returns to the
   offset, including when a nonzero phase makes that return discontinuous.
@@ -288,7 +288,7 @@ Notes:
 
 #### Custom Waveform
 
-**cus(** *wavefile*&emsp;$T_S$&emsp;[*SF*&emsp;*IM*&emsp;$T_D$&emsp;*PER*] **)**
+**cus(** *wavefile*&emsp; $T_S$ &emsp;[*SF*&emsp;*IM*&emsp; $T_D$ &emsp;*PER*] **)**
 
 The file contains one line of finite, space-separated amplitude samples. Relative
 paths use the input netlist's directory, or the current directory for a bare
@@ -308,7 +308,7 @@ it does not enforce derivative continuity at a period boundary. *PER* must be 0
 
 #### DC
 
-*dc*&emsp;$A$
+*dc*&emsp; $A$
 
 A constant source. The word `dc` can be left out: `I1 0 a 100u`.
 The source is already on when the [start-up](#start-up) begins. To switch a bias current on softly, use `pwl(0 0 5p 100u)`.
@@ -318,7 +318,7 @@ and `AC 1` after a value or a waveform has no effect.
 
 #### Noise
 
-**noise(**$A$&emsp;$T_{D}$&emsp;$T_{STEP}$**)**
+**noise(** $A$ &emsp; $T_{D}$ &emsp; $T_{STEP}$ **)**
 
 The source is zero before $T_D$. $A$ is a one-sided amplitude spectral density
 in A/sqrt(Hz) or V/sqrt(Hz). $T_{STEP}$ is the Gaussian update interval, limited
@@ -337,7 +337,7 @@ The same page describes two more sources, `PNOISE(...)` for [noise with a power 
 
 #### Exponential
 
-**exp(** $A_{1}$&emsp;$A_{2}$&emsp;$T_{D1}$&emsp;$\tau_{1}$&emsp;$T_{D2}$&emsp;$\tau_{2}$**)**
+**exp(** $A_{1}$ &emsp; $A_{2}$ &emsp; $T_{D1}$ &emsp; $\tau_{1}$ &emsp; $T_{D2}$ &emsp; $\tau_{2}$ **)**
 
 
 | Parameter  | Default           |
@@ -353,11 +353,11 @@ constants explicitly when preparing a delayed rise/fall waveform.
 
 Returns different values for the 3 different time segments.
 
-For $t < T_{D1}$:
+For $t \lt T_{D1}$:
 
 $f(t)=A_{1}$ 
 
-For $T_{D1}\le t < T_{D2}$:
+For $T_{D1}\le t \lt T_{D2}$:
 
 $f(t) = A_{1}+(A_{2}-A_{1})(1-e^{-\frac{t - T_{D1}}{\tau_{1}}})$
 
@@ -367,28 +367,28 @@ $f(t) = A_{1}+(A_{2}-A_{1})(1-e^{-\frac{t - T_{D1}}{\tau_{1}}})+(A_{1}-A_{2})(1-
 
 #### Piecewise Sinusoidal (PWS)
 
-**pws(**$T_{0}$&emsp;$V_{0}$&emsp;$T_{1}$&emsp;$V_{1}$&emsp;...&emsp;$T_{N}$&emsp;$V_{N}$ **)**
+**pws(** $T_{0}$ &emsp; $V_{0}$ &emsp; $T_{1}$ &emsp; $V_{1}$ &emsp;...&emsp; $T_{N}$ &emsp; $V_{N}$ **)**
 
 A source that generates a smooth, sinusoidally-interpolated waveform through a series of user-defined time/value points, similar to **pwl(...)** but using a sinusoidal spline between each adjacent pair of points instead of linear interpolation.
 
-Each point is specified as a time/value pair \((T_i, V_i)\). Time values **must be strictly increasing**.
+Each point is specified as a time/value pair $(T_i, V_i)$. Time values **must be strictly increasing**.
 
-- For \(t < T_0\), the output is held at \(V_0\).
-- For \(t \ge T_N\), the output is held at \(V_N\).
-- For \(T_i \le t < T_{i+1}\), the output transitions smoothly from \(V_i\) to \(V_{i+1}\) using a half-cosine (sinusoidal easing) segment.
+- For $t \lt T_0$, the output is held at $V_0$.
+- For $t \ge T_N$, the output is held at $V_N$.
+- For $T_i \le t \lt T_{i+1}$, the output transitions smoothly from $V_i$ to $V_{i+1}$ using a half-cosine (sinusoidal easing) segment.
 
-Let \(u=\dfrac{t-T_i}{T_{i+1}-T_i}\) for the segment \(i\), where \(0 \le u < 1\). The output is:
+Let $u=\dfrac{t-T_i}{T_{i+1}-T_i}$ for the segment $i$, where $0 \le u \lt 1$. The output is:
 
-\[
+```math
 f(t)=V_i + (V_{i+1}-V_i)\,\frac{1-\cos(\pi u)}{2},
 \qquad T_i \le t < T_{i+1}
-\]
+```
 
 This interpolation is continuous and has zero slope at each specified point, producing smooth joins at breakpoints.
 
 Notes:
 
-- The final value is held constant after the last timestep \(T_N\).
+- The final value is held constant after the last timestep $T_N$.
 - Duplicate or non-increasing time values are invalid and may result in errors.
 
 
@@ -413,7 +413,7 @@ Any other command is an error.
 
 ### Transient Analysis
 
-**.tran**&emsp;$T_{STEP}$&emsp;$T_{STOP}$&emsp;[$P_{START}$&emsp;[$P_{STEP}$&emsp;[$P_{WINDOW}$]]]&emsp;[DST]
+**.tran**&emsp; $T_{STEP}$ &emsp; $T_{STOP}$ &emsp;[ $P_{START}$ &emsp;[ $P_{STEP}$ &emsp;[ $P_{WINDOW}$ ]]]&emsp;[DST]
 
 For example, `.tran 0.05p 1n 100p 1p` calculates 1 ns in steps of 0.05 ps and prints a value every 1 ps, starting at 100 ps.
 
@@ -438,18 +438,18 @@ computed sample count after any full-run timestep reduction.
 
 The FIR window must be finite and non-negative; widths longer than the run are
 clamped to its duration. An output window containing no computed samples is
-an error, including when $P_{START}<T_{STOP}$ but lies after the last grid point.
+an error, including when $P_{START} \lt T_{STOP}$ but lies after the last grid point.
 
 #### Start-up
 
-Josaic does not calculate an operating point. Every run begins with all voltages, currents and phases at zero, some time before \(t=0\), so that the circuit can settle
+Josaic does not calculate an operating point. Every run begins with all voltages, currents and phases at zero, some time before $t=0$, so that the circuit can settle
 until the output begins. The start-up has 1000 timesteps, or fewer if the timestep is larger than 0.1 ps: 320 steps at 0.25 ps, 80 at 0.5 ps and 20 at 1 ps.
 At a step of 0.05 ps this is 50 ps.
 
 In this time constant sources are on, `pwl` sources are zero, and `pws`, `pulse` and `sin` have their first value. If your circuit needs longer to
 settle, for example because of a large inductor in a bias line, begin the output later with $P_{START}$.
 
-`DST` at the end of the line switches the start-up off: the run then begins at \(t=0\) with everything at zero. The word `UIC` of other programs is accepted and has no
+`DST` at the end of the line switches the start-up off: the run then begins at $t=0$ with everything at zero. The word `UIC` of other programs is accepted and has no
 effect.
 
 ### Subcircuits
@@ -721,4 +721,4 @@ These names stand for constants, in every expression:
 ## Further reading
 
 - I. Salameh, E. G. Friedman and S. Kvatinsky, "Superconductive Logic Using 2ϕ—Josephson Junctions With Half Flux Quantum Pulses," in *IEEE Transactions on Circuits and Systems II: Express Briefs*, vol. 69, no. 5, pp. 2533-2537, May 2022, doi: 10.1109/TCSII.2022.3162723.
--S. V. Bakurskiy et al., "Current-phase relations in SIsFS junctions in the vicinity of 0-$\pi$ Transition", *Phys. Rev. B Condens. Matter*, vol. 95, pp. 94522-94528, Mar. 2017.
+-S. V. Bakurskiy et al., "Current-phase relations in SIsFS junctions in the vicinity of $0-\pi$ Transition", *Phys. Rev. B Condens. Matter*, vol. 95, pp. 94522-94528, Mar. 2017.

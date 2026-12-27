@@ -45,7 +45,7 @@ JoSIM の値は工学表記（Engineering Notation）またはサフィックス
 
 ### 抵抗
 
-**R**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]
+**R**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**VALUE**&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]
 
 抵抗値の単位はオーム（Ohms）です。
 
@@ -55,7 +55,7 @@ JoSIM の値は工学表記（Engineering Notation）またはサフィックス
 
 ### インダクタ
 
-**L**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**&emsp;[**ALPHA=**$a$]
+**L**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**VALUE**&emsp;[**ALPHA=** $a$ ]
 
 インダクタ値 L0 の単位はヘンリー（Henry）です。`ALPHA=a` で微分インダクタンス `Ld(I)=L0*(1+a*I^2)` を指定できます。
 L0 は正、a は非負の有限値で、a の単位は A^-2 です。省略時または a=0 では L は一定です。
@@ -63,14 +63,14 @@ L0 は正、a は非負の有限値で、a の単位は A^-2 です。省略時�
 
 ### コンデンサ
 
-**C**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**VALUE**
+**C**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**VALUE**
 
 コンデンサ値の単位はファラド（Farad）です。`IC=` で時刻 t=0 の端子間電圧をボルト単位で指定できます。
 `.TRAN ... DST` が必要です。対応する回路と制約は [初期状態の説明](../model_limits.md#capacitor-voltage) を参照してください。
 
 ### ジョセフソン接合（JJ） {#josephson-junction-jj}
 
-**B**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;*<PhaseNode\>*&emsp;**MODEL**&emsp;[area=<**AREA**\>]&emsp;[ic=<**IC**>]&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]
+**B**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;*<PhaseNode\>*&emsp;**MODEL**&emsp;[area=<**AREA**\>]&emsp;[ic=<**IC**>]&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]
 
 ジョセフソン接合は 2 端子デバイスです。3 番目のフィールドは通常、未使用の WRspice 位相ノードです。
 モデルに `GWIDTH` を明示するとゲートとして使えます。明示的な `GC=node` も使用できます。
@@ -93,8 +93,8 @@ JoSIM で現在サポートされている接合モデルは RCSJ モデルの�
 | パラメータ       | 範囲                  | 既定値          | 説明                                                         |
 | ---------------- | --------------------- | --------------- | ------------------------------------------------------------ |
 | RTYPE            | 0, 1                  | 1               | 使用する線形化モデル                                         |
-| VG または VGAP   | -$\infty$, $\infty$   | 2.8E-3          | 接合のギャップ電圧                                           |
-| IC または ICRIT  | -$\infty$, $\infty$   | 1E-3            | 接合の臨界電流                                               |
+| VG または VGAP   | $-\infty$, $\infty$   | 2.8E-3          | 接合のギャップ電圧                                           |
+| IC または ICRIT  | $-\infty$, $\infty$   | 1E-3            | 接合の臨界電流                                               |
 | RN               | 0, $\infty$           | 5               | 接合の常伝導抵抗                                             |
 | R0               | 0, $\infty$           | 30              | 接合のサブギャップ抵抗                                       |
 | C または CAP     | 0, $\infty$           | 2.5E-12         | 接合容量                                                     |
@@ -104,19 +104,19 @@ JoSIM で現在サポートされている接合モデルは RCSJ モデルの�
 | D                | 0.0, 1                | 0.0             | 接点透明度（電流‐位相関係に影響）                            |
 | ICFCT または ICFACT | 0, 1               | $\frac{\pi}{4}$ | 臨界電流と準粒子ステップ高さの比                             |
 | PHI              | 0, $2\pi$             | 0               | $\pi$ 接合などの phi-junction を実現                         |
-| CPR              | {$-\infty$, $\infty$} | {1}             | 電流‐位相関係（CPR）の高調波振幅を設定                       |
+| CPR              | { $-\infty$, $\infty$ } | {1}             | 電流‐位相関係（CPR）の高調波振幅を設定                       |
 
 *.model* 行は、それが属するサブサーキット固有です。そのため、別々のサブサーキット内では同名でも異なるモデルを定義できます。現在のインスタンス、親インスタンス、グローバルの順に検索します。モデルが見つからない場合はエラーになります。
 
 **AREA** と **IC** はモデルパラメータに対する修飾子として働きます。**AREA** は臨界電流の乗数であり、**IC** が指定された場合は **AREA** の代わりに $AREA=\frac{IC_{jj}}{IC_{model}}$ が用いられます。
 
-モデルの **PHI** を設定すると、JJ 電流の $\sin(\phi)$ 部分において、位相（$\phi$）からその位相値が恒常的に減算されます。これにより $\pi$ 接合などをモデル化できます。
+モデルの **PHI** を設定すると、JJ 電流の $\sin(\phi)$ 部分において、位相（ $\phi$ ）からその位相値が恒常的に減算されます。これにより $\pi$ 接合などをモデル化できます。
 
 **CPR** は接合超電流の各高調波を変更します。単一値としても、波括弧で囲んだ *n* 個の配列としても指定できます。例えば `CPR={0.9, 0.1}` は、電流‐位相関係を $I = I_C(0.9\sin(\phi) + 0.1\sin(2\phi))$ に設定します。
 
 ### 伝送線路
 
-**T**Label&emsp;$N^{+}_{1}$&emsp;$N^{-}_{1}$&emsp;$N^{+}_{2}$&emsp;$N^{-}_{2}$&emsp;**TD=VALUE**&emsp;**Z0=VALUE**
+**T**Label&emsp; $N_{1}^{+}$ &emsp; $N_{1}^{-}$ &emsp; $N_{2}^{+}$ &emsp; $N_{2}^{-}$ &emsp;**TD=VALUE**&emsp;**Z0=VALUE**
 
 **TD** は秒単位の時間遅延です。
 
@@ -124,7 +124,7 @@ JoSIM で現在サポートされている接合モデルは RCSJ モデルの�
 
 ### 相互インダクタンス
 
-**K**Label&emsp;$L_{1}$&emsp;$L_{2}$&emsp;**VALUE**
+**K**Label&emsp; $L_{1}$ &emsp; $L_{2}$ &emsp;**VALUE**
 
 値は結合係数 *k* です。
 
@@ -134,39 +134,39 @@ JoSIM で現在サポートされている接合モデルは RCSJ モデルの�
 
 #### 電圧源
 
-**V**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**SOURCETYPE**
+**V**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**SOURCETYPE**
 
 #### 電流源
 
-**I**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**SOURCETYPE**
+**I**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**SOURCETYPE**
 
 #### 位相源
 
-**P**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;**SOURCETYPE**
+**P**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp;**SOURCETYPE**
 
 ### 従属ソース
 
 #### 電流制御電流源（CCCS）
 
-**F**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;$N^{+}$Control&emsp;$N^{-}$Control&emsp;**CURRENT GAIN**
+**F**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp; $N^{+}$ Control&emsp; $N^{-}$ Control&emsp;**CURRENT GAIN**
 
 #### 電流制御電圧源（CCVS）
 
-**H**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;$N^{+}$Control&emsp;$N^{-}$Control&emsp;**TRANSRESISTANCE IN OHMS**
+**H**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp; $N^{+}$ Control&emsp; $N^{-}$ Control&emsp;**TRANSRESISTANCE IN OHMS**
 
 #### 電圧制御電流源（VCCS）
 
-**G**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;$N^{+}$Control&emsp;$N^{-}$Control&emsp;**TRANSCONDUCTANCE IN MHOS**
+**G**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp; $N^{+}$ Control&emsp; $N^{-}$ Control&emsp;**TRANSCONDUCTANCE IN MHOS**
 
 #### 電圧制御電圧源（VCVS）
 
-**E**Label&emsp;$N^{+}$&emsp;$N^{-}$&emsp;$N^{+}$Control&emsp;$N^{-}$Control&emsp;**VOLTAGE GAIN**
+**E**Label&emsp; $N^{+}$ &emsp; $N^{-}$ &emsp; $N^{+}$ Control&emsp; $N^{-}$ Control&emsp;**VOLTAGE GAIN**
 
 ### ソースタイプ
 
 #### 区分線形（PWL）
 
-**pwl(0**&emsp;**0**&emsp;$T_{1}$&emsp;$A_{1}$&emsp;...&emsp;$T_{n}$&emsp;$A_{n}$**)**
+**pwl(0**&emsp;**0**&emsp; $T_{1}$ &emsp; $A_{1}$ &emsp;...&emsp; $T_{n}$ &emsp; $A_{n}$ **)**
 
 このソースは、指定された振幅値の間を、シミュレーションの各時刻点で線形補間します。
 
@@ -175,9 +175,9 @@ JoSIM で現在サポートされている接合モデルは RCSJ モデルの�
 
 #### パルス（Pulse）
 
-**pulse(**$A_{1}$&emsp;$A_{2}$&emsp;[$T_{D}$&emsp;[$T_{R}$&emsp;[$T_{F}$&emsp;[*PW*&emsp;[*PER*]]]]] **)**
+**pulse(** $A_{1}$ &emsp; $A_{2}$ &emsp;[ $T_{D}$ &emsp;[ $T_{R}$ &emsp;[ $T_{F}$ &emsp;[*PW*&emsp;[*PER*]]]]] **)**
 
-このソースは 2 つの振幅（$A_{1}$ と $A_{2}$）間のパルスを生成し、$T_{D}$ 後に開始し、立上り・立下り時間（$T_{R}$ と $T_{F}$）を持ちます。これらは既定で過渡解析のステップ幅になります。
+このソースは 2 つの振幅（ $A_{1}$ と $A_{2}$ ）間のパルスを生成し、 $T_{D}$ 後に開始し、立上り・立下り時間（ $T_{R}$ と $T_{F}$ ）を持ちます。これらは既定で過渡解析のステップ幅になります。
 
 *PW* と *PER* はそれぞれパルス幅と周期を指します。指定されない場合、これらは既定で過渡解析の停止時間になります。
 
@@ -187,40 +187,40 @@ JoSIM で現在サポートされている接合モデルは RCSJ モデルの�
 
 #### 正弦波（Sinusoidal）
 
-**sin(**$A_{O}$&emsp;$A$&emsp;[$f$&emsp;[$T_{D}$&emsp;[$\theta$&emsp;[$\phi$&emsp;[$N_{C}$]]]]] **)**
+**sin(** $A_{O}$ &emsp; $A$ &emsp;[ $f$ &emsp;[ $T_{D}$ &emsp;[ $\theta$ &emsp;[ $\phi$ &emsp;[ $N_{C}$ ]]]]] **)**
 
-DC オフセット $A_{O}$ と振幅 $A$ を持つ（必要に応じて減衰する）正弦信号を周波数 $f$（Hz）で生成するソースです。省略時、$f$ は $\frac{1}{T_{STOP}}$ を既定値とします。
+DC オフセット $A_{O}$ と振幅 $A$ を持つ（必要に応じて減衰する）正弦信号を周波数 $f$ （Hz）で生成するソースです。省略時、 $f$ は $\frac{1}{T_{STOP}}$ を既定値とします。
 
-$T_{D}$ は開始遅延です。$t<T_{D}$ の間、出力は $A_{O}$ に保持されます。
+$T_{D}$ は開始遅延です。 $t \lt T_{D}$ の間、出力は $A_{O}$ に保持されます。
 
-$\theta$ は指数減衰係数（単位 $s^{-1}$）です。$\theta=0$ の場合は減衰しません。
+$\theta$ は指数減衰係数（単位 $s^{-1}$ ）です。 $\theta=0$ の場合は減衰しません。
 
 $\phi$ は正弦項に適用される位相シフトです。内部ではラジアンとして扱われ、度で指定された場合は $\phi=\phi_{\deg}\pi/180$ により変換されます。
 
-$N_{C}$ が与えられ、かつ $N_{C}>0$ の場合、正弦波は指定サイクル数だけ動作して停止し、その後の時刻ではすべて $A_{O}$ に戻ります。
+$N_{C}$ が与えられ、かつ $N_{C} \gt 0$ の場合、正弦波は指定サイクル数だけ動作して停止し、その後の時刻ではすべて $A_{O}$ に戻ります。
 
-この関数は、以下の区分定義に基づき、過渡解析の各ステップでデータ点を生成します（$\tau=t-T_{D}$）：
+この関数は、以下の区分定義に基づき、過渡解析の各ステップでデータ点を生成します（ $\tau=t-T_{D}$ ）：
 
-$$
+```math
 f(t)=
 \begin{cases}
 A_{O}, & t < T_{D}\\[4pt]
 A_{O} + A\,e^{-\theta \tau}\,\sin\!\big(2\pi f\,\tau + \phi\big), &
-T_{D} \le t < T_{D}+\dfrac{\text{$N_{C}$}}{f}\quad(\text{when $N_{C}$}>0)\\[10pt]
-A_{O}, & t \ge T_{D}+\dfrac{\text{$N_{C}$}}{f}\quad(\text{when $N_{C}$}>0)\\[6pt]
+T_{D} \le t < T_{D}+\dfrac{N_{C}}{f}\quad(\text{when }N_{C}>0)\\[10pt]
+A_{O}, & t \ge T_{D}+\dfrac{N_{C}}{f}\quad(\text{when }N_{C}>0)\\[6pt]
 A_{O} + A\,e^{-\theta \tau}\,\sin\!\big(2\pi f\,\tau + \phi\big), &
-t \ge T_{D}\quad(\text{when $N_{C}$}\le 0\ \text{or omitted})
+t \ge T_{D}\quad(\text{when }N_{C}\le 0\ \text{or omitted})
 \end{cases}
-$$
+```
 
 注意:
 
-- $N_{C}$ が省略（または $\le 0$）の場合、正弦波はシミュレーション全期間にわたり継続します。
-- $N_{C}>0$ の場合、停止時刻を定義するために $f$ は正である必要があります。
+- $N_{C}$ が省略（または $\le 0$ ）の場合、正弦波はシミュレーション全期間にわたり継続します。
+- $N_{C} \gt 0$ の場合、停止時刻を定義するために $f$ は正である必要があります。
 
 #### カスタム波形（Custom Waveform）
 
-**cus(** *wavefile*&emsp;$T_{S}$&emsp;*SF*&emsp;*IM*&emsp;[$T_{D}$&emsp;*PER]* **)**
+**cus(** *wavefile*&emsp; $T_{S}$ &emsp;*SF*&emsp;*IM*&emsp;[ $T_{D}$ &emsp;*PER]* **)**
 
 このソースは、プレーンテキストの波形ファイルに含まれる点列から関数を生成します。ファイルは空白区切りの数値が 1 行だけ含まれている必要があります（例: `0 2 3 6 2 1 0`）。
 
@@ -230,13 +230,13 @@ $$
 
 #### 直流（DC）
 
-*dc*&emsp;$A$
+*dc*&emsp; $A$
 
 任意の時刻で常に $A$ を出力する DC ソースです。
 
 #### ノイズ（Noise） {#noise-source} {#noise}
 
-**noise(**$A$&emsp;$T_{D}$&emsp;$T_{STEP}$**)**
+**noise(** $A$ &emsp; $T_{D}$ &emsp; $T_{STEP}$ **)**
 
 $T_{D}$ 以降の時刻について、指定された時間ステップごとにノイズ値を生成します。明示的な $T_{STEP}$ は内部ステップ幅以上に制限されます。省略時は帯域幅 B に対する
 $1/(3B)$ を使用し、内部ステップ幅が下限です。隣接する独立サンプル間は線形補間されます。
@@ -251,7 +251,7 @@ $GRAND()$ はガウス乱数を生成する関数です。
 
 #### 指数（Exponential）
 
-**exp(** $A_{1}$&emsp;$A_{2}$&emsp;$T_{D1}$&emsp;$\tau_{1}$&emsp;$T_{D2}$&emsp;$\tau_{2}$**)**
+**exp(** $A_{1}$ &emsp; $A_{2}$ &emsp; $T_{D1}$ &emsp; $\tau_{1}$ &emsp; $T_{D2}$ &emsp; $\tau_{2}$ **)**
 
 | パラメータ | 既定値              |
 | --------- | ------------------- |
@@ -265,11 +265,11 @@ $GRAND()$ はガウス乱数を生成する関数です。
 
 3 つの時間区間に対して異なる値を返します。
 
-$t < T_{D1}$ のとき：
+$t \lt T_{D1}$ のとき：
 
 $f(t)=A_{1}$
 
-$T_{D1}\le t < T_{D2}$ のとき：
+$T_{D1}\le t \lt T_{D2}$ のとき：
 
 $f(t) = A_{1}+(A_{2}-A_{1})(1-e^{-\frac{t - T_{D1}}{\tau_{1}}})$
 
@@ -279,28 +279,28 @@ $f(t) = A_{1}+(A_{2}-A_{1})(1-e^{-\frac{t - T_{D1}}{\tau_{1}}})+(A_{1}-A_{2})(1-
 
 #### 区分正弦補間（PWS）
 
-**pws(**$T_{0}$&emsp;$V_{0}$&emsp;$T_{1}$&emsp;$V_{1}$&emsp;...&emsp;$T_{N}$&emsp;$V_{N}$ **)**
+**pws(** $T_{0}$ &emsp; $V_{0}$ &emsp; $T_{1}$ &emsp; $V_{1}$ &emsp;...&emsp; $T_{N}$ &emsp; $V_{N}$ **)**
 
 ユーザー定義の時間/値の点列を通る、滑らかな正弦（半余弦）補間波形を生成するソースです。**pwl(...)** と似ていますが、隣接点間を線形補間ではなく、正弦スプラインで接続します。
 
-各点は \((T_i, V_i)\) の時間/値ペアで指定します。時間は **厳密に増加**していなければなりません。
+各点は $(T_i, V_i)$ の時間/値ペアで指定します。時間は **厳密に増加**していなければなりません。
 
-- \(t < T_0\) では出力は \(V_0\) に保持されます。
-- \(t \ge T_N\) では出力は \(V_N\) に保持されます。
-- \(T_i \le t < T_{i+1}\) では、半余弦（正弦イージング）区間で \(V_i\) から \(V_{i+1}\) へ滑らかに遷移します。
+- $t \lt T_0$ では出力は $V_0$ に保持されます。
+- $t \ge T_N$ では出力は $V_N$ に保持されます。
+- $T_i \le t \lt T_{i+1}$ では、半余弦（正弦イージング）区間で $V_i$ から $V_{i+1}$ へ滑らかに遷移します。
 
-区間 \(i\) に対して \(u=\dfrac{t-T_i}{T_{i+1}-T_i}\)（\(0 \le u < 1\)）とすると、出力は：
+区間 $i$ に対して $u=\dfrac{t-T_i}{T_{i+1}-T_i}$ （ $0 \le u \lt 1$ ）とすると、出力は：
 
-\[
+```math
 f(t)=V_i + (V_{i+1}-V_i)\,\frac{1-\cos(\pi u)}{2},
 \qquad T_i \le t < T_{i+1}
-\]
+```
 
 この補間は連続で、各指定点で傾きが 0 となるため、ブレークポイントで滑らかに接続されます。
 
 注意:
 
-- 最終値は最終タイムステップ \(T_N\) 以降で一定に保持されます。
+- 最終値は最終タイムステップ $T_N$ 以降で一定に保持されます。
 - 時刻が重複している、または増加していない指定は不正であり、エラーになる可能性があります。
 
 ## 制御コマンド
@@ -311,10 +311,10 @@ f(t)=V_i + (V_{i+1}-V_i)\,\frac{1-\cos(\pi u)}{2},
 
 ### 過渡解析（Transient Analysis） {#transient-analysis}
 
-**.tran**&emsp;$T_{STEP}$&emsp;$T_{STOP}$&emsp;[$P_{START}$&emsp;[$P_{STEP}$&emsp;[$P_{WINDOW}$]]]&emsp;DST
+**.tran**&emsp; $T_{STEP}$ &emsp; $T_{STOP}$ &emsp;[ $P_{START}$ &emsp;[ $P_{STEP}$ &emsp;[ $P_{WINDOW}$ ]]]&emsp;DST
 
 実効ステップ幅 $h$ に対して $N=\lfloor T_{STOP}/h\rfloor$ 個を計算します。
-時刻は $t_k=kh$、$k=0,\ldots,N-1$ で、停止時刻自体は追加されません。
+時刻は $t_k=kh$ 、 $k=0,\ldots,N-1$ で、停止時刻自体は追加されません。
 ステップ幅・停止時刻は有限かつ正で、計算可能なサンプルが 1 個以上必要です。
 
 $P_{START}$ は印字開始時刻で、最後の計算サンプルを超えてはいけません。
@@ -322,7 +322,7 @@ $P_{STEP}$ が要求ステップ幅より小さい場合、初期内部ステッ
 出力は各印字目標時刻以降の最初の内部サンプルを選びます。非整数比では時刻間隔が不均一になるため、
 保存されたタイムスタンプを使用してください。`-V 1` で最終内部グリッドを確認できます。
 
-$P_{WINDOW}$ が指定され、かつ 0 でない場合、出力データに対して幅 $P_{WINDOW}$ 秒の Hanning FIR フィルタが適用され、その後に間引き（decimation）が後処理として行われます。これは、$P_{STEP}$ で間引く際のエイリアシング防止のために低域通過フィルタとして使えます（例: 回路全体の IV カーブ生成など）。
+$P_{WINDOW}$ が指定され、かつ 0 でない場合、出力データに対して幅 $P_{WINDOW}$ 秒の Hanning FIR フィルタが適用され、その後に間引き（decimation）が後処理として行われます。これは、 $P_{STEP}$ で間引く際のエイリアシング防止のために低域通過フィルタとして使えます（例: 回路全体の IV カーブ生成など）。
 
 DST はスタートアップ時間を無効化します。スタートアップ時間とは、部品が落ち着くまでの期間としてシミュレータ内部で計算されるものです。これは、回路に初めて電力が投入された直後（電源スイッチを入れた直後）の数ピコ秒に相当します。
 
@@ -512,11 +512,11 @@ JoSIM には、使用すると対応する値に展開される組み込み定�
 | C         | $c$                                  | 299792458               |
 | MU0       | $\mu_{0}$                            | 12.566370614E-7         |
 | EPS0      | $\epsilon_{0}$                       | 8.854187817E-12         |
-| SIGMA     | $\sigma$（$\frac{\Phi_{0}}{2\pi}$ の略） | 3.291059757E-16         |
+| SIGMA     | $\sigma$ （ $\frac{\Phi_{0}}{2\pi}$ の略） | 3.291059757E-16         |
 
 ## Further reading
 
 - I. Salameh, E. G. Friedman and S. Kvatinsky, "Superconductive Logic Using 2ϕ—Josephson Junctions With Half Flux Quantum Pulses," in *IEEE Transactions on Circuits and Systems II: Express Briefs*, vol. 69, no. 5, pp. 2533-2537, May 2022, doi: 10.1109/TCSII.2022.3162723.
 
-- S. V. Bakurskiy et al., "Current-phase relations in SIsFS junctions in the vicinity of 0-$\pi$ Transition", *Phys. Rev. B Condens. Matter*, vol. 95, pp. 94522-94528, Mar. 2017.
+- S. V. Bakurskiy et al., "Current-phase relations in SIsFS junctions in the vicinity of $0-\pi$ Transition", *Phys. Rev. B Condens. Matter*, vol. 95, pp. 94522-94528, Mar. 2017.
 

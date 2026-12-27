@@ -68,7 +68,7 @@ build/python-utilities/bin/python scripts/sp_generator.py phases.csv \
 
 The first sample at or after `--start` defines each junction's zero-count phase
 offset. An exact 20 ps sample is unnecessary. For phase displacement
-\(u=(\phi-\phi_0)/(2\pi)\), the count starts at truncation toward zero;
+$u=(\phi-\phi_0)/(2\pi)$, the count starts at truncation toward zero;
 its magnitude increases by one when the remaining fractional magnitude is
 **strictly greater** than `--threshold`. The threshold must lie in [0,1].
 

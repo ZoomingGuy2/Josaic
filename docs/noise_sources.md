@@ -26,10 +26,10 @@ a supply, place [a source of your own](#noise-sources-in-the-netlist).
 
 | Noise | Current noise density | Matters |
 |---|---|---|
-| Thermal | \(4kT/R\) | always |
-| Quantum | \((2hf/R)\coth(hf/2kT)\) instead of \(4kT/R\) | at high frequencies and low temperatures. At 4.2 K it is 11% more than thermal noise at 0.1 THz, twice as much at 0.34 THz and 5.7 times as much at 1 THz |
-| Shot | \(2eI\coth(eV/2kT)\) instead of \(4kTI/V\) | in junctions without a shunt while they carry a voltage. At 4.2 K it is twice the thermal noise at 1.4 mV |
-| 1/f | \(K_F I_c^2/f\) in the critical current | for signals below about 1 kHz, for example in SQUIDs |
+| Thermal | $4kT/R$ | always |
+| Quantum | $(2hf/R)\coth(hf/2kT)$ instead of $4kT/R$ | at high frequencies and low temperatures. At 4.2 K it is 11% more than thermal noise at 0.1 THz, twice as much at 0.34 THz and 5.7 times as much at 1 THz |
+| Shot | $2eI\coth(eV/2kT)$ instead of $4kTI/V$ | in junctions without a shunt while they carry a voltage. At 4.2 K it is twice the thermal noise at 1.4 mV |
+| 1/f | $K_F I_c^2/f$ in the critical current | for signals below about 1 kHz, for example in SQUIDs |
 
 Densities are given for positive frequencies only.
 
@@ -47,9 +47,9 @@ thermal noise. In digital circuits 1/f noise does not matter: it changes critica
 
 ## Bandwidth and timestep
 
-The noise is a series of random numbers, one per interval \(\Delta\), with straight lines between them.
-The interval is \(\Delta=1/(3\,\mathrm{NEB})\), but at least one timestep. This gives the density of the table above times
-\(\mathrm{sinc}^4(f\Delta)\), with \(\mathrm{sinc}(z)=\sin(\pi z)/(\pi z)\). At a fifth of the bandwidth 97% of the
+The noise is a series of random numbers, one per interval $\Delta$, with straight lines between them.
+The interval is $\Delta=1/(3\thinspace \mathrm{NEB})$, but at least one timestep. This gives the density of the table above times
+$\mathrm{sinc}^4(f\Delta)$, with $\mathrm{sinc}(z)=\sin(\pi z)/(\pi z)$. At a fifth of the bandwidth 97% of the
 noise power is left, at half of it 83%, and at the bandwidth itself 47%. The total is the same as with a sharp
 limit at NEB.
 
@@ -89,74 +89,74 @@ of the component without this source.
 
 ### Thermal noise
 
-The density is \(4kTG\) ([Johnson](https://doi.org/10.1103/PhysRev.32.97), [Nyquist](https://doi.org/10.1103/PhysRev.32.110)). For a
-resistor, \(G=1/R\). For a junction, \(G\) is the slope of its resistive current at the present voltage: with
-`RTYPE=0` always \(1/R_N\), and with `RTYPE=1`
+The density is $4kTG$ ([Johnson](https://doi.org/10.1103/PhysRev.32.97), [Nyquist](https://doi.org/10.1103/PhysRev.32.110)). For a
+resistor, $G=1/R$. For a junction, $G$ is the slope of its resistive current at the present voltage: with
+`RTYPE=0` always $1/R_N$, and with `RTYPE=1`
 
-\[
+```math
 G=\begin{cases}
 1/R_0,& |V|<V_G-\Delta V/2,\\
 I_c/(\mathrm{ICFCT}\,\Delta V),& V_G-\Delta V/2\le |V|<V_G+\Delta V/2,\\
 1/R_N,& |V|\ge V_G+\Delta V/2.
 \end{cases}
-\]
+```
 
 This treats the junction as if it were in equilibrium at every voltage. Shot noise replaces that assumption.
 
 ### Quantum noise
 
-At high frequencies a resistance is noisier than \(4kT/R\), because of its zero-point fluctuations:
+At high frequencies a resistance is noisier than $4kT/R$, because of its zero-point fluctuations:
 
-\[
+```math
 S_I(f)=\frac{2hf}{R}\coth\frac{hf}{2kT}
-\]
+```
 
-This is \(4kT/R\) at low frequencies and \(2hf/R\) at high ones. It was measured in shunted
+This is $4kT/R$ at low frequencies and $2hf/R$ at high ones. It was measured in shunted
 junctions by [Koch, Van Harlingen and Clarke](https://doi.org/10.1103/PhysRevB.26.74). A digital filter gives the random numbers
 of each resistor and junction this spectrum. It has four stages, or ten at low temperatures and short intervals,
-and follows the formula within 0.04% down to about 10 mK. The interval \(\Delta\) is a whole number of timesteps here, so `.neb` is the least bandwidth.
+and follows the formula within 0.04% down to about 10 mK. The interval $\Delta$ is a whole number of timesteps here, so `.neb` is the least bandwidth.
 
 The noise is still an ordinary random current. That is the right picture for jitter, for the grey zone of comparators and for the
 linewidth of oscillating junctions, but [not for quantum tunnelling of the phase](#what-is-not-modelled).
 
 ### Shot noise
 
-The current through a tunnel barrier consists of single electrons. At a voltage \(V\) this gives
+The current through a tunnel barrier consists of single electrons. At a voltage $V$ this gives
 
-\[
+```math
 S_I(0)=2eI\coth\frac{eV}{2kT},
-\]
+```
 
-which is \(4kT/R\) without a voltage and \(2eI\) at high voltages. It applies to junctions with `RTYPE=1`, whose
-resistance is that of the barrier; \(I\) is the resistive current at the present voltage. The resistance of a
+which is $4kT/R$ without a voltage and $2eI$ at high voltages. It applies to junctions with `RTYPE=1`, whose
+resistance is that of the barrier; $I$ is the resistive current at the present voltage. The resistance of a
 junction with `RTYPE=0` stands for a shunt, which is a normal metal and has no shot noise.
 
-With quantum noise, both belong together. In a tunnel junction with the resistance \(R=V/I\)
+With quantum noise, both belong together. In a tunnel junction with the resistance $R=V/I$
 ([Dahm and others](https://doi.org/10.1103/PhysRevLett.22.1416), [Rogovin and Scalapino](https://doi.org/10.1016/0003-4916(74)90430-8))
 
-\[
+```math
 S_I(f)=\frac{1}{R}\left[(eV+hf)\coth\frac{eV+hf}{2kT}+(eV-hf)\coth\frac{eV-hf}{2kT}\right].
-\]
+```
 
-Josaic gets this spectrum from two independent currents with the quantum noise of \(R\):
+Josaic gets this spectrum from two independent currents with the quantum noise of $R$:
 
-\[
+```math
 i(t)=i_1(t)\cos\frac{\varphi}{2}+i_2(t)\sin\frac{\varphi}{2}
-\]
+```
 
-At a constant voltage the phase \(\varphi\) grows by \(2eV/\hbar\) per second. The two factors then shift every frequency by
-\(\pm eV/h\), and the sum has exactly the spectrum above.
+At a constant voltage the phase $\varphi$ grows by $2eV/\hbar$ per second. The two factors then shift every frequency by
+$\pm eV/h$, and the sum has exactly the spectrum above.
 
 ### 1/f noise
 
 The critical current fluctuates slowly, because single electrons are trapped in the barrier and released again:
 
-\[
+```math
 S_{I_c}(f)=K_F\,\frac{T}{4.2\ \mathrm{K}}\,\frac{I_c^2}{f}
-\]
+```
 
 `KF` is a parameter of the junction model: the value at 1 Hz, 4.2 K and `AREA=1`. It falls in proportion to the
-area. Without it, Josaic uses \(2\cdot10^{-12}\) for a junction of 100 µA, 1 µm² at 10 kA/cm², as
+area. Without it, Josaic uses $2\cdot10^{-12}$ for a junction of 100 µA, 1 µm² at 10 kA/cm², as
 [measured in Nb/AlOx/Nb junctions](https://arxiv.org/abs/0809.3272), and correspondingly more for smaller ones. An
 [earlier survey](https://arxiv.org/abs/cond-mat/0404307) of several technologies found values up to 70 times higher, so use the value of
 your own process if you know it. The fluctuations cover 1 Hz to 5 GHz. In a run shorter than a second the slowest
@@ -166,7 +166,11 @@ ones look like a constant deviation of each critical current.
 
 ## How accurate is it?
 
-![Noise of a resistor, of an unshunted junction, voltage of small junctions with noise, and jitter of SFQ pulses](img/noise.png)
+![Noise of a resistor, of an unshunted junction, voltage of shunted junctions near their critical current, and jitter of SFQ pulses](img/noise.png)
+
+The lines are exact formulas. For the jitter there is no formula, so there they come from a [short Python solver](#jitter) that is
+part of this repository. The panel at the bottom left shows how thermal noise helps a shunted junction over its energy barrier: at
+4.2 K the voltage sets in about 3% below the critical current for 50 µA, and about 1% below it for 200 µA.
 
 You can repeat both tests below with your own installation. They need Python, and the second one NumPy.
 
@@ -191,13 +195,13 @@ python3 noise.py josaic
 | Quantum and shot noise of a junction at 3.5 mV, 0.1 THz | the same for V + hf/e and V - hf/e, averaged | 70.1 pA²/Hz | 70.2 pA²/Hz | +0.1 % | 1.0 % |
 | Quantum and shot noise of a junction at 3.5 mV, 1 THz | the same for V + hf/e and V - hf/e, averaged | 85.5 pA²/Hz | 85.0 pA²/Hz | -0.6 % | 1.0 % |
 | Mean square voltage of 10 ohm and 1 pF | kT/C | 58.0 µV² | 58.5 µV² | +0.9 % | 0.3 % |
-| Voltage of a 1 µA junction at its critical current | Ambegaokar–Halperin | 44.5 µV | 44.9 µV | +0.9 % | 0.4 % |
+| Voltage of a 50 µA junction at its critical current | Ambegaokar–Halperin | 60.5 µV | 61.1 µV | +0.9 % | 0.4 % |
 | Linewidth of a junction at 542 GHz, thermal noise | Likharev–Semenov | 375 MHz | 384 MHz | +2.5 % | 1.0 % |
 | Linewidth of a junction at 545 GHz, quantum noise | Koch–Van Harlingen–Clarke | 518 MHz | 529 MHz | +2.1 % | 0.9 % |
 | 1/f noise of a critical current of 100 µA, 100 MHz | KF·Ic²/f | 0.000200 pA²/Hz | 0.000196 pA²/Hz | -1.8 % | 1.9 % |
 
 The first nine rows and the last one check the noise itself. The others check what it does in a circuit: the energy
-of a capacitor, the voltage at which it carries a small junction over its barrier
+of a capacitor, the voltage that appears when it carries a junction over its barrier
 ([Ambegaokar and Halperin](https://doi.org/10.1103/PhysRevLett.22.1364)), and the linewidth of a running junction, in which the noise around
 its own frequency mixes down ([Koch, Van Harlingen and Clarke](https://doi.org/10.1103/PhysRevB.26.74)).
 
@@ -205,21 +209,21 @@ Most of the deviations in a single run are statistical. Averages over ten runs (
 
 - at most 0.5% in nine of the 14 rows;
 - −2% for thermal noise and −1.6% for quantum and shot noise at 1 THz, because `.neb 5T` weakens fast noise a little;
-- +1% for the 1 µA junction, and +2% and +3% for the two linewidths, because of the timestep of 0.05 ps.
+- +1% for the 50 µA junction, and +2% and +3% for the two linewidths, because of the timestep of 0.05 ps.
 
 With `--step 0.0125 --neb 20T` all of them are about 1% or less.
 
 ### Jitter
 
 [`jitter.py`](https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/accuracy/jitter.py) sends pulses through two lines of junctions.
-It contains a second, independent solver of about 40 lines, with another integration method and other random
-numbers, and compares the jitter:
+It also solves the same lines with a separate solver of its own, about 40 lines of Python in the same file, and compares the jitter.
+That solver was written only for this check. It shares no code with Josaic and has another integration method and other random numbers:
 
 ```sh
 python3 jitter.py josaic
 ```
 
-| Line | Noise | Junctions passed | Independent solver | Josaic | Difference | Statistical error |
+| Line | Noise | Junctions passed | Python solver | Josaic | Difference | Statistical error |
 |---|---|---:|---:|---:|---:|---:|
 | JTL | thermal | 5 | 75.1 fs | 74.4 fs | -0.9 % | 0.7 % |
 | JTL | thermal | 10 | 104.8 fs | 104.2 fs | -0.6 % | 0.7 % |
@@ -240,7 +244,7 @@ python3 jitter.py josaic
 This is the result with 20,000 pulses (`--pulses 20000`). Without this option the script sends 4,000, which takes less than a minute on
 four cores and leaves a statistical error of 1.6%. The small differences in the unshunted line come from the finite timesteps of
 both programs. With finer steps they nearly vanish: with quantum noise, Josaic gives 95.9 fs after 20 junctions at 0.0125 ps
-and `.neb 20T`, and the other solver 96.7 fs at half its timestep.
+and `.neb 20T`, and the Python solver 96.7 fs at half its timestep.
 
 ### In every build
 
@@ -254,7 +258,7 @@ all solvers with each other: with the same seed they give the same noise.
   current as well. That is right for jitter and for switching that happens often. It is not right for very rare events in
   unshunted junctions, such as one error in 10¹² cycles. Real zero-point motion has no energy to give away, but the random
   current does push the phase over the barrier, so the rate comes out too high. With thermal noise alone it comes out too
-  low. Below \(hf_p/2\pi k\), where \(f_p\) is the plasma frequency, the phase of a real junction mostly tunnels through the
+  low. Below $hf_p/2\pi k$, where $f_p$ is the plasma frequency, the phase of a real junction mostly tunnels through the
   barrier instead of going over it: that is 2.5 K for 330 GHz (100 µA, 70 fF).
 - **Heating.** Every component has the temperature you give it. A shunt that carries a lot of power is warmer than
   4.2 K; give it its own `TEMP=`.
@@ -276,29 +280,29 @@ I1 out 0 NOISE(1p 0 1p)
 
 `NOISE(ASD TD TSTEP)` takes an amplitude spectral density in A/sqrt(Hz) for a
 current source, or V/sqrt(Hz) for a voltage source. `TD` defaults to zero.
-`TSTEP` sets the noise update interval, denoted by \(\Delta\). If omitted, it
+`TSTEP` sets the noise update interval, denoted by $\Delta$. If omitted, it
 is derived from `.NEB` as `1/(3*NEB)`. The interval is limited to at least the
-internal simulation timestep \(h\). The default `.NEB` is 1 THz; `.NEB` must
+internal simulation timestep $h$. The default `.NEB` is 1 THz; `.NEB` must
 be finite and positive. An explicit `TSTEP` overrides `.NEB` for that source.
 
 Independent Gaussian values at the update points have variance
 `ASD^2/(2*TSTEP)`. Values between updates are linearly interpolated. After the
 initial ramp, the time-averaged one-sided spectrum and total variance are
 
-\[
+```math
 S(f)=ASD^2\operatorname{sinc}^4(f\Delta),\qquad
 \overline{\operatorname{var}(x)}=\frac{ASD^2}{3\Delta},\qquad
 \operatorname{sinc}(z)=\frac{\sin(\pi z)}{\pi z}.
-\]
+```
 
-Thus the effective bandwidth is \(1/(3\Delta)\), with smooth rolloff rather
+Thus the effective bandwidth is $1/(3\Delta)$, with smooth rolloff rather
 than a rectangular cutoff. When the timestep floor applies, it becomes
-\(\min(NEB,1/(3h))\).
+$\min(NEB,1/(3h))$.
 
 Samples exactly at the update points have variance `ASD^2/(2*TSTEP)`;
-oversampling approaches the smaller time-averaged variance above. For \(K\)
+oversampling approaches the smaller time-averaged variance above. For $K$
 uniformly spaced samples per interval, starting at an update point, the expected
-sample variance is \(ASD^2(2/3+1/(3K^2))/(2\Delta)\). Setting \(h=\Delta\)
+sample variance is $ASD^2(2/3+1/(3K^2))/(2\Delta)$. Setting $h=\Delta$
 therefore does not establish noise accuracy. Resolve circuit dynamics and the
 interpolated waveform, discard startup, and check timestep refinement. Output
 sampling and FIR filtering are separate settings: downsampling can alias power

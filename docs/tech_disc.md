@@ -119,12 +119,12 @@ Lastly, a netlist requires a simulation command to be able to do work. Josaic on
 If the netlist has a `.temp` control, every resistor and every junction gets a current source in parallel that makes its thermal noise[^2]:
 
 
-$$
+```math
 I_n=\sqrt{\frac{4k_{B}T}{R}}
-$$
+```
 
 
-In this equation, `T` is the temperature provided by the `.temp` control in Kelvin, `R` is the resistance and \(k_{B}\) is the Boltzmann constant. This is the spectral amplitude of the source. The control `.option noise=` adds quantum noise, shot noise and the 1/f noise of the critical currents. The [noise guide](noise_sources.md) explains all of them.
+In this equation, `T` is the temperature provided by the `.temp` control in Kelvin, `R` is the resistance and $k_{B}$ is the Boltzmann constant. This is the spectral amplitude of the source. The control `.option noise=` adds quantum noise, shot noise and the 1/f noise of the critical currents. The [noise guide](noise_sources.md) explains all of them.
 
 It is important to note that subcircuits cannot contain a `.temp` command. A warning will be thrown and the command ignored.
 
@@ -179,12 +179,12 @@ In transient analysis many components have time dependent $(\frac{d}{dt})$ volta
 This method is expressed as:
 
 
-$$
-\left(\frac{dx}{dt}\right)_n = \frac{3}{2h}\left[x_n - \frac{4}{3}x_{n-1} + \frac{1}{3}x_{n−2}\right]
-$$
+```math
+\left(\frac{dx}{dt}\right)_n = \frac{3}{2h}\left[x_n - \frac{4}{3}x_{n-1} + \frac{1}{3}x_{n-2}\right]
+```
 
 
-With \(h​\) as the time difference or rather time step of the simulation. This method requires knowledge of 2 prior timesteps, indicated by \(n-1\) and \(n-2\). Though this method might seem like it requires extra computation for every component, it actually simplifies components that require differentials.
+With $h$ as the time difference or rather time step of the simulation. This method requires knowledge of 2 prior timesteps, indicated by $n-1$ and $n-2$. Though this method might seem like it requires extra computation for every component, it actually simplifies components that require differentials.
 
 We demonstrate this using the capacitor.
 
@@ -193,39 +193,39 @@ We demonstrate this using the capacitor.
 The capacitor above has a general equation to determine the current through it as:
 
 
-$$
+```math
 i_{C_{1}}(t) = C_{1}\frac{dv}{dt}
-$$
+```
 
 
 It is noted that this equation is time dependent and we therefore need to apply the BDF2 method:
 
 
-$$
+```math
 I_{C1} = \frac{3C_{1}}{2h}\left[V_{n}-\frac{4}{3}V_{n-1}+\frac{1}{3}V_{n-2}\right]
-$$
+```
 
 
 We note that the $V$ is the difference in voltage across the component and taken as $V_{1} - V_{2}$. We further expand the above equation to place values of the current time step on the left hand side (LHS) and all known values on the right hand side (RHS):
 
 
-$$
+```math
 \frac{3C_{1}}{2h}V_{n} - I_{C_{1}} = \frac{2C_{1}}{h}V_{n-1} - \frac{C_{1}}{2h}V_{n-2}
-$$
+```
 
-$$
+```math
 V_{n} - \frac{2h}{3C_{1}}I_{C_{1}} = \frac{2h}{3C_{1}}\frac{2C_{1}}{h}V_{n-1}-\frac{2h}{3C_{1}}\frac{C_{1}}{2h}V_{n-2}
-$$
+```
 
 
-$$
+```math
 V_{n} - \frac{2h}{3C_{1}}I_{C_{1}} = \frac{4}{3}V_{n-1}-\frac{1}{3}V_{n-2}
-$$
+```
 
 Which we can then write in matrix form as:
 
 
-$$
+```math
 \begin{bmatrix}
 0 & 0 & 1 \\
 0 & 0 & -1 \\
@@ -242,7 +242,7 @@ I_{C_{1}}
 0 \\
 \frac{4}{3}V_{n-1}-\frac{1}{3}V_{n-2}
 \end{bmatrix}
-$$
+```
 
 
 The matrix above is a generic stamp that we can place into the A matrix which describes the capacitor $C_{1}$.
@@ -252,48 +252,48 @@ The matrix above is a generic stamp that we can place into the A matrix which de
 First introduced in version 2.0, the ability to perform a simulation that calculates the nodal phase instead of voltage was implemented. This new analysis method is named the modified nodal phase analysis (MNPA) and utilizes the voltage-phase[^6] relationship seen below.
 
 
-$$
+```math
 v = \frac{\Phi_{0}}{2\pi}\frac{d\phi}{dt}
-$$
+```
 
 
 If this relationship is applied to all the component models found in Josaic we obtain the MNPA stamps, which allow us to solve the phase directly. As example we demonstrate this on the capacitor equation shown in the previous section.
 
 
-$$
+```math
 I_{C1} = \frac{3C_{1}}{2h}\left[\frac{\Phi_{0}}{2\pi}\frac{d\phi}{dt}-\frac{4}{3}\frac{\Phi_{0}}{2\pi}\frac{d\phi}{dt}_{n-1}+\frac{1}{3}\frac{\Phi_{0}}{2\pi}\frac{d\phi}{dt}_{n-2}\right]
-$$
+```
 
-$$
+```math
 I_{C1} = \frac{3C_{1}}{2h}\frac{\Phi_{0}}{2\pi}\left[\frac{d\phi}{dt}-\frac{4}{3}\frac{d\phi}{dt}_{n-1}+\frac{1}{3}\frac{d\phi}{dt}_{n-2}\right]
-$$
+```
 
-$$
+```math
 \frac{2h}{3C_{1}}\frac{2\pi}{\Phi_{0}}I_{C1} = \frac{d\phi}{dt}-\frac{4}{3}\frac{d\phi}{dt}_{n-1}+\frac{1}{3}\frac{d\phi}{dt}_{n-2}
-$$
+```
 
-$$
+```math
 \frac{2h}{3C_{1}}\frac{2\pi}{\Phi_{0}}I_{C1} = \frac{3}{2h}\left[\phi_n - \frac{4}{3}\phi_{n-1}+\frac{1}{3}\phi_{n-2}\right]-\frac{4}{3}\frac{3}{2h}\left[\phi_{n-1} - \frac{4}{3}\phi_{n-2}+\frac{1}{3}\phi_{n-3}\right]+\frac{1}{3}\frac{3}{2h}\left[\phi_{n-2} - \frac{4}{3}\phi_{n-3}+\frac{1}{3}\phi_{n-4}\right]
-$$
+```
 
-$$
+```math
 \frac{2h}{3C_{1}}\frac{2\pi}{\Phi_{0}}I_{C1} = \frac{3}{2h}\phi_n - \frac{2}{h}\phi_{n-1}-\frac{2}{h}\phi_{n-1}+\frac{1}{2h}\phi_{n-2} + \frac{8}{3h}\phi_{n-2}+\frac{1}{2h}\phi_{n-2}-\frac{2}{3h}\phi_{n-3} - \frac{2}{3h}\phi_{n-3}+\frac{1}{6h}\phi_{n-4}
-$$
+```
 
-$$
+```math
 \frac{2h}{3C_{1}}\frac{2\pi}{\Phi_{0}}I_{C1} = \frac{3}{2h}\phi_n - \frac{4}{h}\phi_{n-1} + \frac{22}{6h}\phi_{n-2}-\frac{4}{3h}\phi_{n-3}+\frac{1}{6h}\phi_{n-4}
-$$
+```
 
-$$
+```math
 \phi_n - \frac{4h^{2}}{9C_{1}}\frac{2\pi}{\Phi_{0}}I_{C1} = \frac{8}{3}\phi_{n-1} - \frac{22}{9}\phi_{n-2}+\frac{8}{9}\phi_{n-3}-\frac{1}{9}\phi_{n-4}
-$$
+```
 
 
 
 This can then be reduced to a component stamp as follows:
 
 
-$$
+```math
 \begin{bmatrix}
 0 & 0 & 1 \\
 0 & 0 & -1 \\
@@ -310,7 +310,7 @@ I_{C_{1}}
 0 \\
 \frac{8}{3}\phi_{n-1} - \frac{22}{9}\phi_{n-2}+\frac{8}{9}\phi_{n-3}-\frac{1}{9}\phi_{n-4}
 \end{bmatrix}
-$$
+```
 
 
 With this expansion it is shown, the capacitor requires up to 4 previous time step values to compute the current step.
@@ -336,7 +336,7 @@ This data structure consists of 3 vectors, namely the non-zero (nnz), the  colum
 As example to demonstrate this we use the following 5x5 matrix:
 
 
-$$
+```math
 \begin{bmatrix}
 		1 & 0 & 0 & 4 & 0\\
 		0 & 3 & 0 & 0 & 0 \\
@@ -344,23 +344,23 @@ $$
 		0& 4 & 0 & 5 & 0 \\
 		0 & 0 & 0 & 0 & 1
 	\end{bmatrix}
-$$
+```
 
 
 Storing this matrix in system memory would take up 25 numbers. If we were to convert this to CSR format we arrive at the following 3 vectors:
 
 
-$$
+```math
 nnz=\left[1, 4, 3, 1, 4, 5, 1\right]
-$$
+```
 
-$$
+```math
 ci=\left[0,3,1,2,1,3,4\right]
-$$
+```
 
-$$
+```math
 rp=\left[0,2,3,4,6,7\right]
-$$
+```
 
 This data structure only takes up 20 numbers to store. This does not seem much less than the 25 before, but this scales very significantly when working with very large circuits.
 

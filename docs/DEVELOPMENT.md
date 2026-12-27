@@ -199,4 +199,8 @@ build/documentation-env/bin/python -B tools/check_docs.py \
   --site-dir build/documentation --output artifacts/documentation/links.json
 ```
 
+Write equations so that both GitHub and this site show them: `$...$` within a line, with a space or
+punctuation around it, and a code block with the language `math` for an equation of its own. Within a line GitHub
+changes `\,`, `<` and `>`; use `\thinspace`, `\lt` and `\gt`.
+
 On Windows, the environment's executables are under `Scripts/` instead of `bin/`.
