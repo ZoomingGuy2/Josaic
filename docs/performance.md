@@ -120,9 +120,8 @@ Some circuits run with other methods. The section on the
 These times come from a build with GCC 16.2.1. The package takes the same time to within 3 %, and a quarter less in
 the last row, because it writes numbers faster.
 
-With `-A` the 4-bit adder runs on the block solver and takes 0.56 s at the timestep of its netlist.
 The block solver is faster if you build Josaic yourself with a recent GCC on Linux, because it then uses
-the vectorized sine of the system's math library: the same run took 0.24 s with GCC 16.2.1. The packages
+the vectorized sine of the system's math library: the 4-bit adder with `-A` and `-b` took 0.24 s with GCC 16.2.1, and 0.56 s with the package. The packages
 are built for older systems, which do not have it.
 
 ### Since version 0.0.4
@@ -175,11 +174,22 @@ independent sources and all kinds of automatic noise: thermal, quantum, shot and
 at least 1 fs, and explicit traces. Builds with GCC on Windows do not contain it. Controlled or random sources, nonlinear
 inductors, capacitors with `IC=`, gate-controlled and temperature-dependent
 junctions, `ICNOISE=` and voltage mode use the solvers described below.
-With `-A`/`--accuracy` so do circuits with a line whose delay is not a multiple of
-the timestep, and in any mode a run in which more than 200 junctions are beyond
-their gap voltage at once. `-V 1` reports the number of domains, the share of them
+So does a run in which more than 200 junctions are beyond their gap voltage at once. `-V 1` reports the number of domains, the share of them
 that was awake, or the reason why the solver was not used. `-b`/`--blocks` turns it
 off.
+
+With `-A`/`--accuracy` the delays of lines need not be whole steps. For a delay of more than one step the wave that
+arrives is interpolated between two steps, which takes hardly any time. A line shorter than a step connects its two
+ends within the step. The solver replaces it by equivalent branches: the inductance of the line between its ends, and its
+capacitance at each end, both with exactly the response of the interpolated line. Such lines no longer divide the circuit, so
+steps take longer. On one core of a cloud server, compared with rounded delays and with the block solver:
+
+| Circuit | Rounded | Exact (`-A`) | Exact on the block solver (`-A -b`) |
+|---|---:|---:|---:|
+| 4-bit Kogge–Stone adder, step 0.25 ps, all lines longer than a step | 0.11 s | 0.15 s | 0.21 s |
+| 3,488 AQFP gates on one clock line of short segments, step 0.03125 ps, 500 ps | 1.6 s | 5.1 s | 13.5 s |
+
+The second circuit is artificial, with the gates and the segment delays of the 32-bit AQFP adder.
 
 With `-j N`/`--threads N`, N threads share the work of every step. This helps long
 simulations of large circuits. The results are the same with any number of

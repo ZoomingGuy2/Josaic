@@ -54,7 +54,7 @@ Domains / groups / separators: 41 / 14 / 0
 or the reason why it could not be used, for example
 
 ```text
-Domain solver not used: line delay between steps
+Domain solver not used: controlled sources
 ```
 
 [What runs on a slower engine](not_supported.md#what-runs-on-a-slower-engine) explains these reasons.

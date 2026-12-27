@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `-A` (exact delays of transmission lines) runs on the fast solver, for any delay, also for lines shorter than a timestep. Such
+  circuits used the previous, slower solver before.
+- With `-A`, a circuit that already carries current at the first sample keeps the right flux in lines whose delay is not a multiple
+  of the timestep. Before, a small part of the first wave was lost, so currents and phases stayed slightly off for the whole run. Circuits
+  whose sources start at zero are not affected.
 - The [manual](https://zoomingguy2.github.io/Josaic/) is new: installing, a first simulation, guides with complete examples (gates, margins
   and yield, SQUIDs, AQFP, transmission lines, jitter, long runs, Python), and pages about options, messages, output files and what Josaic
   cannot do. All examples are in `docs/examples`, and a test runs them.

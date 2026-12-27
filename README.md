@@ -134,8 +134,8 @@ it suggests a better one. Two things help:
 
 - Choose a smaller timestep that divides your shortest delays. At 0.01 ps the outputs of the adder are
   typically within 0.03 ps of the right time, and Josaic needs 37 seconds for it.
-- Or add `-A`. Josaic then uses the exact delays at any timestep, but on its previous, slower
-  engine.
+- Or add `-A`. Josaic then uses the exact delays at any timestep, with the same fast engine. Each step takes
+  somewhat longer, up to about three times in a circuit like this one.
 
 All measurements are on the page [Accuracy](docs/accuracy.md).
 
@@ -276,9 +276,7 @@ cannot. The following run with older methods, which were still 1.3 to 2.2 times 
 - controlled sources, random sources such as `NOISE(…)`, nonlinear inductors and capacitors with `IC=`;
 - runs in which more than 200 junctions are above their gap voltage at the same time.
 
-`-A` runs on the previous engine if a line delay is not a multiple of the timestep. That is slower than the new one,
-but 4.5 times faster than JoSIM on the 4-bit adder. With `-V 1`, a line that starts with `Domains`
-shows that the new engine ran.
+With `-V 1`, a line that starts with `Domains` shows that the new engine ran.
 
 Also keep in mind:
 
