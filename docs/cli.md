@@ -39,7 +39,7 @@ very end of the line writes `output.csv`. The result can never replace the netli
 | Option | What it does |
 |---|---|
 | `-r`, `--reference` | Uses JoSIM's own method, without any shortcut. It is the slowest and the best one to compare with if a result looks wrong |
-| `-b`, `--blocks` | Uses the previous engine, which solves whole blocks of the circuit at once |
+| `-b`, `--blocks` | Uses the [previous engine](performance.md#block-solver) of Josaic, which is slower. Like `-r`, it is there to check a result |
 | `-c`, `--coupled-reduction` | For the previous engine: always eliminates coupled inductors. Otherwise Josaic decides. The fast engine ignores this option |
 | `-s [NAME]`, `--sanity [NAME]` | An experimental check of a netlist made of cells: does each node connect exactly two of them? With the name of a subcircuit it looks inside that one. Can be given several times |
 
