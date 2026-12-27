@@ -33,7 +33,8 @@ enum : unsigned {
 // J = k0 P0 + k1 P1 + k2 P2 + k3 P3 with P0 the newest phase. Two of the four are always related: k3 = -k2 / 8 for a
 // capacitance, and k1 = -k0 / 4 for a pure resistance.
 // What a tunnel junction keeps, in packets: the predicted phase and, for one and two steps ago, cos(phase / 2) - 1 and
-// sin(phase / 2); then the sums over the past, for each exponential one of the cosines and one of the sines.
+// sin(phase / 2); then the sums over the past, for each exponential one of the cosines and one of the sines. Complex exponentials
+// have two numbers per sum, those of the last two steps.
 struct TunnelSize {
     int complex = 0, real = 0;
     static constexpr int fixed = 5, constants = 5;
@@ -238,9 +239,11 @@ template <unsigned K> JOSIM_INLINE V with_drive(V J, const double* drive, const 
     if constexpr ((K & Driven) != 0) { return plus(J, mla(load(drive + 4), load(c->ramp), load(drive))); } else { return J; }
 }
 
-// The tunnel current at the predicted phase x, in units of Ic; z: see TunnelSize. The recurrence is that of
-// TunnelState::advance().
-JOSIM_INLINE V tunnel_current(const TunnelRow& row, V solved, V x, double* z) {
+// The tunnel current at the predicted phase x, in units of Ic; z: see TunnelSize. This is the recurrence of
+// TunnelState::advance(), but each pair of complex sums has the form of a second-order recurrence,
+//     w = u + p w1 + q w2,  contribution = g w + h w1,
+// which takes 4 operations instead of 6 and replaces one number instead of two. Odd: of the step, w1 is in the other place.
+template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const TunnelRow& row, V solved, V x, double* z) {
     // Cosine and sine of the last step belong to its predicted phase. What the solution changed is small enough for a
     // short series, which spares another sine and cosine.
     const V one = all(1.0), half = all(0.5), d = mul(half, minus(solved, load(z))), dd = mul(half, mul(d, d)), cube = mls(mul(all(1.0 / 3.0), dd), d, d);
@@ -249,23 +252,28 @@ JOSIM_INLINE V tunnel_current(const TunnelRow& row, V solved, V x, double* z) {
     const V cosine2 = load(z + 12), sine2 = load(z + 16);
     store(z, x); store(z + 12, cosine1); store(z + 16, sine1);
     const double* q = row.table;
-    V c = mla(load(q + 4), cosine1, load(q)), s = mul(load(q + 8), sine1);
+    V c = mla(load(q + 4), cosine1, load(q)), s = mul(load(q + 8), sine1), otherC = zero(), otherS = zero();
     const V cosine0 = load(q + 12), sine0 = load(q + 16);
     q += 4 * TunnelSize::constants;
     double* m = z + 4 * TunnelSize::fixed;
-    for (int k = row.size.complex; k--; q += 24, m += 16) {
-        const V a = load(q), b = load(q + 4), cr = load(m), ci = load(m + 4), sr = load(m + 8), si = load(m + 12);
-        const V CR = mls(b, ci, mla(a, cr, cosine2)), CI = mla(b, cr, mul(a, ci)), SR = mls(b, si, mla(a, sr, sine2)), SI = mla(b, sr, mul(a, si));
-        store(m, CR); store(m + 4, CI); store(m + 8, SR); store(m + 12, SI);
-        c = mls(load(q + 12), CI, mla(load(q + 8), CR, c));
-        s = mls(load(q + 20), SI, mla(load(q + 16), SR, s));
+    constexpr int now = Odd ? 4 : 0, last = 4 - now;
+    for (int k = Complex ? Complex : row.size.complex; k; --k, q += 24, m += 16) {
+        const V p = load(q), r = load(q + 4), a1 = load(m + last), b1 = load(m + 8 + last);
+        const V a = mla(p, a1, mla(r, load(m + now), cosine2)), b = mla(p, b1, mla(r, load(m + 8 + now), sine2));
+        store(m + now, a); store(m + 8 + now, b);
+        // Two sums in turn, because a single one would have to wait for itself.
+        const V cosines = mla(load(q + 8), a, mla(load(q + 12), a1, otherC)), sines = mla(load(q + 16), b, mla(load(q + 20), b1, otherS));
+        otherC = c; c = cosines;
+        otherS = s; s = sines;
     }
-    for (int k = row.size.real; k--; q += 12, m += 8) {
-        const V a = load(q), C = mla(a, load(m), cosine2), S = mla(a, load(m + 4), sine2);
-        store(m, C); store(m + 4, S);
-        c = mla(load(q + 4), C, c);
-        s = mla(load(q + 8), S, s);
+    for (int k = Complex ? Real : row.size.real; k; --k, q += 12, m += 8) {
+        const V p = load(q), a = mla(p, load(m), cosine2), b = mla(p, load(m + 4), sine2);
+        store(m, a); store(m + 4, b);
+        const V cosines = mla(load(q + 4), a, otherC), sines = mla(load(q + 8), b, otherS);
+        otherC = c; c = cosines;
+        otherS = s; s = sines;
     }
+    c = plus(c, otherC); s = plus(s, otherS);
     V sine, cosine;
     half_angle(x, sine, cosine);
     store(z + 4, cosine); store(z + 8, sine);
@@ -296,7 +304,8 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
             double* rest = z + (folded ? 20 : 16);
             if constexpr (tunnel) {
                 const TunnelRow& row = c->tunnel[static_cast<int>(q[16])];
-                wave = tunnel_current(row, p0, x, rest);
+                // The usual number of exponentials has a version of its own.
+                wave = row.size.complex == 5 && row.size.real == 3 ? tunnel_current<(Turn & 1) != 0, 5, 3>(row, p0, x, rest) : tunnel_current<(Turn & 1) != 0, 0, 0>(row, p0, x, rest);
                 rest += 4 * row.size.state();
             } else { wave = sine(x); }
             const V J = with_drive<K>(mls(load(q + 12), wave, linear), rest, c);

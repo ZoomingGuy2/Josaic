@@ -125,6 +125,9 @@ struct SimulationOptions {
     // Domains whose phases have settled to within this many radians are skipped
     // until something reaches them. Zero: every domain takes part in every step.
     double restTolerance = 1e-12;
+    // The same for circuits with microscopic tunnel junctions (LEVEL=3), unless restTolerance is larger. These
+    // remember the past for hundreds of picoseconds, and their model is accurate to about 0.1% only.
+    double tunnelRestTolerance = 1e-8;
     // Keep only the steps that the output files of a phase-mode run need.
     bool outputSamplesOnly = false;
 };

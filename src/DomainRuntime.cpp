@@ -298,7 +298,9 @@ class Engine {
                 for (size_t q = 0; q < t.complex.size(); ++q) {
                     const auto& e = t.complex[q];
                     double* p = to + 24 * q;
-                    for (const auto& x : {e.decay, e.cosine, e.sine}) { *p = x.real(); p[4] = x.imag(); p += 8; }
+                    p[0] = 2 * e.decay.real(); p[4] = -std::norm(e.decay);
+                    p[8] = e.cosine.real(); p[12] = -(e.cosine * std::conj(e.decay)).real();
+                    p[16] = e.sine.real(); p[20] = -(e.sine * std::conj(e.decay)).real();
                 }
                 to += 24 * size.complex;
                 for (size_t q = 0; q < t.real.size(); ++q) { const auto& e = t.real[q]; to[12 * q] = e.decay.real(); to[12 * q + 4] = e.cosine.real(); to[12 * q + 8] = e.sine.real(); }
@@ -1215,6 +1217,9 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
     request.h = stepSize_;
     request.steps = static_cast<size_t>(simSize_);
     request.restTolerance = options_.restTolerance;
+    if (request.restTolerance > 0 && std::any_of(c.junctionIndices.begin(), c.junctionIndices.end(), [&](const auto k) { return std::get<JJ>(c.devices[k]).tunnel_ != nullptr; })) {
+        request.restTolerance = std::max(request.restTolerance, options_.tunnelRestTolerance);
+    }
     if (startup_ && !quiet) { request.startup = static_cast<size_t>(startup_steps()); }
     if (!results.storedSteps.empty()) { request.stored = &results.storedSteps; }
 
