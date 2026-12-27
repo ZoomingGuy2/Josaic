@@ -94,6 +94,7 @@ add_library(
   src/JJ.cpp
   src/LineLoss.cpp
   src/Matrix.cpp
+  src/FileNames.cpp
   src/Misc.cpp
   src/Model.cpp
   src/Netlist.cpp

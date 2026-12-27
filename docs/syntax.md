@@ -230,8 +230,9 @@ The current of a current source flows from the first node through the source to 
 
 This source linearly interpolates amplitude values for every time point in the simulation between the specified amplitudes.
 
-Times must be finite, nonnegative and strictly increasing; amplitudes must be
-finite. The first amplitude can be nonzero. If the first time is positive,
+Times must be finite and nonnegative, and must not decrease; amplitudes must be
+finite. The same time twice is a jump, from that time on the later amplitude
+holds: `pwl(0 0 10p 0 10p 1m)`. The first amplitude can be nonzero. If the first time is positive,
 Josaic prepends time zero with that same amplitude and reports a warning.
 Negative first times are rejected. The final amplitude is held after the last
 point. PWL returns zero before time zero during startup; PWS holds its first
@@ -375,7 +376,7 @@ $f(t) = A_{1}+(A_{2}-A_{1})(1-e^{-\frac{t - T_{D1}}{\tau_{1}}})+(A_{1}-A_{2})(1-
 
 A source that generates a smooth, sinusoidally-interpolated waveform through a series of user-defined time/value points, similar to **pwl(...)** but using a sinusoidal spline between each adjacent pair of points instead of linear interpolation.
 
-Each point is specified as a time/value pair $(T_i, V_i)$. Time values **must be strictly increasing**.
+Each point is specified as a time/value pair $(T_i, V_i)$. Time values must not decrease. The same time twice is a jump to the later value.
 
 - For $t \lt T_0$, the output is held at $V_0$.
 - For $t \ge T_N$, the output is held at $V_N$.

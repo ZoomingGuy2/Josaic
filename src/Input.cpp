@@ -3,6 +3,7 @@
 
 #include "JoSIM/Input.hpp"
 
+#include "JoSIM/FileNames.hpp"
 #include "JoSIM/ProgressBar.hpp"
 #include "JoSIM/Rng.hpp"
 
@@ -67,15 +68,15 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
     // When the standard input is selected, "fileName" will be in the nullopt
     // state.
     if (fileName != std::nullopt) {
-        const auto path = std::filesystem::weakly_canonical(fileName.value());
+        const auto path = std::filesystem::weakly_canonical(FileNames::path(fileName.value()));
         for (const auto& ancestor : activeIncludes_) {
-            if (!ancestor.empty() && std::filesystem::equivalent(path, ancestor)) {
-                Errors::input_errors(InputErrors::CYCLIC_INCLUDE, path.string());
+            if (!ancestor.empty() && std::filesystem::equivalent(path, FileNames::path(ancestor))) {
+                Errors::input_errors(InputErrors::CYCLIC_INCLUDE, FileNames::text(path));
             }
         }
-        if (activeIncludes_.empty()) { fileParentPath = path.parent_path().string(); }
-        activeIncludes_.push_back(path.string());
-        Misc::unique_push(inputFiles, path.string());
+        if (activeIncludes_.empty()) { fileParentPath = FileNames::text(path.parent_path()); }
+        activeIncludes_.push_back(FileNames::text(path));
+        Misc::unique_push(inputFiles, FileNames::text(path));
     } else {
         // Keep stdin as the root context while reading included files.
         activeIncludes_.push_back("");
@@ -116,9 +117,9 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
                 std::string includeFile;
                 // If reading from a file
                 if (fileName) {
-                    includeFile = std::filesystem::path(fileName.value()).parent_path().append(tokens.at(1)).string();
+                    includeFile = FileNames::text(FileNames::path(fileName.value()).parent_path() / FileNames::path(tokens.at(1)));
                 } else {
-                    includeFile = std::filesystem::current_path().append(tokens.at(1)).string();
+                    includeFile = FileNames::text(std::filesystem::current_path() / FileNames::path(tokens.at(1)));
                 }
                 // Create a new LineInput variable for the included file
                 FileInput             file(includeFile);
@@ -135,11 +136,11 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
                     // Sanity check, if parent path of output file is empty then
                     // change path to input file path, otherwise file is written
                     // in executable location
-                    auto path = std::filesystem::path(tokens.at(1));
+                    auto path = FileNames::path(tokens.at(1));
                     if (!path.has_parent_path() && fileParentPath) {
-                        path = std::filesystem::path(fileParentPath.value()).append(tokens.at(1));
+                        path = FileNames::path(fileParentPath.value()) / path;
                     }
-                    output_files.emplace_back(OutputFile(path.string()));
+                    output_files.emplace_back(OutputFile(FileNames::text(path)));
                 }
                 fileLines.emplace_back(tokens);
                 // If the line contains a "END" statement
@@ -329,11 +330,12 @@ void Input::parse_input(string_o fileName) {
 }
 
 void Input::ensure_safe_output(const std::string& filename) const {
-    const auto output = std::filesystem::weakly_canonical(filename);
-    for (const auto& source : inputFiles) {
+    const auto output = std::filesystem::weakly_canonical(FileNames::path(filename));
+    for (const auto& name : inputFiles) {
+        const auto source = FileNames::path(name);
         std::error_code error;
         const bool equivalent = std::filesystem::equivalent(output, source, error);
-        if (output == std::filesystem::path(source) || (!error && equivalent)) {
+        if (output == source || (!error && equivalent)) {
             Errors::cli_errors(CLIErrors::INPUT_SAME_OUTPUT, filename);
         }
     }

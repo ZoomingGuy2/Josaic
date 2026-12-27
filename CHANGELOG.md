@@ -5,6 +5,12 @@
 - New [transmission lines with losses](docs/lossy_lines.md): `.model name ptl(...)`, and the name on the line, `T1 a 0 b 0 name Z0=5 TD=100p`.
   The metal follows the theory of Mattis and Bardeen, the insulator has a loss tangent, and the defaults are those of niobium with silicon dioxide at 4.2 K.
   With `.temp` the losses make noise. They run on the fast solver. Lines without such a model give the same results as before.
+- A junction with `PHI=PI` in a superconducting loop leaves the top of its potential by itself on the fast solver, as it did with `-b` and `-r`. Before, it
+  stayed at zero for the whole run if nothing else acted on it. In loops with little more than the smallest inductance for a spontaneous current
+  it stayed there with every solver, also in JoSIM. Circuits without `PHI` give the same results as before.
+- `PWL` and `PWS` sources accept the same time twice, as a jump: `pwl(0 0 10p 0 10p 1m)`. A time that decreases is still an error, and the message shows both times.
+- On Windows, netlists, included files, waveforms and output files can have any name and be in any folder, for example a Chinese one on an English Windows.
+  Programs that use Josaic as a library can pass names in UTF-8. Names in the code page of the system still work.
 
 ## 1.1.0
 

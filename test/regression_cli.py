@@ -1249,6 +1249,67 @@ class CliRegression(unittest.TestCase):
                 self.assertIn(result.returncode, (1, 255, 4294967295), result.stdout + result.stderr)
                 self.assertIsNone(rows)
 
+    def test_names_outside_the_code_page(self):
+        # An English Windows has no Chinese letters in its code page.
+        with tempfile.TemporaryDirectory(prefix="cli-", dir=pathlib.Path.cwd()) as tmp:
+            root = pathlib.Path(tmp) / "\u8d85\u5bfc \u7535\u8def"
+            root.mkdir()
+            files = {"\u7535\u8def.cir": ".model jj jj(rtype=0, icrit=0.1m, cap=0.03p, rn=10)\n"
+                                         "V1 n 0 CUS(\u6ce2\u5f62.dat 1p)\n.include \u90e8\u5206.inc\n.tran 1p 5p DST\n"
+                                         ".file \u7ed3\u679c.dat\n.print V(n)\n.iv jj 0.2m \u66f2\u7ebf.csv\n.end\n",
+                     "\u90e8\u5206.inc": "R1 n 0 1k\n", "\u6ce2\u5f62.dat": "1 2 3 4 5\n"}
+            for name, contents in files.items():
+                (root / name).write_text(contents, encoding="utf-8")
+            deck, wanted = root / "\u7535\u8def.cir", ["\u7ed3\u679c.dat", "\u66f2\u7ebf.csv"]
+            for folder, argument in ((root, deck.name), (root, str(deck)), (root.parent, str(deck))):
+                for output in ("\u8f93\u51fa.csv", "\u8f93\u51fa.raw"):
+                    with self.subTest(folder=folder, argument=argument, output=output):
+                        result = subprocess.run([str(BINARY), "-m", "-o", output, argument], cwd=folder, capture_output=True, timeout=30)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        for path in [folder / output, *(root / name for name in wanted)]:
+                            self.assertGreater(path.stat().st_size, 0, path)
+                            path.unlink()
+            result = subprocess.run([str(BINARY), "-m", "-o", deck.name, deck.name], cwd=root, capture_output=True, timeout=30)
+            self.assertNotEqual(result.returncode, 0, "the netlist would be overwritten")
+            missing = subprocess.run([str(BINARY), "-m", "\u6ca1\u6709.cir"], cwd=root, capture_output=True, timeout=30)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("\u6ca1\u6709.cir", missing.stderr.decode("utf-8"))
+
+    def test_pwl_jump(self):
+        for mode in ("0", "1"):
+            for solver in ((), ("-b",), ("-r",)):
+                with self.subTest(mode=mode, solver=solver):
+                    deck = "V1 N 0 PWL(0 0 3p 0 3p 1m 6p 1m 6p 0)\nR1 N 0 1k\n.tran 1p 9p DST\n.print V(N)\n"
+                    result, rows = self.run_deck(deck, extra=("-a", mode, *solver))
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    for time, value in rows[1:]:
+                        inside = 2.9e-12 < float(time) < 5.9e-12
+                        self.assertAlmostEqual(float(value), 1e-3 if inside else 0, delta=1e-9, msg=time)
+        result, rows = self.run_deck("V1 N 0 PWL(0 0 5p 1m 3p 0)\nR1 N 0 1k\n.tran 1p 9p DST\n.print V(N)\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("3P comes after 5P", result.stdout + result.stderr)
+
+    def test_pi_junction_falls(self):
+        # In a loop with more than 3.29 pH (Phi0 / 2 pi Ic) the phase of a pi junction with 0.1 mA leaves zero by itself, along
+        # the same way in every solver. Just above that it falls very slowly, and must not be taken for being at rest.
+        beta = 0.1e-3 / 3.291059757e-16
+        for inductance, resistance, stop in ((10, 16, "400p"), (4, 16, "400p"), (3.6, 2, "1200p"), (100, 16, "400p"), (3, 16, "400p")):
+            if inductance > 3.29:
+                low, high = 1e-3, math.pi
+                for _ in range(60):
+                    middle = (low + high) / 2
+                    if math.sin(middle) * beta * inductance * 1e-12 > middle: low = middle
+                    else: high = middle
+            else: low = 0
+            for sign in ("", "-"):
+                for solver in ((), ("-b",), ("-r",), ("-a", "0")):
+                    with self.subTest(inductance=inductance, sign=sign, solver=solver):
+                        deck = (f".model pj jj(rtype=1, vg=2.8m, cap=0.07p, r0={resistance}, rn={resistance}, icrit=0.1m, phi={sign}PI)\n"
+                                f"B1 1 0 pj\nL1 1 0 {inductance}p\n.tran 0.05p {stop} 0 1p\n.print phase B1\n")
+                        result, rows = self.run_deck(deck, extra=solver)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        self.assertAlmostEqual(float(rows[-1][1]), -low if sign else low, delta=1e-5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,7 @@
 #define JOSIM_LINEINPUT_HPP
 
 #include "JoSIM/Errors.hpp"
+#include "JoSIM/FileNames.hpp"
 
 #include <fstream>
 #include <iostream>
@@ -35,7 +36,7 @@ class FileInput : public LineInput {
 
   private:
     bool open(const std::string& file) {
-        file_.open(file, std::ios::in | std::ios::binary);
+        file_.open(FileNames::path(file), std::ios::in | std::ios::binary);
         if (!file_.is_open()) { Errors::input_errors(InputErrors::CANNOT_OPEN_FILE, file); }
         return true;
     }

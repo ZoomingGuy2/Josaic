@@ -4,8 +4,10 @@
 #define JOSIM_FILEOUTPUTTYPE_HPP
 
 #include "JoSIM/Errors.hpp"
+#include "JoSIM/FileNames.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 
 namespace JoSIM {
@@ -32,8 +34,8 @@ class OutputFile {
     FileOutputType type() { return type_; }
 
     void           type(std::string value) {
-        std::string ext = std::filesystem::path(value).extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(), ::toupper);
+        std::string ext = FileNames::text(FileNames::path(value).extension());
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
         if (ext.empty()) {
             type_ = FileOutputType::Raw;
         } else if (ext == ".CSV") {

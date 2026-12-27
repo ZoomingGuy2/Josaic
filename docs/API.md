@@ -64,6 +64,11 @@ the stream and clear its error state before reusing it.
 replacing them. If you fill `expNetlist` directly, also fill `inputFiles` for
 any source files that need this protection.
 
+On Windows, names of files are strings in UTF-8, so that they can have any letters.
+A name that is not valid UTF-8 is read in the code page of the system, as before.
+`FileNames::path` and `FileNames::text` convert between these strings and
+`std::filesystem::path`.
+
 ## Results and timestep changes
 
 `Simulation::results` contains the time axis and retained histories. Explicit

@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "JoSIM/IV.hpp"
+#include "JoSIM/FileNames.hpp"
 
 #include "JoSIM/Errors.hpp"
 #include "JoSIM/Misc.hpp"
@@ -73,11 +74,11 @@ void IV::setup_iv(const tokens_t& i, const Input& iObj) {
         Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, "IV STEP must be > 0: " + Misc::vector_to_string(i));
     }
     // Bare IV output names are relative to the main input file.
-    auto path = std::filesystem::path(i.at(3));
+    auto path = FileNames::path(i.at(3));
     if (!path.has_parent_path() && iObj.fileParentPath) {
-        path = std::filesystem::path(iObj.fileParentPath.value()).append(i.at(3));
+        path = FileNames::path(iObj.fileParentPath.value()) / path;
     }
-    iObj.ensure_safe_output(path.string());
+    iObj.ensure_safe_output(FileNames::text(path));
     // Create an input object for this simulation
     Input ivInp = iObj;
     ivInp.controls.clear();
@@ -131,7 +132,7 @@ void IV::setup_iv(const tokens_t& i, const Input& iObj) {
     ivInp.argMin  = true;
     std::vector<std::pair<double, double>> iv_data;
     iv_data   = generate_iv(maxC, currentIncrement, ivInp);
-    write_iv(iv_data, path.string());
+    write_iv(iv_data, FileNames::text(path));
 }
 
 std::vector<std::pair<double, double>> IV::generate_iv(double maxC, double currentIncrement, Input ivInp) {
@@ -207,16 +208,15 @@ std::pair<double, double> IV::do_simulate(Input& ivInp, Matrix& ivMat) {
 }
 
 void IV::write_iv(std::vector<std::pair<double, double>>& iv_data, const std::string& output_path) {
-    auto          path = std::filesystem::path(output_path);
-    std::ofstream outfile(path.string());
+    std::ofstream outfile(FileNames::path(output_path));
     outfile << std::setprecision(6);
     outfile << std::scientific;
     if (outfile.is_open()) {
         outfile << "V,I\n";
         for (auto i : iv_data) { outfile << i.first << "," << i.second << "\n"; }
         outfile.close();
-        if (!outfile) { Errors::output_errors(OutputErrors::WRITE_FAILED, path.string()); }
+        if (!outfile) { Errors::output_errors(OutputErrors::WRITE_FAILED, output_path); }
     } else {
-        Errors::output_errors(OutputErrors::CANNOT_OPEN_FILE, path.string());
+        Errors::output_errors(OutputErrors::CANNOT_OPEN_FILE, output_path);
     }
 }

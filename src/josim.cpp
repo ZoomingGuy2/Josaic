@@ -4,6 +4,7 @@
 #include "JoSIM/AnalysisType.hpp"
 #include "JoSIM/CliOptions.hpp"
 #include "JoSIM/Errors.hpp"
+#include "JoSIM/FileNames.hpp"
 #include "JoSIM/IV.hpp"
 #include "JoSIM/Input.hpp"
 #include "JoSIM/Matrix.hpp"
@@ -29,7 +30,10 @@ int main(int argc, const char** argv) {
         // Before anything. Display versioning info.
         CliOptions::version_info();
         // Parse input arguments for command line interface
-        auto  cli_options = CliOptions::parse(argc, argv);
+        const auto               names = FileNames::arguments(argc, argv);
+        std::vector<const char*> arguments;
+        for (const auto& name : names) { arguments.push_back(name.c_str()); }
+        auto  cli_options = CliOptions::parse(static_cast<int64_t>(arguments.size()), arguments.data());
         // Generate input object based on cli arguements
         Input iObj(cli_options);
         // Parse input file as specified by the cli arguments

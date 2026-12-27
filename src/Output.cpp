@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "JoSIM/Output.hpp"
+#include "JoSIM/FileNames.hpp"
 #include "NumberText.hpp"
 #include "OutputSamples.hpp"
 
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -463,7 +465,7 @@ void Output::format_csv_or_dat(const std::string& filename, const char& delimite
     for (auto i = 1; i < traces.size(); ++i) {
         if (traces.at(i).fileIndex == fIndex || fIndex == -1) { tIndices.emplace_back(i); }
     }
-    std::ofstream outfile(filename);
+    std::ofstream outfile(FileNames::path(filename));
     outfile << std::setprecision(15);
     if (outfile.is_open()) {
         for (auto i = 0; i < tIndices.size() - 1; ++i) { outfile << traces.at(tIndices.at(i)).name_ << delimiter; }
@@ -518,7 +520,7 @@ void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex
     // Variable to store the total number of points to be saved
     int64_t       loopsize = 0;
     // Opens an output stream with provided file name
-    std::ofstream outfile(filename);
+    std::ofstream outfile(FileNames::path(filename));
     // Set the output presicion
     outfile << std::setprecision(6);
     // Ensure that the file could be opened
@@ -526,7 +528,7 @@ void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex
         // If the traces are not empty
         if (!traces.empty()) {
             // Write the rawfile preamble
-            outfile << "Title: " << std::filesystem::path(filename).stem() << "\n";
+            outfile << "Title: " << std::quoted(FileNames::text(FileNames::path(filename).stem())) << "\n";
             std::time_t result = std::time(nullptr);
             outfile << "Date: " << std::asctime(std::localtime(&result));
             outfile << "Plotname: Transient Analysis\n";
