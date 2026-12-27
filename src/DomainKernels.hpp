@@ -99,9 +99,8 @@ namespace JoSIM::domains {
 
 // sin(x). The nearest multiple of pi is removed in one fused step, which leaves less error than the rounding already
 // present in x; an odd polynomial then covers [-pi/2, pi/2] to 1.6e-16.
-JOSIM_INLINE V sine(V x) {
-    const V magic = all(6755399441055744.0), t = mla(x, all(0.3183098861837907), magic), n = minus(t, magic);
-    const V r = mls(n, all(3.141592653589793), x), s = mul(r, r);
+JOSIM_INLINE V sine_near(V t, V r) { // r: x without that multiple, whose number is in t
+    const V s = mul(r, r);
     V p = mla(all(-7.373312128139531e-13), s, all(1.6048093034560196e-10));
     p = mla(p, s, all(-2.505188020760467e-08));
     p = mla(p, s, all(2.7557316599663514e-06));
@@ -109,6 +108,18 @@ JOSIM_INLINE V sine(V x) {
     p = mla(p, s, all(0.008333333333285524));
     p = mla(p, s, all(-0.16666666666666186));
     return flip_if_odd(mla(mul(p, s), r, r), t);
+}
+JOSIM_INLINE V sine(V x) {
+    const V magic = all(6755399441055744.0), t = mla(x, all(0.3183098861837907), magic), n = minus(t, magic);
+    return sine_near(t, mls(n, all(3.141592653589793), x));
+}
+// sin(x - offset) for a junction with PHI, which begins at the top of its potential if PHI is pi. There two tiny things
+// decide: the double closest to pi is not quite pi, so its sine is 1.2e-16 and not 0; and what rounding takes from a tiny x
+// has to be put back, or nothing pushes the junction further down.
+JOSIM_INLINE V sine(V x, V offset) {
+    const V d = minus(x, offset), lost = minus(x, plus(d, offset));
+    const V magic = all(6755399441055744.0), t = mla(d, all(0.3183098861837907), magic), n = minus(t, magic);
+    return sine_near(t, plus(mls(n, all(1.2246467991473532e-16), mls(n, all(3.141592653589793), d)), lost));
 }
 
 // Sine and cosine - 1 of x / 2.
@@ -328,7 +339,6 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
             store(current + leadAt, x);
             const V step = minus(p0, p1), ahead = minus(x, p0);
             motion = mla(step, step, mla(ahead, ahead, motion));
-            if constexpr (shifted) { x = minus(x, load(q + 16)); }
             const V linear = mla(load(q), p0, mla(load(q + 4), p1, mul(load(q + 8), mls(p3, all(0.125), p2))));
             V wave;
             double* rest = z + (folded ? 20 : 16);
@@ -337,7 +347,7 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
                 // The usual number of exponentials has a version of its own.
                 wave = row.size.complex == 5 && row.size.real == 3 ? tunnel_current<(Turn & 1) != 0, 5, 3>(row, p0, x, rest) : tunnel_current<(Turn & 1) != 0, 0, 0>(row, p0, x, rest);
                 rest += 4 * row.size.state();
-            } else { wave = sine(x); }
+            } else if constexpr (shifted) { wave = sine(x, load(q + 16)); } else { wave = sine(x); }
             const V J = with_drive<K>(mls(load(q + 12), wave, linear), rest, c);
             if constexpr (folded) { store(z + 16, J); }
             q += shifted || tunnel ? 20 : 16;

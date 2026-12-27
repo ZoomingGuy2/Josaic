@@ -7,6 +7,7 @@
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/NodalReduction.hpp"
 #include "JoSIM/NumericChecks.hpp"
+#include "JoSIM/PhaseOffset.hpp"
 #include "JoSIM/ProgressBar.hpp"
 #include "JoSIM/SymmetricSolve.hpp"
 #include "JoSIM/SymbolicCache.hpp"
@@ -852,6 +853,7 @@ struct Block {
             };
             const auto finish=[&](detail::Junction& junction,double sine) {
                 auto& d=junction.d;
+                sine=detail::offset_sine(sine,d.phi0,d.offset);
                 const double supercurrent=d.critical*(d.harmonic*sine);
                 const double cap1=lean?junction.cap1:((2.0*d.capacitance)/h);
                 const double cap2=lean?junction.cap2:(d.capacitance/(2.0*h));

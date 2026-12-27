@@ -5,6 +5,7 @@
 
 #include "JoSIM/CompactDevices.hpp"
 #include "JoSIM/Constants.hpp"
+#include "JoSIM/PhaseOffset.hpp"
 
 #include <array>
 #include <cmath>
@@ -51,6 +52,7 @@ struct JunctionModel {
     double critical,harmonic,offset,cap1,cap2;
     double lower,upper,transitionCurrent,subgap,transition,normal;
     bool variableResistance;
+    double offsetCosine=std::cos(offset);
 };
 
 // Each lane owns one junction and the histories used by the scalar kernel.
@@ -114,7 +116,7 @@ struct alignas(32) JunctionPacket {
     // the phase recurrence. Uncondensed blocks keep the directly solved state.
     template<bool DeriveVoltage>
     __attribute__((target("avx2")))
-    bool prepare(const double* previous,double* rhs,double* nz,__m256d& angles,
+    bool prepare(const double* previous,double* rhs,double* nz,__m256d& angles,__m256d& lost,
                  double advance,bool checkAdvance,bool& changed,const JunctionModel& model) {
         const auto newPn1=_mm256_sub_pd(read_four(previous,positive,positiveRead),
                                        read_four(previous,negative,negativeRead));
@@ -148,7 +150,13 @@ struct alignas(32) JunctionPacket {
         _mm256_storeu_pd(pn2.data(),newPn1);
         _mm256_storeu_pd(vn1.data(),newVn1);
         _mm256_storeu_pd(vn3.data(),lastVn2);
-        angles=_mm256_sub_pd(phi,_mm256_set1_pd(model.offset));
+        const auto offset=_mm256_set1_pd(model.offset);
+        angles=_mm256_sub_pd(phi,offset);
+        if(model.offset!=0.0) { // see PhaseOffset.hpp; so close to zero the cosine is that of the offset
+            const auto small=_mm256_cmp_pd(_mm256_andnot_pd(negativeSign,phi),_mm256_set1_pd(smallPhase),_CMP_LT_OQ);
+            lost=_mm256_and_pd(small,_mm256_mul_pd(_mm256_sub_pd(phi,_mm256_add_pd(angles,offset)),
+                                                   _mm256_set1_pd(model.offsetCosine)));
+        }
         if (variableContiguous) {
             _mm256_storeu_pd(rhs+variable[0],phaseHistory);
         } else {
@@ -222,10 +230,10 @@ inline bool advance_junction_packets_impl(JunctionPacket* packets,size_t count,c
                                           bool& changed,const JunctionModel* models) {
     const auto sign=_mm256_set1_pd(-0.0),limit=_mm256_set1_pd(1e6);
     for (size_t k=0;k<count;++k) {
-        __m256d angles;
+        __m256d angles,lost=_mm256_setzero_pd();
         auto& packet=packets[k];
         const auto& model=models[packet.modelIndex];
-        if (!packet.template prepare<DeriveVoltage>(previous,rhs,nz,angles,advance,checkAdvance,changed,model)) { return false; }
+        if (!packet.template prepare<DeriveVoltage>(previous,rhs,nz,angles,lost,advance,checkAdvance,changed,model)) { return false; }
         const auto ordinary=_mm256_cmp_pd(_mm256_andnot_pd(sign,angles),limit,_CMP_LT_OQ);
         __m256d values;
         if (_mm256_movemask_pd(ordinary)==15) { values=_ZGVdN4v_sin(angles); }
@@ -235,6 +243,7 @@ inline bool advance_junction_packets_impl(JunctionPacket* packets,size_t count,c
             for (auto& lane:lanes) { lane=std::sin(lane); }
             values=_mm256_load_pd(lanes);
         }
+        if (model.offset!=0.0) { values=_mm256_add_pd(values,lost); }
         packet.finish(rhs,values,model);
     }
     return true;
