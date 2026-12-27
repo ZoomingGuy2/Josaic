@@ -328,7 +328,7 @@ if(BUILD_TESTING)
     # Scope DLL discovery to these test processes; do not alter the host PATH.
     set(josim_test_path "$<TARGET_FILE_DIR:josim>;$ENV{PATH}")
     string(REPLACE ";" "\\;" josim_test_path "${josim_test_path}")
-    set_tests_properties(regression::library regression::functions regression::noise regression::noise_formulas regression::noise_settings regression::tunnel_theory regression::tunnel_noise regression::tunnel_solvers regression::junction_numerics regression::structure regression::domains regression::blocks regression::nodal
+    set_tests_properties(regression::library regression::functions regression::noise regression::noise_formulas regression::noise_settings regression::tunnel_theory regression::tunnel_noise regression::tunnel_solvers regression::line_loss_theory regression::line_loss_noise regression::line_loss_solvers regression::junction_numerics regression::structure regression::domains regression::blocks regression::nodal
       PROPERTIES ENVIRONMENT "PATH=${josim_test_path}")
   endif()
 endif()
