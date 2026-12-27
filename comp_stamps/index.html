@@ -1430,6 +1430,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tunnel_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microscopic tunnel junctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2543,10 +2571,10 @@ I_{R_{1}}
 \]</div>
 <p>This equation will now require the application of the BDF2 method:</p>
 <div class="arithmatex">\[
-\frac{\Phi_{0}}{2\pi R_{1}}\frac{3}{2h}\left[\phi_n - \frac{4}{3}\phi_{n-1} + \frac{1}{3}\phi_{n−2}\right] = {I_{R_{1}}}
+\frac{\Phi_{0}}{2\pi R_{1}}\frac{3}{2h}\left[\phi_n - \frac{4}{3}\phi_{n-1} + \frac{1}{3}\phi_{n-2}\right] = {I_{R_{1}}}
 \]</div>
 <div class="arithmatex">\[
-\phi_n - \frac{2\pi R_{1}}{\Phi_0}\frac{2h}{3}I_{R_{1}} =\frac{4}{3}\phi_{n-1} - \frac{1}{3}\phi_{n−2}
+\phi_n - \frac{2\pi R_{1}}{\Phi_0}\frac{2h}{3}I_{R_{1}} =\frac{4}{3}\phi_{n-1} - \frac{1}{3}\phi_{n-2}
 \]</div>
 <p>This allows us to create a phase resistor matrix stamp as:</p>
 <div class="arithmatex">\[
@@ -2563,7 +2591,7 @@ I_{R_{1}}
 \begin{bmatrix}
 0\\
 0 \\  
-\frac{4}{3}\phi_{n-1} - \frac{1}{3}\phi_{n−2}
+\frac{4}{3}\phi_{n-1} - \frac{1}{3}\phi_{n-2}
 \end{bmatrix}
 \]</div>
 <h3 id="inductor">Inductor<a class="headerlink" href="#inductor" title="Permanent link">&para;</a></h3>
@@ -2705,7 +2733,7 @@ I_c\sin\phi = \frac{\pi\Delta}{2eR_N}\frac{\sin{\phi}}{\sqrt{1 - \overline{D}\si
 \]</div>
 <p>This equation introduces temperature dependence within the junction model through <span class="arithmatex">\(\Delta\)</span>:</p>
 <div class="arithmatex">\[
-\Delta_0 = 1.76k_BT_c​
+\Delta_0 = 1.76k_BT_c
 \]</div>
 <div class="arithmatex">\[
 \Delta = \Delta_0\sqrt{\cos\left[\frac{\pi}{2}\left(\frac{T}{T_c}\right)^2\right]}
@@ -2844,10 +2872,10 @@ I_{\phi}
 <p>At present we model the transmission line as an ideal element without any losses. We will in future implement a more accurate model of the transmission line.</p>
 <p>The equations that govern this lossless transmission line are:</p>
 <div class="arithmatex">\[
-V_1(t) = Z_{0}I_{T_{1}} + Z_{0}I_{T_{2}}(t − T_{D}) + V_2(t − T_{D})
+V_1(t) = Z_{0}I_{T_{1}} + Z_{0}I_{T_{2}}(t - T_{D}) + V_2(t - T_{D})
 \]</div>
 <div class="arithmatex">\[
-V_2(t) = Z_{0}I_{T_{2}} + Z_{0}I_{T_{1}}(t − T_{D}) + V_1(t − T_{D})
+V_2(t) = Z_{0}I_{T_{2}} + Z_{0}I_{T_{1}}(t - T_{D}) + V_1(t - T_{D})
 \]</div>
 <p>which leads to</p>
 <div class="arithmatex">\[
@@ -2902,7 +2930,7 @@ Z_{0}(I_{T_{1}})_{n-k} + (V_{1})_{n-k}
 (\phi_{1})_{n} - \frac{2h}{3}\frac{2}{h}(\phi_{1})_{n-1} + \frac{2h}{3}\frac{1}{2h}(\phi_{1})_{n-2} = \frac{2h}{3}\frac{2\pi}{\Phi_{0}}Z_{0}(I_{T_{1}})_{n} + \frac{2h}{3}\frac{2\pi}{\Phi_{0}}Z_{0}(I_{T_{2}})_{n-k} + \frac{2h}{3}\frac{3}{2h}(\phi_{2})_{n-k} - \frac{2h}{3}\frac{2}{h}(\phi_{2})_{n-k-1} + \frac{2h}{3}\frac{1}{2h}(\phi_{2})_{n-k-2}
 \]</div>
 <div class="arithmatex">\[
-(\phi_{1})_{n} - \frac{4}{3}(\phi_{1})_{n-1} + \frac{1}{3}(\phi_{1})_{n-2} = \frac{2\pi}{\Phi_{0}}\frac{2h}{3}Z_{0}(I_{T_{1}})_{n} + \frac{2\pi}{\Phi_{0}}\frac{2h}{3}Z_{0}(I_{T_{2}})_{n-k} + (\phi_{2})_{n-k} - \frac{4}{3}(\phi_{2})_{n-k-1} + \frac{1}{3}(\phi_{2})_{n-k-2} \\
+(\phi_{1})_{n} - \frac{4}{3}(\phi_{1})_{n-1} + \frac{1}{3}(\phi_{1})_{n-2} = \frac{2\pi}{\Phi_{0}}\frac{2h}{3}Z_{0}(I_{T_{1}})_{n} + \frac{2\pi}{\Phi_{0}}\frac{2h}{3}Z_{0}(I_{T_{2}})_{n-k} + (\phi_{2})_{n-k} - \frac{4}{3}(\phi_{2})_{n-k-1} + \frac{1}{3}(\phi_{2})_{n-k-2} 
 \]</div>
 <p>Simplifying this equation results in:</p>
 <div class="arithmatex">\[

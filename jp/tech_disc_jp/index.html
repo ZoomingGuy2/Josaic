@@ -1430,6 +1430,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tunnel_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microscopic tunnel junctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -3296,7 +3324,7 @@ R01         2           0           2
 <div class="arithmatex">\[
 I_n=\sqrt{\frac{4k_{B}T}{R}}
 \]</div>
-<p>この式では、<code>T</code>は<code>.temp</code>コントロールから指定できるケルビン単位での温度であり、<code>R</code>は抵抗で<span class="arithmatex">\(k_{B}\)</span> はボルツマン定数です。この式はノイズ源に対してノイズのスペクトル振幅を与えます。さらなる情報については<a href="../syntax_jp/#noise">ノイズ</a>に、そして文法に関しては文法ガイドに書かれています。</p>
+<p>この式では、<code>T</code>は<code>.temp</code>コントロールから指定できるケルビン単位での温度であり、<code>R</code>は抵抗で <span class="arithmatex">\(k_{B}\)</span> はボルツマン定数です。この式はノイズ源に対してノイズのスペクトル振幅を与えます。さらなる情報については<a href="../syntax_jp/#noise">ノイズ</a>に、そして文法に関しては文法ガイドに書かれています。</p>
 <p>コマンドはサブサーキットに含めることは出来ないことに注意が必要です。警告が発生し、コマンドは無視されます。</p>
 <h2 id="_10">行列の作成<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
 <p>行列を作成するプロセスは以下の概要の図に示されたステップを辿ります。</p>
@@ -3332,12 +3360,12 @@ I_n=\sqrt{\frac{4k_{B}T}{R}}
 <p>この欠点より、ノード電圧に加えブランチ電流を計算できるようにした、先の発展形のとしてのmodified nodal analysis (MNA)<sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup>が作られました。したがってインダクタや超伝導のジョセフソン接合を大規模に使用するため我々はJoSIM中で一次方程式の集合を作ってMNA法を使用しています。</p>
 <p>MNA法の便利な特徴は全ての素子をスタンプと呼ばれる部分行列によって表せることです。全てのスタンプの総和は<strong>A</strong>となり、一次方程式を解くためには<strong>x</strong>と<strong>b</strong>行列も必要です。スタンプについては今後のサブセクションで議論されます。</p>
 <h4 id="_12">後体微分法<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h4>
-<p>トランジェント解析では多くの素子は時間依存性<span class="arithmatex">\((\frac{d}{dt})\)</span>の電圧か電流の値を持っています。こういった微分は簡単には解くことが出来ず、前のステップの値が与えられている、あるタイミングでの値を近似するためには特別なテクニックが必要になります。そのための一つの方法が後体微分法(BDF)<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>です。これは線形多段法であり、回路解析のアプリケーションとしては、BDF2法（二次）が最も安定であると考えられています。</p>
+<p>トランジェント解析では多くの素子は時間依存性 <span class="arithmatex">\((\frac{d}{dt})\)</span> の電圧か電流の値を持っています。こういった微分は簡単には解くことが出来ず、前のステップの値が与えられている、あるタイミングでの値を近似するためには特別なテクニックが必要になります。そのための一つの方法が後体微分法(BDF)<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>です。これは線形多段法であり、回路解析のアプリケーションとしては、BDF2法（二次）が最も安定であると考えられています。</p>
 <p>この方法は以下のように表されます：</p>
 <div class="arithmatex">\[
-\left(\frac{dx}{dt}\right)_n = \frac{3}{2h}\left[x_n - \frac{4}{3}x_{n-1} + \frac{1}{3}x_{n−2}\right]
+\left(\frac{dx}{dt}\right)_n = \frac{3}{2h}\left[x_n - \frac{4}{3}x_{n-1} + \frac{1}{3}x_{n-2}\right]
 \]</div>
-<p>ここで<span class="arithmatex">\(h​\)</span>は時間微分、より正確にはシミュレーションのタイムステップです。この方法では<span class="arithmatex">\(n-1\)</span>と<span class="arithmatex">\(n-2\)</span>によって示される、2つ前までのタイムステップを知っている必要があります。この方法を使うと全素子に対して余計な計算が必要に見えますが、実際は微分が必要な素子を簡単化しています。</p>
+<p>ここで <span class="arithmatex">\(h\)</span> は時間微分、より正確にはシミュレーションのタイムステップです。この方法では <span class="arithmatex">\(n-1\)</span> と <span class="arithmatex">\(n-2\)</span> によって示される、2つ前までのタイムステップを知っている必要があります。この方法を使うと全素子に対して余計な計算が必要に見えますが、実際は微分が必要な素子を簡単化しています。</p>
 <p>キャパシタを使って例を示します。</p>
 <div style="text-align:center;"><img src="../../img/josim_capacitor.svg" alt="Basic Capacitor Element" style="width:400px;" /></div>
 
@@ -3349,7 +3377,7 @@ i_{C_{1}}(t) = C_{1}\frac{dv}{dt}
 <div class="arithmatex">\[
 I_{C1} = \frac{3C_{1}}{2h}\left[V_{n}-\frac{4}{3}V_{n-1}+\frac{1}{3}V_{n-2}\right]
 \]</div>
-<p>ここで<span class="arithmatex">\(V\)</span>は素子での電圧の差であり<span class="arithmatex">\(V_{1} - V_{2}\)</span>であることに注意します。ここでさらに現在のタイムステップを左辺(LHS)に置き、既知の値を右辺(RHS)に置くため式を展開します：</p>
+<p>ここで <span class="arithmatex">\(V\)</span> は素子での電圧の差であり <span class="arithmatex">\(V_{1} - V_{2}\)</span> であることに注意します。ここでさらに現在のタイムステップを左辺(LHS)に置き、既知の値を右辺(RHS)に置くため式を展開します：</p>
 <div class="arithmatex">\[
 \frac{3C_{1}}{2h}V_{n} - I_{C_{1}} = \frac{2C_{1}}{h}V_{n-1} - \frac{C_{1}}{2h}V_{n-2}
 \]</div>
@@ -3378,7 +3406,7 @@ I_{C_{1}}
 \frac{4}{3}V_{n-1}-\frac{1}{3}V_{n-2}
 \end{bmatrix}
 \]</div>
-<p>上の行列はキャパシタ<span class="arithmatex">\(C_{1}\)</span>を記述するものとして見なすことができる一般的なスタンプとなっています。</p>
+<p>上の行列はキャパシタ <span class="arithmatex">\(C_{1}\)</span> を記述するものとして見なすことができる一般的なスタンプとなっています。</p>
 <h4 id="modified-nodal-phase-analysis">Modified nodal phase analysis<a class="headerlink" href="#modified-nodal-phase-analysis" title="Permanent link">&para;</a></h4>
 <p>バージョン2.0で初めて導入され、電圧ではなくノード位相を計算するシミュレーションを行うことができます。この新しい解析法は modified nodal phase analysis (MNPA)と呼ばれ、以下で見られるように電圧-位相<sup id="fnref:6"><a class="footnote-ref" href="#fn:6">6</a></sup>関係を利用しています。</p>
 <div class="arithmatex">\[

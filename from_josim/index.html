@@ -1504,6 +1504,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tunnel_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microscopic tunnel junctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2302,9 +2330,10 @@ instead of <code>josim-cli</code>. Both programs can be installed side by side. 
 <li><strong>Mistakes in a netlist</strong> that used to go unnoticed are reported, such as <a href="../messages/#words-without-effect">words without effect</a> or an impossible
   coupling factor.</li>
 <li><strong><code>-j</code></strong> shares a long simulation of a large circuit among <a href="../cli/#calculation">several threads</a>.</li>
+<li><strong>Two more junction models:</strong> a <a href="../model_limits/#smooth-gap">smooth gap</a> and the <a href="../tunnel_junctions/">microscopic theory</a> of the tunnel current.</li>
 <li><strong>More kinds of noise:</strong> quantum noise, shot noise and 1/f noise, with <a href="../noise_sources/">one more line</a> in the netlist.</li>
 </ul>
-<p>The last three and the warnings about noise settings are newer than version 1.0.0; until the next release,
+<p>The last four and the warnings about noise settings are newer than version 1.0.0; until the next release,
 <a href="../install/#build-it-yourself">build Josaic yourself</a> to use them.</p>
 <p>The old options <code>-p</code> and <code>-x</code> do not exist any more. If you come from JoSIM 3.0 or older, <a href="../compatibility/">Updating</a> lists what
 changed since then.</p>
@@ -2351,7 +2380,11 @@ There is no <code>.measure</code>, no <code>.dc</code> or <code>.ac</code> and n
 </tr>
 <tr>
 <td><code>rtype=</code> 0 to 4</td>
-<td><code>rtype=</code> 0 or 1. The parameters <code>cct</code> and <code>icon</code> are ignored with a warning, like all unknown ones</td>
+<td><code>rtype=</code> 0, 1 or 2, with the <a href="../model_limits/#smooth-gap">same smooth curve</a> for 2. The parameters <code>cct</code> and <code>icon</code> are ignored with a warning, like all unknown ones</td>
+</tr>
+<tr>
+<td><code>level=3</code>, the tunnel junction model</td>
+<td><code>level=3</code> too, but <a href="../tunnel_junctions/#parameters-for-wrspice">the parameters differ</a></td>
 </tr>
 <tr>
 <td>Values that the model line leaves out</td>

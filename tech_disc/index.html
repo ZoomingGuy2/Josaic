@@ -1430,6 +1430,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tunnel_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microscopic tunnel junctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -3013,9 +3041,9 @@ I_n=\sqrt{\frac{4k_{B}T}{R}}
 <p>In transient analysis many components have time dependent <span class="arithmatex">\((\frac{d}{dt})\)</span> voltage or current values. These differentials are not easily solvable and require special techniques to approximate the value at the requested time given previous time values. One such method is the backward differential formula (BDF)<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup>, which is a linear multistep method. Josaic uses the second-order BDF2 relation below. Stability and accuracy still depend on the circuit, model and chosen step.</p>
 <p>This method is expressed as:</p>
 <div class="arithmatex">\[
-\left(\frac{dx}{dt}\right)_n = \frac{3}{2h}\left[x_n - \frac{4}{3}x_{n-1} + \frac{1}{3}x_{n−2}\right]
+\left(\frac{dx}{dt}\right)_n = \frac{3}{2h}\left[x_n - \frac{4}{3}x_{n-1} + \frac{1}{3}x_{n-2}\right]
 \]</div>
-<p>With <span class="arithmatex">\(h​\)</span> as the time difference or rather time step of the simulation. This method requires knowledge of 2 prior timesteps, indicated by <span class="arithmatex">\(n-1\)</span> and <span class="arithmatex">\(n-2\)</span>. Though this method might seem like it requires extra computation for every component, it actually simplifies components that require differentials.</p>
+<p>With <span class="arithmatex">\(h\)</span> as the time difference or rather time step of the simulation. This method requires knowledge of 2 prior timesteps, indicated by <span class="arithmatex">\(n-1\)</span> and <span class="arithmatex">\(n-2\)</span>. Though this method might seem like it requires extra computation for every component, it actually simplifies components that require differentials.</p>
 <p>We demonstrate this using the capacitor.</p>
 <div style="text-align:center;"><img src="../img/josim_capacitor.svg" alt="Basic Capacitor Element" style="width:400px;" /></div>
 

@@ -1457,6 +1457,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#smooth-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Smooth gap (RTYPE=2)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#capacitor-voltage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1541,6 +1552,34 @@
     
   
     Junctions with a gate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tunnel_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microscopic tunnel junctions
   
 
     
@@ -2308,6 +2347,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#smooth-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Smooth gap (RTYPE=2)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#capacitor-voltage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2387,7 +2437,7 @@
 
 <h1 id="initial-states-and-model-parameters">Initial states and model parameters<a class="headerlink" href="#initial-states-and-model-parameters" title="Permanent link">&para;</a></h1>
 <h2 id="model-domains">Junction model domains<a class="headerlink" href="#model-domains" title="Permanent link">&para;</a></h2>
-<p>Model values must be finite. RTYPE is exactly 0 or 1; RN, R0, DELV, ICFCT,
+<p>Model values must be finite. RTYPE is exactly 0, 1 or 2; RN, R0, DELV, ICFCT,
 GWIDTH and TC are positive. C can be zero. D is in [0,1]. The ordinary sinusoidal
 model permits signed or zero Ic. The temperature-dependent CPR additionally
 requires positive Ic and <code>0&lt;=T&lt;TC</code>. Effective junction area must be positive;
@@ -2405,6 +2455,25 @@ with the chosen RN and C, without enabling that temperature-dependent CPR.
 Instance <code>TEMP=</code>/global <code>.temp</code> controls thermal noise separately; it does not
 create a temperature trajectory or automatically switch superconductivity at Tc.</p>
 <p>An invalid model or non-finite solved state stops the simulation with an error.</p>
+<h2 id="smooth-gap">Smooth gap (<code>RTYPE=2</code>)<a class="headerlink" href="#smooth-gap" title="Permanent link">&para;</a></h2>
+<p>With <code>RTYPE=1</code> the quasiparticle current consists of three straight lines: the subgap leakage V/R0, the
+transition of width DELV, and V/RN. <code>RTYPE=2</code> replaces them by one smooth curve, for V ≥ 0</p>
+<div class="arithmatex">\[I(V)=[1-f(V)]\frac{V}{R_0}+f(V)\left[\frac{V}{R_N}-\frac{1-ICFCT}{2}\frac{V_g}{R_N}\right],\qquad f(V)=\frac{1}{1+e^{-2(V-V_g)/DELV}}\]</div>
+<p>and the opposite for V &lt; 0.</p>
+<div class="highlight"><pre><span></span><code>.model jj1 jj(rtype=2, vg=2.8m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16)
+</code></pre></div>
+<ul>
+<li>This is the curve of <code>RTYPE=2</code> in WRspice: measured with version 4.3.25 between 0 and 4 mV, its current differs
+  by less than 0.5 µA at 100 µA critical current, which is the resolution of the voltage steps.</li>
+<li>Far above the gap the current runs parallel to V/RN and a little below it. With <code>RTYPE=1</code> it is V/RN there.</li>
+<li>DELV must not exceed a tenth of VG. More than 7·DELV below the gap the smooth part is under 10⁻⁶ and is left out, so
+  a circuit whose junctions stay below runs as fast as with <code>RTYPE=1</code>, and gives the same result.</li>
+<li>Each step uses the tangent of the curve at the predicted voltage. A step should be short against the time a junction
+  takes to cross the gap.</li>
+<li>The noise of such a junction is that of its current, I/V instead of the slope of the curve. Shot noise works too.</li>
+<li>JoSIM up to 2.7 accepted <code>RTYPE=2</code>, but it then ignored the gap and kept V/R0 at every voltage. Later versions reject
+  it. A netlist that relied on this gets the same with <code>RTYPE=0</code> and RN set to its R0.</li>
+</ul>
 <h2 id="capacitor-voltage">Capacitor voltage (#109)<a class="headerlink" href="#capacitor-voltage" title="Permanent link">&para;</a></h2>
 <p>Set <code>IC=</code> on a capacitor to specify its voltage at physical time zero, in volts.
 The sign is <code>V(positive terminal)-V(negative terminal)</code>. Use <code>DST</code> on <code>.TRAN</code>

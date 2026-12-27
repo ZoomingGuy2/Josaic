@@ -2014,6 +2014,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tunnel_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microscopic tunnel junctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -3395,14 +3423,14 @@ Letters after a suffix are ignored, so <code>2mV</code> is the same as <code>2m<
 <h2 id="basic-components">Basic Components<a class="headerlink" href="#basic-components" title="Permanent link">&para;</a></h2>
 <p>Parts in square brackets are optional.</p>
 <h3 id="resistor">Resistor<a class="headerlink" href="#resistor" title="Permanent link">&para;</a></h3>
-<p><strong>R</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<strong>VALUE</strong>&emsp;[temp=&lt;<strong>TEMP</strong>&gt;]&emsp;[neb=&lt;<strong>FREQ</strong>&gt;]&emsp;[spread=&lt;<strong>SPREAD</strong>&gt;]</p>
+<p><strong>R</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp;<strong>VALUE</strong>&emsp;[temp=&lt;<strong>TEMP</strong>&gt;]&emsp;[neb=&lt;<strong>FREQ</strong>&gt;]&emsp;[spread=&lt;<strong>SPREAD</strong>&gt;]</p>
 <p>The value of a resistor is in Ohms. The word <code>NFREE</code> after it, a mark of some layout tools,
 is ignored.</p>
 <p><code>temp=</code> is the temperature of the <a href="#automatic-noise">noise</a> of this resistor in kelvin, in place of the global <code>.temp</code>. Write
 the number without a unit: <strong>K</strong> means a factor of 1000, so 4K would be 4000 kelvin.</p>
 <p><code>neb=</code> is the bandwidth of this noise in Hz, in place of the global <code>.neb</code>.</p>
 <h3 id="inductor">Inductor<a class="headerlink" href="#inductor" title="Permanent link">&para;</a></h3>
-<p><strong>L</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<strong>VALUE</strong>&emsp;[<strong>ALPHA=</strong><span class="arithmatex">\(a\)</span>]&emsp;[spread=&lt;<strong>SPREAD</strong>&gt;]</p>
+<p><strong>L</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp;<strong>VALUE</strong>&emsp;[<strong>ALPHA=</strong> <span class="arithmatex">\(a\)</span> ]&emsp;[spread=&lt;<strong>SPREAD</strong>&gt;]</p>
 <p>The value of an inductor is in Henry. The word <code>FCHECK</code> after it, a mark of some layout tools,
 is ignored.</p>
 <p>Without <code>ALPHA</code>, L is constant. <code>ALPHA=a</code> selects differential inductance
@@ -3412,14 +3440,14 @@ expressions evaluated once. <code>ALPHA=0</code> gives the constant-L model. See
 <a href="../model_limits/#nonlinear-inductance">nonlinear-inductor guide</a> for the flux law,
 mutual coupling and examples.</p>
 <h3 id="capacitor">Capacitor<a class="headerlink" href="#capacitor" title="Permanent link">&para;</a></h3>
-<p><strong>C</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<strong>VALUE</strong>&emsp;[<strong>IC=</strong><span class="arithmatex">\(V_0\)</span>]&emsp;[spread=&lt;<strong>SPREAD</strong>&gt;]</p>
+<p><strong>C</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp;<strong>VALUE</strong>&emsp;[<strong>IC=</strong> <span class="arithmatex">\(V_0\)</span> ]&emsp;[spread=&lt;<strong>SPREAD</strong>&gt;]</p>
 <p>The value of a capacitor is in Farad.</p>
 <p><code>IC=</code> specifies the signed terminal voltage at t=0, in volts. It accepts
 parameter expressions and requires <code>.TRAN ... DST</code> and positive capacitance.
 The initial-voltage path supports RLC/junction circuits, unenergized lines, phase sources and linear controlled sources. See the
 <a href="../model_limits/#capacitor-voltage">initial-state guide</a> for constraints and examples.</p>
 <h3 id="josephson-junction-jj">Josephson Junction (JJ)<a class="headerlink" href="#josephson-junction-jj" title="Permanent link">&para;</a></h3>
-<p><strong>B</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<em>&lt;PhaseNode&gt;</em>&emsp;<strong>MODEL</strong>&emsp;[spread=&lt;<strong>SPREAD</strong>&gt;]&emsp;[area=&lt;<strong>AREA</strong>&gt;]&emsp;[ic=&lt;<strong>IC</strong>&gt;]&emsp;[temp=&lt;<strong>TEMP</strong>&gt;]&emsp;[neb=&lt;<strong>FREQ</strong>&gt;]&emsp;[gc=<em>node</em>]&emsp;[icnoise=<em>source</em>]</p>
+<p><strong>B</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp;<em>&lt;PhaseNode&gt;</em>&emsp;<strong>MODEL</strong>&emsp;[spread=&lt;<strong>SPREAD</strong>&gt;]&emsp;[area=&lt;<strong>AREA</strong>&gt;]&emsp;[ic=&lt;<strong>IC</strong>&gt;]&emsp;[temp=&lt;<strong>TEMP</strong>&gt;]&emsp;[neb=&lt;<strong>FREQ</strong>&gt;]&emsp;[gc=<em>node</em>]&emsp;[icnoise=<em>source</em>]</p>
 <p>A Josephson junction has two electrical terminals. An optional third field is
 normally an unused WRspice phase-node placeholder. A model explicitly specifying
 <code>GWIDTH</code> can instead use it as a gate, or use the explicit <code>GC=node</code> field. See
@@ -3464,7 +3492,7 @@ and the physical gate-voltage convention in both modes.</p>
 <h4 id="model">Model<a class="headerlink" href="#model" title="Permanent link">&para;</a></h4>
 <p>This model control has the following syntax</p>
 <p><strong>.MODEL</strong>&emsp;<em>ModelName</em>&emsp;<em>ModelType</em>([<strong>MODEL PARAMETERS</strong>])</p>
-<p>The only junction model currently supported by Josaic is the RCSJ model and thus the only available ModelType is <strong>jj</strong> with the following tunable parameters:</p>
+<p>The only ModelType is <strong>jj</strong>. Its default is the RCSJ model with the tunable parameters below. <code>LEVEL=3</code> selects the <a href="../tunnel_junctions/">microscopic tunnel junction model</a>, which reads some of them differently and has two of its own, <code>SMF</code> and <code>NTERMS</code>.</p>
 <table>
 <thead>
 <tr>
@@ -3476,20 +3504,26 @@ and the physical gate-voltage convention in both modes.</p>
 </thead>
 <tbody>
 <tr>
-<td>RTYPE</td>
-<td>0, 1</td>
+<td>LEVEL</td>
+<td>1, 3</td>
 <td>1</td>
-<td>Linearization model used</td>
+<td>1: RCSJ model, 3: <a href="../tunnel_junctions/">microscopic tunnel junction model</a></td>
+</tr>
+<tr>
+<td>RTYPE</td>
+<td>0, 1, 2</td>
+<td>1</td>
+<td>Quasiparticle current: 0 constant RN, 1 three straight lines, 2 <a href="../model_limits/#smooth-gap">smooth gap</a></td>
 </tr>
 <tr>
 <td>VG or VGAP</td>
-<td>-<span class="arithmatex">\(\infty\)</span>, <span class="arithmatex">\(\infty\)</span></td>
+<td><span class="arithmatex">\(-\infty\)</span>, <span class="arithmatex">\(\infty\)</span></td>
 <td>2.8E-3</td>
 <td>Junction gap voltage</td>
 </tr>
 <tr>
 <td>IC or ICRIT</td>
-<td>-<span class="arithmatex">\(\infty\)</span>, <span class="arithmatex">\(\infty\)</span></td>
+<td><span class="arithmatex">\(-\infty\)</span>, <span class="arithmatex">\(\infty\)</span></td>
 <td>1E-3</td>
 <td>Junction critical current</td>
 </tr>
@@ -3501,7 +3535,7 @@ and the physical gate-voltage convention in both modes.</p>
 </tr>
 <tr>
 <td>BETA_C</td>
-<td><span class="arithmatex">\(0 &lt; \beta_c &lt; \infty\)</span></td>
+<td><span class="arithmatex">\(0 \lt \beta_c \lt \infty\)</span></td>
 <td>unset</td>
 <td>Dimensionless nominal damping; calculates RN for <code>RTYPE=0</code></td>
 </tr>
@@ -3513,13 +3547,13 @@ and the physical gate-voltage convention in both modes.</p>
 </tr>
 <tr>
 <td>C or CAP</td>
-<td><span class="arithmatex">\(0 \le C &lt; \infty\)</span></td>
+<td><span class="arithmatex">\(0 \le C \lt \infty\)</span></td>
 <td>2.5E-12</td>
 <td>Junction capacitance</td>
 </tr>
 <tr>
 <td>T</td>
-<td><span class="arithmatex">\(0 \le T &lt; T_C\)</span></td>
+<td><span class="arithmatex">\(0 \le T \lt T_C\)</span></td>
 <td>4.2</td>
 <td>Temperature-dependent CPR temperature in K</td>
 </tr>
@@ -3555,20 +3589,20 @@ and the physical gate-voltage convention in both modes.</p>
 </tr>
 <tr>
 <td>CPR</td>
-<td>{<span class="arithmatex">\(-\infty\)</span>, <span class="arithmatex">\(\infty\)</span>}</td>
+<td>{ <span class="arithmatex">\(-\infty\)</span>, <span class="arithmatex">\(\infty\)</span> }</td>
 <td>{1}</td>
 <td>Sets the Current Phase Relationship harmonic amplitudes.</td>
 </tr>
 <tr>
 <td>GWIDTH</td>
-<td><span class="arithmatex">\(0 &lt; GWIDTH &lt; \infty\)</span></td>
+<td><span class="arithmatex">\(0 \lt GWIDTH \lt \infty\)</span></td>
 <td>0.1E-3</td>
 <td>Gate voltage for complete suppression; enable with <code>GC=node</code> or explicit third-field gate syntax</td>
 </tr>
 <tr>
 <td>KF</td>
-<td><span class="arithmatex">\(0 \le KF &lt; \infty\)</span></td>
-<td><span class="arithmatex">\(2\cdot10^{-12}\cdot100\,\mu\mathrm{A}/I_c\)</span></td>
+<td><span class="arithmatex">\(0 \le KF \lt \infty\)</span></td>
+<td><span class="arithmatex">\(2\cdot10^{-12}\cdot100\thinspace \mu\mathrm{A}/I_c\)</span></td>
 <td><a href="../noise_sources/#1f-noise">1/f noise</a> of the critical current: <span class="arithmatex">\(S_{I_c}/I_c^2\)</span> at 1 Hz and 4.2 K, in 1/Hz, for AREA=1. Used with <code>.option noise=1/f</code></td>
 </tr>
 </tbody>
@@ -3590,7 +3624,7 @@ limit, while the zero-temperature cusp is singular. See
 <p>By setting the <strong>PHI</strong> parameter of the model, the phase value is persistantly subtracted from the phase (<span class="arithmatex">\(\phi\)</span>) in the <span class="arithmatex">\(\sin(\phi)\)</span> part of the JJ current. This allows elements such as the <span class="arithmatex">\(\pi\)</span>-junction to be modeled. </p>
 <p>The <strong>CPR</strong> parameter alters each individual harmonic of the junction supercurrent. It can either be a singular value or an array of <em>n</em> values encapsulated with curly braces. i.e <em>CPR={0.9, 0.1}</em> to set the current phase relationship to the following <span class="arithmatex">\(I = I_C(0.9\sin(\phi) + 0.1\sin(2\phi))\)</span>. </p>
 <h3 id="transmission-line">Transmission Line<a class="headerlink" href="#transmission-line" title="Permanent link">&para;</a></h3>
-<p><strong>T</strong>Label&emsp;<span class="arithmatex">\(N^{+}_{1}\)</span>&emsp;<span class="arithmatex">\(N^{-}_{1}\)</span>&emsp;<span class="arithmatex">\(N^{+}_{2}\)</span>&emsp;<span class="arithmatex">\(N^{-}_{2}\)</span>&emsp;<strong>TD=VALUE</strong>&emsp;<strong>Z0=VALUE</strong></p>
+<p><strong>T</strong>Label&emsp; <span class="arithmatex">\(N_{1}^{+}\)</span> &emsp; <span class="arithmatex">\(N_{1}^{-}\)</span> &emsp; <span class="arithmatex">\(N_{2}^{+}\)</span> &emsp; <span class="arithmatex">\(N_{2}^{-}\)</span> &emsp;<strong>TD=VALUE</strong>&emsp;<strong>Z0=VALUE</strong></p>
 <p><strong>TD</strong> is the time delay in seconds.</p>
 <p><strong>Z0</strong> is the impedance in Ohms.</p>
 <p>Both are required and must be above zero.</p>
@@ -3599,7 +3633,7 @@ makes some lines more than 10% too long or too short and the errors of these lin
 0.1 ps and more than one timestep. A smaller timestep helps, or the option <code>-A</code>, which uses
 the exact delays. See <a href="../accuracy/#transmission-lines">how much this matters</a>.</p>
 <h3 id="mutual-inductance">Mutual Inductance<a class="headerlink" href="#mutual-inductance" title="Permanent link">&para;</a></h3>
-<p><strong>K</strong>Label&emsp;<span class="arithmatex">\(L_{1}\)</span>&emsp;<span class="arithmatex">\(L_{2}\)</span>&emsp;<strong>VALUE</strong></p>
+<p><strong>K</strong>Label&emsp; <span class="arithmatex">\(L_{1}\)</span> &emsp; <span class="arithmatex">\(L_{2}\)</span> &emsp;<strong>VALUE</strong></p>
 <p>The value is the coupling factor <em>k</em>, from -1 to 1, and the mutual inductance is <span class="arithmatex">\(M=k\sqrt{L_1L_2}\)</span>. A negative value turns the direction around.
 An inductor inside a copy of a subcircuit is <code>L1|X1</code> here, with a bar and not with a dot.</p>
 <p>The fast solver needs some leakage: at 1 or -1, to within 5·10⁻¹⁰, the slower solver of <code>-b</code> takes over.</p>
@@ -3607,23 +3641,23 @@ An inductor inside a copy of a subcircuit is <code>L1|X1</code> here, with a bar
 <h3 id="independent-sources">Independent Sources<a class="headerlink" href="#independent-sources" title="Permanent link">&para;</a></h3>
 <p>The current of a current source flows from the first node through the source to the second. So <code>I1 0 a 100u</code> feeds node <code>a</code>.</p>
 <h4 id="voltage-source">Voltage Source<a class="headerlink" href="#voltage-source" title="Permanent link">&para;</a></h4>
-<p><strong>V</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<strong>SOURCETYPE</strong></p>
+<p><strong>V</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp;<strong>SOURCETYPE</strong></p>
 <h4 id="current-source">Current Source<a class="headerlink" href="#current-source" title="Permanent link">&para;</a></h4>
-<p><strong>I</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<strong>SOURCETYPE</strong></p>
+<p><strong>I</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp;<strong>SOURCETYPE</strong></p>
 <h4 id="phase-source">Phase Source<a class="headerlink" href="#phase-source" title="Permanent link">&para;</a></h4>
-<p><strong>P</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<strong>SOURCETYPE</strong></p>
+<p><strong>P</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp;<strong>SOURCETYPE</strong></p>
 <h3 id="dependent-sources">Dependent Sources<a class="headerlink" href="#dependent-sources" title="Permanent link">&para;</a></h3>
 <h4 id="current-controlled-current-source">Current controlled current source<a class="headerlink" href="#current-controlled-current-source" title="Permanent link">&para;</a></h4>
-<p><strong>F</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<span class="arithmatex">\(N^{+}\)</span>Control&emsp;<span class="arithmatex">\(N^{-}\)</span>Control&emsp;<strong>CURRENT GAIN</strong></p>
+<p><strong>F</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp; <span class="arithmatex">\(N^{+}\)</span> Control&emsp; <span class="arithmatex">\(N^{-}\)</span> Control&emsp;<strong>CURRENT GAIN</strong></p>
 <h4 id="current-controlled-voltage-source">Current controlled voltage source<a class="headerlink" href="#current-controlled-voltage-source" title="Permanent link">&para;</a></h4>
-<p><strong>H</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<span class="arithmatex">\(N^{+}\)</span>Control&emsp;<span class="arithmatex">\(N^{-}\)</span>Control&emsp;<strong>TRANSRESISTANCE IN OHMS</strong></p>
+<p><strong>H</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp; <span class="arithmatex">\(N^{+}\)</span> Control&emsp; <span class="arithmatex">\(N^{-}\)</span> Control&emsp;<strong>TRANSRESISTANCE IN OHMS</strong></p>
 <h4 id="voltage-controlled-current-source">Voltage controlled current source<a class="headerlink" href="#voltage-controlled-current-source" title="Permanent link">&para;</a></h4>
-<p><strong>G</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<span class="arithmatex">\(N^{+}\)</span>Control&emsp;<span class="arithmatex">\(N^{-}\)</span>Control&emsp;<strong>TRANSCONDUCTANCE IN MHOS</strong></p>
+<p><strong>G</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp; <span class="arithmatex">\(N^{+}\)</span> Control&emsp; <span class="arithmatex">\(N^{-}\)</span> Control&emsp;<strong>TRANSCONDUCTANCE IN MHOS</strong></p>
 <h4 id="voltage-controlled-voltage-source">Voltage controlled voltage source<a class="headerlink" href="#voltage-controlled-voltage-source" title="Permanent link">&para;</a></h4>
-<p><strong>E</strong>Label&emsp;<span class="arithmatex">\(N^{+}\)</span>&emsp;<span class="arithmatex">\(N^{-}\)</span>&emsp;<span class="arithmatex">\(N^{+}\)</span>Control&emsp;<span class="arithmatex">\(N^{-}\)</span>Control&emsp;<strong>VOLTAGE GAIN</strong></p>
+<p><strong>E</strong>Label&emsp; <span class="arithmatex">\(N^{+}\)</span> &emsp; <span class="arithmatex">\(N^{-}\)</span> &emsp; <span class="arithmatex">\(N^{+}\)</span> Control&emsp; <span class="arithmatex">\(N^{-}\)</span> Control&emsp;<strong>VOLTAGE GAIN</strong></p>
 <h3 id="source-types">Source Types<a class="headerlink" href="#source-types" title="Permanent link">&para;</a></h3>
 <h4 id="piece-wise-linear-pwl">Piece Wise Linear (PWL)<a class="headerlink" href="#piece-wise-linear-pwl" title="Permanent link">&para;</a></h4>
-<p><strong>pwl(0</strong>&emsp;<strong>0</strong>&emsp;<span class="arithmatex">\(T_{1}\)</span>&emsp;<span class="arithmatex">\(A_{1}\)</span>&emsp;...&emsp;<span class="arithmatex">\(T_{n}\)</span>&emsp;<span class="arithmatex">\(A_{n}\)</span><strong>)</strong></p>
+<p><strong>pwl(0</strong>&emsp;<strong>0</strong>&emsp; <span class="arithmatex">\(T_{1}\)</span> &emsp; <span class="arithmatex">\(A_{1}\)</span> &emsp;...&emsp; <span class="arithmatex">\(T_{n}\)</span> &emsp; <span class="arithmatex">\(A_{n}\)</span> <strong>)</strong></p>
 <p>This source linearly interpolates amplitude values for every time point in the simulation between the specified amplitudes.</p>
 <p>Times must be finite, nonnegative and strictly increasing; amplitudes must be
 finite. The first amplitude can be nonzero. If the first time is positive,
@@ -3632,7 +3666,7 @@ Negative first times are rejected. The final amplitude is held after the last
 point. PWL returns zero before time zero during startup; PWS holds its first
 amplitude before the first point.</p>
 <h4 id="pulse">Pulse<a class="headerlink" href="#pulse" title="Permanent link">&para;</a></h4>
-<p><strong>pulse(</strong><span class="arithmatex">\(A_{1}\)</span>&emsp;<span class="arithmatex">\(A_{2}\)</span>&emsp;[<span class="arithmatex">\(T_{D}\)</span>&emsp;[<span class="arithmatex">\(T_{R}\)</span>&emsp;[<span class="arithmatex">\(T_{F}\)</span>&emsp;[<em>PW</em>&emsp;[<em>PER</em>]]]]] <strong>)</strong></p>
+<p><strong>pulse(</strong> <span class="arithmatex">\(A_{1}\)</span> &emsp; <span class="arithmatex">\(A_{2}\)</span> &emsp;[ <span class="arithmatex">\(T_{D}\)</span> &emsp;[ <span class="arithmatex">\(T_{R}\)</span> &emsp;[ <span class="arithmatex">\(T_{F}\)</span> &emsp;[<em>PW</em>&emsp;[<em>PER</em>]]]]] <strong>)</strong></p>
 <p>This source generates a pulse between two amplitudes (<span class="arithmatex">\(A_{1}\)</span> and <span class="arithmatex">\(A_{2}\)</span>), starts after <span class="arithmatex">\(T_{D}\)</span> and has a rise and fall time (<span class="arithmatex">\(T_{R}\)</span> &amp; <span class="arithmatex">\(T_{F}\)</span>), which default to the transient simulation step size.</p>
 <p><em>PW</em> and <em>PER</em> refer to the pulse width and the period respectively. These values default to the transient simulation stop time when not specified.</p>
 <p>Amplitudes must be finite. Delay, rise time, fall time and width must be finite
@@ -3642,36 +3676,36 @@ edges are nonzero. At each period boundary, the waveform restarts from its rise.
 At most seven arguments are accepted. Resolve pulse edges and the period with
 the internal timestep; a finite sampled value does not establish adequate sampling.</p>
 <h4 id="sinusoidal">Sinusoidal<a class="headerlink" href="#sinusoidal" title="Permanent link">&para;</a></h4>
-<p><strong>sin(</strong><span class="arithmatex">\(A_{O}\)</span>&emsp;<span class="arithmatex">\(A\)</span>&emsp;[<span class="arithmatex">\(f\)</span>&emsp;[<span class="arithmatex">\(T_{D}\)</span>&emsp;[<span class="arithmatex">\(\theta\)</span>&emsp;[<span class="arithmatex">\(\phi\)</span>&emsp;[<span class="arithmatex">\(N_{C}\)</span>]]]]] <strong>)</strong></p>
+<p><strong>sin(</strong> <span class="arithmatex">\(A_{O}\)</span> &emsp; <span class="arithmatex">\(A\)</span> &emsp;[ <span class="arithmatex">\(f\)</span> &emsp;[ <span class="arithmatex">\(T_{D}\)</span> &emsp;[ <span class="arithmatex">\(\theta\)</span> &emsp;[ <span class="arithmatex">\(\phi\)</span> &emsp;[ <span class="arithmatex">\(N_{C}\)</span> ]]]]] <strong>)</strong></p>
 <p>A source that generates a (optionally damped) sinusoidal signal with DC offset <span class="arithmatex">\(A_{O}\)</span> and amplitude <span class="arithmatex">\(A\)</span> at frequency <span class="arithmatex">\(f\)</span> (Hz). If omitted, <span class="arithmatex">\(f\)</span> defaults to <span class="arithmatex">\(\frac{1}{T_{STOP}}\)</span>.</p>
-<p><span class="arithmatex">\(T_{D}\)</span> is a start delay: for <span class="arithmatex">\(t&lt;T_{D}\)</span> the output is held at <span class="arithmatex">\(A_{O}\)</span>.</p>
+<p><span class="arithmatex">\(T_{D}\)</span> is a start delay: for <span class="arithmatex">\(t \lt T_{D}\)</span> the output is held at <span class="arithmatex">\(A_{O}\)</span>.</p>
 <p><span class="arithmatex">\(\theta\)</span> is an exponential damping factor (units <span class="arithmatex">\(s^{-1}\)</span>). When <span class="arithmatex">\(\theta=0\)</span>, no damping is applied.</p>
 <p><span class="arithmatex">\(\phi\)</span> is supplied in degrees and converted internally by
 <span class="arithmatex">\(\phi=\phi_{\deg}\pi/180\)</span>.</p>
-<p>If <span class="arithmatex">\(N_{C}\)</span> is provided and <span class="arithmatex">\(N_{C}\)</span> <span class="arithmatex">\(&gt;0\)</span>, the sinusoid runs for that many cycles and then stops, returning to the offset <span class="arithmatex">\(A_{O}\)</span> for all subsequent times.</p>
+<p>If <span class="arithmatex">\(N_{C}\)</span> is provided and <span class="arithmatex">\(N_{C} \gt 0\)</span>, the sinusoid runs for that many cycles and then stops, returning to the offset <span class="arithmatex">\(A_{O}\)</span> for all subsequent times.</p>
 <p>The function generates a data point for each step in the transient simulation based on the following piecewise definition (let <span class="arithmatex">\(\tau=t-T_{D}\)</span>):</p>
 <div class="arithmatex">\[
 f(t)=
 \begin{cases}
 A_{O}, &amp; t &lt; T_{D}\\[4pt]
 A_{O} + A\,e^{-\theta \tau}\,\sin\!\big(2\pi f\,\tau + \phi\big), &amp;
-T_{D} \le t &lt; T_{D}+\dfrac{\text{$N_{C}$}}{f}\quad(\text{when $N_{C}$}&gt;0)\\[10pt]
-A_{O}, &amp; t \ge T_{D}+\dfrac{\text{$N_{C}$}}{f}\quad(\text{when $N_{C}$}&gt;0)\\[6pt]
+T_{D} \le t &lt; T_{D}+\dfrac{N_{C}}{f}\quad(\text{when }N_{C}&gt;0)\\[10pt]
+A_{O}, &amp; t \ge T_{D}+\dfrac{N_{C}}{f}\quad(\text{when }N_{C}&gt;0)\\[6pt]
 A_{O} + A\,e^{-\theta \tau}\,\sin\!\big(2\pi f\,\tau + \phi\big), &amp;
-t \ge T_{D}\quad(\text{when $N_{C}$}\le 0\ \text{or omitted})
+t \ge T_{D}\quad(\text{when }N_{C}\le 0\ \text{or omitted})
 \end{cases}
 \]</div>
 <p>Notes:</p>
 <ul>
 <li>If <span class="arithmatex">\(N_{C}\)</span> is omitted (or <span class="arithmatex">\(\le 0\)</span>), the sinusoid continues for the full simulation duration.</li>
-<li>If <span class="arithmatex">\(N_{C}\)</span> <span class="arithmatex">\(&gt;0\)</span>, <span class="arithmatex">\(f\)</span> must be positive to define the stop time.</li>
+<li>If <span class="arithmatex">\(N_{C} \gt 0\)</span>, <span class="arithmatex">\(f\)</span> must be positive to define the stop time.</li>
 <li><code>SIN</code> and <code>SINE</code> are aliases. Positive fractional cycle counts specify the
   corresponding fraction of a period. At the stop time output returns to the
   offset, including when a nonzero phase makes that return discontinuous.</li>
 <li>For <code>SINE(0 315u 4g 20p 0 0 4)</code>, the stop is 1020 ps.</li>
 </ul>
 <h4 id="custom-waveform">Custom Waveform<a class="headerlink" href="#custom-waveform" title="Permanent link">&para;</a></h4>
-<p><strong>cus(</strong> <em>wavefile</em>&emsp;<span class="arithmatex">\(T_S\)</span>&emsp;[<em>SF</em>&emsp;<em>IM</em>&emsp;<span class="arithmatex">\(T_D\)</span>&emsp;<em>PER</em>] <strong>)</strong></p>
+<p><strong>cus(</strong> <em>wavefile</em>&emsp; <span class="arithmatex">\(T_S\)</span> &emsp;[<em>SF</em>&emsp;<em>IM</em>&emsp; <span class="arithmatex">\(T_D\)</span> &emsp;<em>PER</em>] <strong>)</strong></p>
 <p>The file contains one line of finite, space-separated amplitude samples. Relative
 paths use the input netlist's directory, or the current directory for a bare
 filename or standard input. Samples are multiplied by <em>SF</em> (default 1).</p>
@@ -3686,13 +3720,13 @@ or repeats from its first sample when <em>PER</em>=1. Repetition is measured fro
 it does not enforce derivative continuity at a period boundary. <em>PER</em> must be 0
 (default) or 1, and <span class="arithmatex">\(T_D\)</span> must be finite and non-negative.</p>
 <h4 id="dc">DC<a class="headerlink" href="#dc" title="Permanent link">&para;</a></h4>
-<p><em>dc</em>&emsp;<span class="arithmatex">\(A\)</span></p>
+<p><em>dc</em>&emsp; <span class="arithmatex">\(A\)</span></p>
 <p>A constant source. The word <code>dc</code> can be left out: <code>I1 0 a 100u</code>.
 The source is already on when the <a href="#start-up">start-up</a> begins. To switch a bias current on softly, use <code>pwl(0 0 5p 100u)</code>.</p>
 <p>Lines for other SPICE programs often contain more than one definition. In <code>DC 0 SIN(0 1m 5G)</code> the waveform counts,
 and <code>AC 1</code> after a value or a waveform has no effect.</p>
 <h4 id="noise">Noise<a class="headerlink" href="#noise" title="Permanent link">&para;</a></h4>
-<p><strong>noise(</strong><span class="arithmatex">\(A\)</span>&emsp;<span class="arithmatex">\(T_{D}\)</span>&emsp;<span class="arithmatex">\(T_{STEP}\)</span><strong>)</strong></p>
+<p><strong>noise(</strong> <span class="arithmatex">\(A\)</span> &emsp; <span class="arithmatex">\(T_{D}\)</span> &emsp; <span class="arithmatex">\(T_{STEP}\)</span> <strong>)</strong></p>
 <p>The source is zero before <span class="arithmatex">\(T_D\)</span>. <span class="arithmatex">\(A\)</span> is a one-sided amplitude spectral density
 in A/sqrt(Hz) or V/sqrt(Hz). <span class="arithmatex">\(T_{STEP}\)</span> is the Gaussian update interval, limited
 to at least the internal simulation timestep. If omitted, it is <span class="arithmatex">\(1/(3NEB)\)</span>
@@ -3705,7 +3739,7 @@ smooth spectral rolloff. Grid-point variance differs. See the
 <p>The same page describes two more sources, <code>PNOISE(...)</code> for <a href="../noise_sources/#power-law-noise">noise with a power law</a> such as 1/f, and
 <code>FNOISE(...)</code> for <a href="../noise_sources/#flux-noise">flux noise</a>.</p>
 <h4 id="exponential">Exponential<a class="headerlink" href="#exponential" title="Permanent link">&para;</a></h4>
-<p><strong>exp(</strong> <span class="arithmatex">\(A_{1}\)</span>&emsp;<span class="arithmatex">\(A_{2}\)</span>&emsp;<span class="arithmatex">\(T_{D1}\)</span>&emsp;<span class="arithmatex">\(\tau_{1}\)</span>&emsp;<span class="arithmatex">\(T_{D2}\)</span>&emsp;<span class="arithmatex">\(\tau_{2}\)</span><strong>)</strong></p>
+<p><strong>exp(</strong> <span class="arithmatex">\(A_{1}\)</span> &emsp; <span class="arithmatex">\(A_{2}\)</span> &emsp; <span class="arithmatex">\(T_{D1}\)</span> &emsp; <span class="arithmatex">\(\tau_{1}\)</span> &emsp; <span class="arithmatex">\(T_{D2}\)</span> &emsp; <span class="arithmatex">\(\tau_{2}\)</span> <strong>)</strong></p>
 <table>
 <thead>
 <tr>
@@ -3736,22 +3770,22 @@ smooth spectral rolloff. Grid-point variance differs. See the
 remains TSTEP when TD1 is supplied. Specify both delays and positive time
 constants explicitly when preparing a delayed rise/fall waveform.</p>
 <p>Returns different values for the 3 different time segments.</p>
-<p>For <span class="arithmatex">\(t &lt; T_{D1}\)</span>:</p>
+<p>For <span class="arithmatex">\(t \lt T_{D1}\)</span>:</p>
 <p><span class="arithmatex">\(f(t)=A_{1}\)</span> </p>
-<p>For <span class="arithmatex">\(T_{D1}\le t &lt; T_{D2}\)</span>:</p>
+<p>For <span class="arithmatex">\(T_{D1}\le t \lt T_{D2}\)</span>:</p>
 <p><span class="arithmatex">\(f(t) = A_{1}+(A_{2}-A_{1})(1-e^{-\frac{t - T_{D1}}{\tau_{1}}})\)</span></p>
 <p>For <span class="arithmatex">\(T_{D2} \le t\)</span>:</p>
 <p><span class="arithmatex">\(f(t) = A_{1}+(A_{2}-A_{1})(1-e^{-\frac{t - T_{D1}}{\tau_{1}}})+(A_{1}-A_{2})(1-e^{-\frac{t - T_{D2}}{\tau_{2}}})\)</span></p>
 <h4 id="piecewise-sinusoidal-pws">Piecewise Sinusoidal (PWS)<a class="headerlink" href="#piecewise-sinusoidal-pws" title="Permanent link">&para;</a></h4>
-<p><strong>pws(</strong><span class="arithmatex">\(T_{0}\)</span>&emsp;<span class="arithmatex">\(V_{0}\)</span>&emsp;<span class="arithmatex">\(T_{1}\)</span>&emsp;<span class="arithmatex">\(V_{1}\)</span>&emsp;...&emsp;<span class="arithmatex">\(T_{N}\)</span>&emsp;<span class="arithmatex">\(V_{N}\)</span> <strong>)</strong></p>
+<p><strong>pws(</strong> <span class="arithmatex">\(T_{0}\)</span> &emsp; <span class="arithmatex">\(V_{0}\)</span> &emsp; <span class="arithmatex">\(T_{1}\)</span> &emsp; <span class="arithmatex">\(V_{1}\)</span> &emsp;...&emsp; <span class="arithmatex">\(T_{N}\)</span> &emsp; <span class="arithmatex">\(V_{N}\)</span> <strong>)</strong></p>
 <p>A source that generates a smooth, sinusoidally-interpolated waveform through a series of user-defined time/value points, similar to <strong>pwl(...)</strong> but using a sinusoidal spline between each adjacent pair of points instead of linear interpolation.</p>
 <p>Each point is specified as a time/value pair <span class="arithmatex">\((T_i, V_i)\)</span>. Time values <strong>must be strictly increasing</strong>.</p>
 <ul>
-<li>For <span class="arithmatex">\(t &lt; T_0\)</span>, the output is held at <span class="arithmatex">\(V_0\)</span>.</li>
+<li>For <span class="arithmatex">\(t \lt T_0\)</span>, the output is held at <span class="arithmatex">\(V_0\)</span>.</li>
 <li>For <span class="arithmatex">\(t \ge T_N\)</span>, the output is held at <span class="arithmatex">\(V_N\)</span>.</li>
-<li>For <span class="arithmatex">\(T_i \le t &lt; T_{i+1}\)</span>, the output transitions smoothly from <span class="arithmatex">\(V_i\)</span> to <span class="arithmatex">\(V_{i+1}\)</span> using a half-cosine (sinusoidal easing) segment.</li>
+<li>For <span class="arithmatex">\(T_i \le t \lt T_{i+1}\)</span>, the output transitions smoothly from <span class="arithmatex">\(V_i\)</span> to <span class="arithmatex">\(V_{i+1}\)</span> using a half-cosine (sinusoidal easing) segment.</li>
 </ul>
-<p>Let <span class="arithmatex">\(u=\dfrac{t-T_i}{T_{i+1}-T_i}\)</span> for the segment <span class="arithmatex">\(i\)</span>, where <span class="arithmatex">\(0 \le u &lt; 1\)</span>. The output is:</p>
+<p>Let <span class="arithmatex">\(u=\dfrac{t-T_i}{T_{i+1}-T_i}\)</span> for the segment <span class="arithmatex">\(i\)</span>, where <span class="arithmatex">\(0 \le u \lt 1\)</span>. The output is:</p>
 <div class="arithmatex">\[
 f(t)=V_i + (V_{i+1}-V_i)\,\frac{1-\cos(\pi u)}{2},
 \qquad T_i \le t &lt; T_{i+1}
@@ -3816,7 +3850,7 @@ f(t)=V_i + (V_{i+1}-V_i)\,\frac{1-\cos(\pi u)}{2},
 </table>
 <p>Any other command is an error.</p>
 <h3 id="transient-analysis">Transient Analysis<a class="headerlink" href="#transient-analysis" title="Permanent link">&para;</a></h3>
-<p><strong>.tran</strong>&emsp;<span class="arithmatex">\(T_{STEP}\)</span>&emsp;<span class="arithmatex">\(T_{STOP}\)</span>&emsp;[<span class="arithmatex">\(P_{START}\)</span>&emsp;[<span class="arithmatex">\(P_{STEP}\)</span>&emsp;[<span class="arithmatex">\(P_{WINDOW}\)</span>]]]&emsp;[DST]</p>
+<p><strong>.tran</strong>&emsp; <span class="arithmatex">\(T_{STEP}\)</span> &emsp; <span class="arithmatex">\(T_{STOP}\)</span> &emsp;[ <span class="arithmatex">\(P_{START}\)</span> &emsp;[ <span class="arithmatex">\(P_{STEP}\)</span> &emsp;[ <span class="arithmatex">\(P_{WINDOW}\)</span> ]]]&emsp;[DST]</p>
 <p>For example, <code>.tran 0.05p 1n 100p 1p</code> calculates 1 ns in steps of 0.05 ps and prints a value every 1 ps, starting at 100 ps.</p>
 <p>For effective step <span class="arithmatex">\(h\)</span>, Josaic computes <span class="arithmatex">\(N=\lfloor T_{STOP}/h\rfloor\)</span> samples at
 <span class="arithmatex">\(t_k=kh\)</span>, <span class="arithmatex">\(k=0,\ldots,N-1\)</span>. The stop time itself is not an extra sample. Step
@@ -3835,7 +3869,7 @@ Verbose mode (<code>-V 1</code> or higher) reports the effective internal timest
 computed sample count after any full-run timestep reduction.</p>
 <p>The FIR window must be finite and non-negative; widths longer than the run are
 clamped to its duration. An output window containing no computed samples is
-an error, including when <span class="arithmatex">\(P_{START}&lt;T_{STOP}\)</span> but lies after the last grid point.</p>
+an error, including when <span class="arithmatex">\(P_{START} \lt T_{STOP}\)</span> but lies after the last grid point.</p>
 <h4 id="start-up">Start-up<a class="headerlink" href="#start-up" title="Permanent link">&para;</a></h4>
 <p>Josaic does not calculate an operating point. Every run begins with all voltages, currents and phases at zero, some time before <span class="arithmatex">\(t=0\)</span>, so that the circuit can settle
 until the output begins. The start-up has 1000 timesteps, or fewer if the timestep is larger than 0.1 ps: 320 steps at 0.25 ps, 80 at 0.5 ps and 20 at 1 ps.
@@ -4095,7 +4129,7 @@ easily: the commands are those of this page, and <code>run</code> and other comm
 <h2 id="further-reading">Further reading<a class="headerlink" href="#further-reading" title="Permanent link">&para;</a></h2>
 <ul>
 <li>I. Salameh, E. G. Friedman and S. Kvatinsky, "Superconductive Logic Using 2ϕ—Josephson Junctions With Half Flux Quantum Pulses," in <em>IEEE Transactions on Circuits and Systems II: Express Briefs</em>, vol. 69, no. 5, pp. 2533-2537, May 2022, doi: 10.1109/TCSII.2022.3162723.
--S. V. Bakurskiy et al., "Current-phase relations in SIsFS junctions in the vicinity of 0-<span class="arithmatex">\(\pi\)</span> Transition", <em>Phys. Rev. B Condens. Matter</em>, vol. 95, pp. 94522-94528, Mar. 2017.</li>
+-S. V. Bakurskiy et al., "Current-phase relations in SIsFS junctions in the vicinity of <span class="arithmatex">\(0-\pi\)</span> Transition", <em>Phys. Rev. B Condens. Matter</em>, vol. 95, pp. 94522-94528, Mar. 2017.</li>
 </ul>
 
 

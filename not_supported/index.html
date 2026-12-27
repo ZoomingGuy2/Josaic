@@ -1537,6 +1537,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tunnel_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microscopic tunnel junctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2395,8 +2423,8 @@ run on a slower engine.</p>
 <li><strong>Lines with losses.</strong> A transmission line has a delay and an impedance and nothing else.</li>
 <li><strong>Temperature dependence.</strong> The parameters <code>T</code>, <code>TC</code> and <code>D</code> of a junction model change its critical current. Everything else stays as you give it, and nothing
   heats up during the run.</li>
-<li><strong>Junction physics beyond the resistively shunted model with a gap.</strong> The current through a junction follows its present voltage and phase. Frequency-dependent
-  tunnel currents as in the microscopic theory are not included, and the phase <a href="../noise_sources/#what-is-not-modelled">cannot tunnel through a barrier</a>.</li>
+<li><strong>Some junction physics.</strong> By default the current through a junction follows its present voltage and phase. The frequency-dependent tunnel currents of the
+  microscopic theory need <a href="../tunnel_junctions/"><code>LEVEL=3</code></a> in the model. The phase <a href="../noise_sources/#what-is-not-modelled">cannot tunnel through a barrier</a>.</li>
 <li><strong>Inductance from a layout.</strong> The inductors have the values that you write; extract them with another program.</li>
 </ul>
 <h2 id="netlist-language">Netlist language<a class="headerlink" href="#netlist-language" title="Permanent link">&para;</a></h2>
@@ -2448,7 +2476,7 @@ run on a slower engine.</p>
 <td>For the noise of resistors and junctions use <code>.temp</code>, which is fast</td>
 </tr>
 <tr>
-<td>Junctions with a gate, with <code>T</code>, <code>TC</code> or <code>D</code>, with several harmonics in <code>CPR</code>, or with <code>ICNOISE=</code></td>
+<td>Junctions with a gate, with <code>T</code>, <code>TC</code> or <code>D</code> in the default model, with several harmonics in <code>CPR</code>, or with <code>ICNOISE=</code></td>
 <td><code>general junction model</code></td>
 <td></td>
 </tr>

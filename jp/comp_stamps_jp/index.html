@@ -1430,6 +1430,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tunnel_junctions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microscopic tunnel junctions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2547,10 +2575,10 @@ I_{R_{1}}
 \]</div>
 <p>ここでBDF2法の適用が必要となります：</p>
 <div class="arithmatex">\[
-\frac{\Phi_{0}}{2\pi R_{1}}\frac{3}{2h}\left[\phi_n - \frac{4}{3}\phi_{n-1} + \frac{1}{3}\phi_{n−2}\right] = {I_{R_{1}}}
+\frac{\Phi_{0}}{2\pi R_{1}}\frac{3}{2h}\left[\phi_n - \frac{4}{3}\phi_{n-1} + \frac{1}{3}\phi_{n-2}\right] = {I_{R_{1}}}
 \]</div>
 <div class="arithmatex">\[
-\phi_n - \frac{2\pi R_{1}}{\Phi_0}\frac{2h}{3}I_{R_{1}} =\frac{4}{3}\phi_{n-1} - \frac{1}{3}\phi_{n−2}
+\phi_n - \frac{2\pi R_{1}}{\Phi_0}\frac{2h}{3}I_{R_{1}} =\frac{4}{3}\phi_{n-1} - \frac{1}{3}\phi_{n-2}
 \]</div>
 <p>これにより位相と抵抗の行列のスタンプを作ることができます：</p>
 <div class="arithmatex">\[
@@ -2567,7 +2595,7 @@ I_{R_{1}}
 \begin{bmatrix}
 0\\
 0 \\  
-\frac{4}{3}\phi_{n-1} - \frac{1}{3}\phi_{n−2}
+\frac{4}{3}\phi_{n-1} - \frac{1}{3}\phi_{n-2}
 \end{bmatrix}
 \]</div>
 <h3 id="_3">インダクタ<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
@@ -2705,19 +2733,19 @@ The current phase case is rather basic and we therefore replace the supercurrent
 <div class="arithmatex">\[
 I_c\sin\phi = \frac{\pi\Delta}{2eR_N}\frac{\sin{\phi}}{\sqrt{1 - \overline{D}\sin^2\left(\frac{\phi}{2}\right)}}\tanh\left[\frac{\Delta}{2k_BT}\sqrt{1-\overline{D}\sin^2\left(\frac{\phi}{2}\right)}\right]
 \]</div>
-<p>この式ではjunctionモデルに<span class="arithmatex">\(\Delta\)</span>より温度依存性が導入されています：</p>
+<p>この式ではjunctionモデルに <span class="arithmatex">\(\Delta\)</span> より温度依存性が導入されています：</p>
 <div class="arithmatex">\[
-\Delta_0 = 1.76k_BT_c​
+\Delta_0 = 1.76k_BT_c
 \]</div>
 <div class="arithmatex">\[
 \Delta = \Delta_0\sqrt{\cos\left[\frac{\pi}{2}\left(\frac{T}{T_c}\right)^2\right]}
 \]</div>
-<p><span class="arithmatex">\(T\)</span>はヘリウムの沸点（4.2K）であり、<span class="arithmatex">\(T_{c}\)</span> はニオブの臨界温度 (9.1K) 、<span class="arithmatex">\(k_{B}\)</span>は粒子の平均運動エネルギーによるボルツマン定数です。</p>
-<p>抵抗値<span class="arithmatex">\(R_{N}\)</span>は以下のように定義されます：</p>
+<p><span class="arithmatex">\(T\)</span> はヘリウムの沸点（4.2K）であり、 <span class="arithmatex">\(T_{c}\)</span> はニオブの臨界温度 (9.1K) 、 <span class="arithmatex">\(k_{B}\)</span> は粒子の平均運動エネルギーによるボルツマン定数です。</p>
+<p>抵抗値 <span class="arithmatex">\(R_{N}\)</span> は以下のように定義されます：</p>
 <div class="arithmatex">\[
 R_N = \frac{\pi\Delta}{2eI_c}\tanh\left(\frac{\Delta}{2k_{B}T}\right)
 \]</div>
-<p>これによって<span class="arithmatex">\(\overline{D}\)</span>の透過度をただ変更するだけでトンネル電流の特性を変えることができます。<span class="arithmatex">\(\overline{D} \ll 1\)</span>の場合は通常の正弦波の式になる一方、<span class="arithmatex">\(\overline{D}\)</span>が大きい場合は非正弦波形の弾道的トンネリングの式になります。</p>
+<p>これによって <span class="arithmatex">\(\overline{D}\)</span> の透過度をただ変更するだけでトンネル電流の特性を変えることができます。 <span class="arithmatex">\(\overline{D} \ll 1\)</span> の場合は通常の正弦波の式になる一方、 <span class="arithmatex">\(\overline{D}\)</span> が大きい場合は非正弦波形の弾道的トンネリングの式になります。</p>
 <p>Josephson接合を定義するにはこれまでに明らかにした電圧と位相の部分をただ入れ替えればよいです。Josephson接合は既にphase素子となっているため式はほぼ同じままです。</p>
 <div class="arithmatex">\[
 \begin{bmatrix}
@@ -2846,10 +2874,10 @@ I_{\phi}
 <p>現在のところtransmission lineのモデルは何の損失もない理想的な素子となっています。将来的にはより実際に近いtransmission lineのモデルを実装する予定です。</p>
 <p>損失なしのtransmission lineの式は以下の通りです：</p>
 <div class="arithmatex">\[
-V_1(t) = Z_{0}I_{T_{1}} + Z_{0}I_{T_{2}}(t − T_{D}) + V_2(t − T_{D})
+V_1(t) = Z_{0}I_{T_{1}} + Z_{0}I_{T_{2}}(t - T_{D}) + V_2(t - T_{D})
 \]</div>
 <div class="arithmatex">\[
-V_2(t) = Z_{0}I_{T_{2}} + Z_{0}I_{T_{1}}(t − T_{D}) + V_1(t − T_{D})
+V_2(t) = Z_{0}I_{T_{2}} + Z_{0}I_{T_{1}}(t - T_{D}) + V_1(t - T_{D})
 \]</div>
 <p>ここから次の式が導かれます：</p>
 <div class="arithmatex">\[
@@ -2904,7 +2932,7 @@ Z_{0}(I_{T_{1}})_{n-k} + (V_{1})_{n-k}
 (\phi_{1})_{n} - \frac{2h}{3}\frac{2}{h}(\phi_{1})_{n-1} + \frac{2h}{3}\frac{1}{2h}(\phi_{1})_{n-2} = \frac{2h}{3}\frac{2\pi}{\Phi_{0}}Z_{0}(I_{T_{1}})_{n} + \frac{2h}{3}\frac{2\pi}{\Phi_{0}}Z_{0}(I_{T_{2}})_{n-k} + \frac{2h}{3}\frac{3}{2h}(\phi_{2})_{n-k} - \frac{2h}{3}\frac{2}{h}(\phi_{2})_{n-k-1} + \frac{2h}{3}\frac{1}{2h}(\phi_{2})_{n-k-2}
 \]</div>
 <div class="arithmatex">\[
-(\phi_{1})_{n} - \frac{4}{3}(\phi_{1})_{n-1} + \frac{1}{3}(\phi_{1})_{n-2} = \frac{2\pi}{\Phi_{0}}\frac{2h}{3}Z_{0}(I_{T_{1}})_{n} + \frac{2\pi}{\Phi_{0}}\frac{2h}{3}Z_{0}(I_{T_{2}})_{n-k} + (\phi_{2})_{n-k} - \frac{4}{3}(\phi_{2})_{n-k-1} + \frac{1}{3}(\phi_{2})_{n-k-2} \\
+(\phi_{1})_{n} - \frac{4}{3}(\phi_{1})_{n-1} + \frac{1}{3}(\phi_{1})_{n-2} = \frac{2\pi}{\Phi_{0}}\frac{2h}{3}Z_{0}(I_{T_{1}})_{n} + \frac{2\pi}{\Phi_{0}}\frac{2h}{3}Z_{0}(I_{T_{2}})_{n-k} + (\phi_{2})_{n-k} - \frac{4}{3}(\phi_{2})_{n-k-1} + \frac{1}{3}(\phi_{2})_{n-k-2} 
 \]</div>
 <p>式を整理した結果がこのようになります：</p>
 <div class="arithmatex">\[
@@ -2941,7 +2969,7 @@ Z_{0}(I_{T_{1}})_{n-k} + (V_{1})_{n-k}
         V_{T_{2}}
     \end{bmatrix}
 \]</div>
-<p>ここで<span class="arithmatex">\(V_{T_{1}}\)</span>と<span class="arithmatex">\(V_{T_{2}}\)</span> は上で展開された式のRHSです。</p>
+<p>ここで <span class="arithmatex">\(V_{T_{1}}\)</span> と <span class="arithmatex">\(V_{T_{2}}\)</span> は上で展開された式のRHSです。</p>
 <h3 id="_7">相互インダクタンス<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
 <center><img src="../../img/josim_mutual.svg" alt="Basic Mutual Inductance Element" style="width:400px;" /></center>
 
