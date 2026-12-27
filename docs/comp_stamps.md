@@ -478,9 +478,9 @@ I_{\phi}
 <center><img src="../img/josim_tx.svg" alt="Basic Ideal Transmission Line Element" style="width:400px" /></center>
 
 
-A transmission line is, at present, simply a delay element where the delay ($T_{D}$) and impedance ($Z_{0}$) define the length of the transmission line.
+A transmission line is simply a delay element where the delay ($T_{D}$) and impedance ($Z_{0}$) define the length of the transmission line.
 
-At present we model the transmission line as an ideal element without any losses. We will in future implement a more accurate model of the transmission line.
+This is an ideal element without any losses. A line [with losses](lossy_lines.md) sends each wave through a filter on the way; its stamps are the same.
 
 The equations that govern this lossless transmission line are:
 

@@ -99,6 +99,15 @@ A timestep of 0.01 ps (first value of .tran) keeps every line within 1%. So does
 
 Take the timestep that it suggests, or add `-A`. The [guide about lines](guide_lines.md) explains both.
 
+## Lines too short for losses
+
+```text
+W: Lines shorter than 2.5 timesteps have no losses. That leaves out those of 2 of 14 transmission lines.
+The shortest one, T4, takes 0.15 ps, at a timestep of 0.1 ps. The losses of such a line are small, but they add up if many are in series.
+```
+
+These lines have a model with [losses](lossy_lines.md), but are calculated as ideal ones. Use a smaller timestep, or put short pieces in series together into one line.
+
 ## Noise
 
 Since version 1.1.0, Josaic looks at the settings before a run with noise starts.

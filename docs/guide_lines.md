@@ -13,7 +13,7 @@ short ones in a row it can shift everything behind them. This guide shows how to
 ```
 
 `T1 b 0 c 0 Z0=5 TD=TLINE` is a line without losses. Its first two nodes are one end, the other two are the other end; the second node of each pair is the ground
-conductor. `Z0` is the impedance and `TD` the delay. A line that is not matched reflects a part of the pulse, and the simulation shows it.
+conductor. `Z0` is the impedance and `TD` the delay. For lines of a centimetre or more, [losses](lossy_lines.md) are worth a look. A line that is not matched reflects a part of the pulse, and the simulation shows it.
 
 ## Rounding
 

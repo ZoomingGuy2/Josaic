@@ -327,6 +327,7 @@ void JJ::set_model(const tokens_t& t, const vector_pair_t<Model, string_o>& mode
 void JJ::set_model(const tokens_t& t,const Model* model) {
     if (t.empty()) { Errors::invalid_component_errors(ComponentErrors::MISSING_JJMODEL, netlistInfo.label_); }
     if (!model) { Errors::invalid_component_errors(ComponentErrors::MODEL_NOT_DEFINED, t.back() + " of junction " + netlistInfo.label_); }
+    if (model->line()) { Errors::invalid_component_errors(ComponentErrors::MODEL_NOT_DEFINED, t.back() + " of junction " + netlistInfo.label_ + " is a model of transmission lines (type PTL)"); }
     model_ = *model;
     model_.validate();
     if (!std::isfinite(area_) || area_ <= 0 || (Ic_ && model_.ic() == 0)) {

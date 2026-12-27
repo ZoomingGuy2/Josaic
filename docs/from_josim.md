@@ -12,6 +12,7 @@ At the same timestep you get the same waveforms; the page [Accuracy](accuracy.md
   [rule it out](not_supported.md#what-runs-on-a-slower-engine), above all a missing `.print` line.
 - **`-j`** shares a long simulation of a large circuit among [several threads](cli.md#calculation).
 - **Two more junction models:** a [smooth gap](model_limits.md#smooth-gap) and the [microscopic theory](tunnel_junctions.md) of the tunnel current.
+- **[Transmission lines with losses](lossy_lines.md)**, those of niobium by default.
 - **More kinds of noise:** quantum noise, shot noise and 1/f noise, with [one more line](noise_sources.md) in the netlist.
 - **`-A`** uses the exact delays of transmission lines instead of rounding them to whole timesteps. The
   [guide about lines](guide_lines.md) shows when that matters.

@@ -12,6 +12,7 @@
 // conductance; the few that are there in a step are dealt with afterwards, see cross_gaps().
 
 #include "DomainKernels.hpp"
+#include "DomainLosses.hpp"
 #include "DomainNoise.hpp"
 #include "DomainPlan.hpp"
 #include "DomainTeam.hpp"
@@ -77,6 +78,9 @@ class Engine {
     std::vector<Wave> waves;
     std::vector<Buffer> rings;
     std::vector<int64_t> ringAt;
+    LossyLines losses;                                            // these share a wave of their own
+    size_t lossyWave = std::numeric_limits<size_t>::max();
+    std::vector<LossyWave> lossyPorts;                            // by the column from which they are sent
     std::unique_ptr<Context> context = std::make_unique<Context>();
 
     std::vector<TunnelRow> tunnelRows;                            // per entry of Plan::tunnelSets
@@ -275,7 +279,7 @@ class Engine {
         for (const auto& g : groups) { widest = std::max<size_t>(widest, 4 * (g.R + g.S) + 8); }
         for (const auto& u : plan.uppers) { widest = std::max<size_t>(widest, 4 * (packets(static_cast<int>(u.unknowns.size())) + packets(static_cast<int>(u.boundary.size())))); }
         zeros = make_buffer(std::max(widest, 2 * net.lineDelay.size() + 8));
-        for (auto& w : waves) { w.in = w.newer = zeros.get(); }
+        for (size_t k = 0; k < waves.size(); ++k) { waves[k].in = waves[k].newer = k == lossyWave ? losses.heard.get() : zeros.get(); }
         for (int k = 0; k < count; ++k) {
             Group& g = groups[k];
             const double* q = operators.get();
@@ -345,16 +349,23 @@ class Engine {
         std::iota(order.begin(), order.end(), 0);
         int seen = 0;
         for (int k = 0; k < plan.withLines; ++k) { for (const int i : plan.groups[k].leaves) { for (const int b : plan.leaves[i].branches) { if (const int port = net.branches[b].port; port >= 0) { int& f = first[port / 2]; f = std::min(f, seen++); } } } }
-        std::sort(order.begin(), order.end(), [&](int a, int b) { return std::tuple(net.lineDelay[a], net.lineShare[a] != 0, first[a]) < std::tuple(net.lineDelay[b], net.lineShare[b] != 0, first[b]); });
+        std::sort(order.begin(), order.end(), [&](int a, int b) { const auto rank = [&](int k) { return net.lineLoss[k].filter ? std::tuple(true, int64_t(0), false, first[k]) : std::tuple(false, net.lineDelay[k], net.lineShare[k] != 0, first[k]); }; return rank(a) < rank(b); });
         std::vector<Port> place(2 * lines);
         scratch = make_buffer(2 * lines + 8);
         for (size_t b = 0; b < lines;) {
             const int64_t delay = net.lineDelay[order[b]];
             const bool between = net.lineShare[order[b]] != 0;
-            size_t e = b;
-            while (e < lines && net.lineDelay[order[e]] == delay && (net.lineShare[order[e]] != 0) == between) { ++e; }
+            const bool lossy = net.lineLoss[order[b]].filter != nullptr;
+            size_t e = lossy ? lines : b;
+            while (e < lines && !net.lineLoss[order[e]].filter && net.lineDelay[order[e]] == delay && (net.lineShare[order[e]] != 0) == between) { ++e; }
             Wave w{nullptr, static_cast<int>(2 * (e - b)), delay, between, scratch.get(), nullptr, nullptr};
-            if (delay < steps + between) { rings.push_back(make_buffer(static_cast<size_t>(delay) * w.ports)); w.ring = rings.back().get(); }
+            if (lossy) {
+                losses.sent = make_buffer(w.ports + 4);
+                losses.heard = make_buffer(w.ports + 4);
+                w.out = losses.sent.get();
+                lossyWave = waves.size();
+                for (size_t k = b; k < e; ++k) { const auto& l = net.lineLoss[order[k]]; for (const int side : {0, 1}) { lossyPorts.push_back({l.filter, l.noise[side], l.loud[side]}); } }
+            } else if (delay < steps + between) { rings.push_back(make_buffer(static_cast<size_t>(delay) * w.ports)); w.ring = rings.back().get(); }
             for (size_t k = b; k < e; ++k) { for (const int side : {0, 1}) { place[2 * order[k] + side] = {static_cast<int>(waves.size()), static_cast<int>(2 * (k - b)) + side, static_cast<int>(2 * (k - b)) + 1 - side}; } }
             waves.push_back(w);
             ringAt.push_back(0);
@@ -897,6 +908,11 @@ class Engine {
         if (step <= 0) { return; }
         std::memset(context->begun, 255, sizeof context->begun);
         for (size_t k = 0; k < ringAt.size(); ++k) { if (waves[k].ring) { waves[k].turn(ringAt[k]); } }
+        if (!losses.count()) { return; }
+        const auto noise = [this](int k) { return noise_now(k); };
+        const int rows = losses.packets(), many = team ? team->at_work() : 1;
+        if (many < 2 || (losses.cost < 3000 && !request.threadsVary)) { losses.turn(0, rows, noise); return; } // a meeting of the threads would cost more
+        team->together([&](int lane) { losses.turn(rows * lane / many, rows * (lane + 1) / many, noise); });
     }
 
     void solve_separators() {
@@ -1239,7 +1255,7 @@ class Engine {
                 l.context = l.own.get();
                 l.scratch = make_buffer(2 * net.lineDelay.size() + 8);
                 l.waves = waves;
-                for (auto& w : l.waves) { w.out = l.scratch.get(); }
+                for (size_t w = 0; w < l.waves.size(); ++w) { if (w != lossyWave) { l.waves[w].out = l.scratch.get(); } }
                 l.ringAt.assign(l.waves.size(), 0);
                 l.context->waves = l.waves.data();
             } else { l.context = context.get(); }
@@ -1264,6 +1280,7 @@ class Engine {
             for (int j = 0; j < 4 * plan.groups[k].layout->ports; ++j) { const Port& q = groups[k].port[j]; if (static_cast<size_t>(q.wave) < to.size()) { number(q.wave, q.column); } }
         }
         for (size_t w = 0; w < to.size(); ++w) { for (int c = 0; c < waves[w].ports; ++c) { number(w, c); } }
+        if (lossyWave < to.size()) { auto old = lossyPorts; for (size_t c = 0; c < old.size(); ++c) { lossyPorts[to[lossyWave][c]] = old[c]; } }
         for (auto& q : ports) { if (static_cast<size_t>(q.wave) < to.size()) { q.partner = to[q.wave][q.partner]; q.column = to[q.wave][q.column]; } }
     }
     // Which lane solves which separator block. A tier is worth a meeting of the lanes if it saves more than that costs.
@@ -1630,6 +1647,7 @@ class Engine {
         // Fading states must not turn into denormal numbers, which are slow.
         const FlushToZero guard;
         start_team();
+        if (!lossyPorts.empty()) { losses.build(std::move(lossyPorts), steps); }
         const auto* stored = request.stored;
         size_t place = 0; // position in the list of stored steps
         const auto wanted = [&](int64_t step) {

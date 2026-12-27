@@ -3,6 +3,7 @@
 
 #include "JoSIM/Model.hpp"
 
+#include "JoSIM/Constants.hpp"
 #include "JoSIM/Errors.hpp"
 #include "JoSIM/Misc.hpp"
 #include "JoSIM/Tunnel.hpp"
@@ -84,6 +85,31 @@ static bool starts_with_ci(const std::string& s, const std::string& pfx) {
     return true;
 }
 
+// .model name ptl(...): the losses of transmission lines
+static LineModel parse_line_model(const std::vector<std::string>& items, const std::pair<tokens_t, string_o>& s, const param_map& p) {
+    LineModel m;
+    const auto wrong = [&](const std::string& what) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, s.first.at(1) + ": " + what); };
+    for (const auto& item : items) {
+        const auto eq = item.find('=');
+        if (eq == std::string::npos || eq == 0 || eq + 1 == item.size()) { wrong(item); }
+        std::string key = trim_copy(item.substr(0, eq));
+        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        const double value = parse_param(trim_copy(item.substr(eq + 1)), p, s.second);
+        const auto within = [&](double least, double most, const char* range) { if (!(value >= least && value <= most)) { wrong(key + " must be " + range); } return value; };
+        if (key == "TAND") { m.lossTangent = within(0, 0.1, "between 0 and 0.1"); }
+        else if (key == "VG" || key == "VGAP") { m.gapVoltage = within(0.1e-3, 20e-3, "between 0.1 mV and 20 mV"); }
+        else if (key == "T") { m.temperature = within(0, 100, "a temperature in kelvin below the critical one"); }
+        else if (key == "LAMBDA") { m.penetration = within(5e-9, 5e-6, "between 5 nm and 5 um"); }
+        else if (key == "THICK") { m.thickness = within(5e-9, 1e-4, "between 5 nm and 100 um"); }
+        else if (key == "HEIGHT") { m.height = within(1e-9, 1e-2, "between 1 nm and 1 cm"); }
+        else if (key == "KIN") { m.kinetic = within(0, 0.999, "between 0 and 0.999"); }
+        else { Errors::model_errors(ModelErrors::PARAM_TYPE_ERROR, Misc::vector_to_string(tokens_t{Misc::vector_to_string(s.first), "\nThe parameter: ", key})); }
+    }
+    // Above about Tc = e VG / 3.2 k there is no gap of this size.
+    if (Constants::BOLTZMANN * m.temperature * 3.2 > Constants::EV * m.gapVoltage) { wrong("T is too high for a superconductor with this VG"); }
+    return m;
+}
+
 void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
                                vector_pair_t<Model, string_o>&      models,
                                const param_map&                     p) {
@@ -102,8 +128,9 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
         spec = trim_copy(spec);
     }
 
+    const bool line = starts_with_ci(spec, "PTL"); // a transmission line
     // Must be JJ...
-    if (!starts_with_ci(spec, "JJ")) {
+    if (!line && !starts_with_ci(spec, "JJ")) {
         Errors::model_errors(ModelErrors::UNKNOWN_MODEL_TYPE, Misc::vector_to_string(s.first));
     }
 
@@ -114,7 +141,7 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
         inside = spec.substr(lp + 1, rp - lp - 1);
         if (!trim_copy(spec.substr(rp + 1)).empty()) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, spec); }
     } else if (lp == std::string::npos && rp == std::string::npos) {
-        inside = spec.substr(2);
+        inside = spec.substr(line ? 3 : 2);
     } else {
         Errors::model_errors(ModelErrors::PARAM_PARENTHESIS, spec);
     }
@@ -140,6 +167,12 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
     std::optional<double> betaC;
     bool rnSpecified = false;
     std::set<std::string> given;
+
+    if (line) {
+        temp.line(parse_line_model(items, s, p));
+        models.emplace_back(std::make_pair(temp, s.second));
+        return;
+    }
 
     for (const auto& kv : items) {
         const auto eq = kv.find('=');

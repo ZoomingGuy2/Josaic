@@ -396,6 +396,23 @@ def lines():
     return figure
 
 
+def losses():
+    text = tools.read("lossy_line.cir")
+    figure, grid = axes()
+    ax = grid[0, 0]
+    for delay, signal, color, label, at in ((100, "V(A3)", BLUE, "10 mm without losses", (0.7, 1.0)), (100, "V(B3)", ORANGE, "10 mm of niobium line", (1.2, 0.7)),
+                                            (300, "V(B3)", GREEN, "30 mm of niobium line", (2.2, 0.42))):
+        result = tools.run(tools.change(text, TLINE=f"{delay}p").replace("200p\n.print", f"{delay + 100}p\n.print"))
+        voltage = 1e3 * np.array(result[signal])
+        time = 1e12 * np.array(result["time"]) - delay
+        time -= 1e12 * result["time"][int(np.argmax(result["V(A3)"]))] - delay
+        ax.plot(time, voltage, color=color, **LINE)
+        ax.text(*at, label, color=color, fontsize=9)
+    ax.set(xlim=(-6, 12), ylim=(-0.4, 1.15), xlabel="Time after the peak on an ideal line (ps)", ylabel="Voltage at the receiver (mV)")
+    figure.tight_layout()
+    return figure
+
+
 def jitter():
     import jtl_jitter as script
     parts = list(zip(*tools.parallel(script.delays, range(1, script.RUNS + 1))))
@@ -505,7 +522,7 @@ def ring():
 
 
 CIRCUITS = (circuit_first_pulse, circuit_jtl, circuit_squid, circuit_aqfp, circuit_comparator)
-RESULTS = (first_pulse, jtl, xor, margins, junction_iv, squid, aqfp, lines, jitter, grey_zone, convergence, ring)
+RESULTS = (first_pulse, jtl, xor, margins, junction_iv, squid, aqfp, lines, losses, jitter, grey_zone, convergence, ring)
 
 
 def main():

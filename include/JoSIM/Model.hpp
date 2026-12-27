@@ -4,10 +4,12 @@
 #define JOSIM_MODEL_HPP
 
 #include "JoSIM/Constants.hpp"
+#include "JoSIM/LineLoss.hpp"
 #include "JoSIM/Parameters.hpp"
 #include "JoSIM/TypeDefines.hpp"
 #include <cmath>
 #include <map>
+#include <memory>
 #include <optional>
 #include <unordered_map>
 
@@ -34,6 +36,7 @@ class Model {
     double              smoothing_ = 0.008;
     bool                gateWidthSpecified_ = false;
     bool                tDep_;
+    std::shared_ptr<const LineModel> line_;
 
   public:
     Model()
@@ -126,6 +129,11 @@ class Model {
     int                 tunnelTerms() const { return tunnelTerms_; }
 
     void                tunnelTerms(int value) { tunnelTerms_ = value; }
+
+    // A model of type PTL describes the losses of transmission lines instead of junctions, see LineLoss.hpp.
+    const std::shared_ptr<const LineModel>& line() const { return line_; }
+
+    void                line(const LineModel& value) { line_ = std::make_shared<LineModel>(value); }
 
     bool                tDep() { return tDep_; }
 

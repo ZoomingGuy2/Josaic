@@ -17,7 +17,7 @@ run on a slower engine.
 ## Components
 
 - **Semiconductors.** There are no diodes and no transistors.
-- **Lines with losses.** A transmission line has a delay and an impedance and nothing else.
+- **Coupled lines.** Transmission lines can have [losses](lossy_lines.md), but no coupling to each other, no radiation and no resistance of vias or bends.
 - **Temperature dependence.** The parameters `T`, `TC` and `D` of a junction model change its critical current. Everything else stays as you give it, and nothing
   heats up during the run.
 - **Some junction physics.** By default the current through a junction follows its present voltage and phase. The frequency-dependent tunnel currents of the

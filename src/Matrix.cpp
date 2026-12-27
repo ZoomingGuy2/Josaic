@@ -41,6 +41,7 @@ void Matrix::create_matrix(Input& iObj) {
         if (needsTR_) { reduce_step(iObj); }
     }
     warn_about_rounded_lines(iObj);
+    warn_about_short_lossy_lines(iObj);
     warn_about_unused_words(iObj);
     if (!warnedAboutNoise_) {
         const std::string advice = Noise::advice(components, iObj);
@@ -89,7 +90,7 @@ void Matrix::warn_about_rounded_lines(const Input& iObj) {
     std::vector<double> delays;
     for (const auto k : components.txIndices) {
         const auto& line = std::get<TransmissionLine>(components.devices[k]);
-        if (line.fractionalDelay_ || !(line.timeDelay_ > 0)) { continue; }
+        if (line.fractionalDelay_ || line.loss_ || !(line.timeDelay_ > 0)) { continue; }
         delays.push_back(line.timeDelay_);
         const double difference = std::fabs(static_cast<double>(line.timestepDelay_) * step - line.timeDelay_), error = difference / line.timeDelay_;
         if (error <= 0.1) { continue; }
@@ -114,6 +115,27 @@ void Matrix::warn_about_rounded_lines(const Input& iObj) {
         + " transmission lines more than 10% too long or too short, by " + ps(total) + " in total.\nFor example, " + worst->netlistInfo.label_ + " takes "
         + ps(static_cast<double>(worst->timestepDelay_) * step) + " instead of " + ps(worst->timeDelay_) + ". Along lines in series such errors add up.\n"
         + (better > 0 ? "A timestep of " + ps(better) + " (first value of .tran) keeps every line within 1%. So does " + exact + "." : "This does not happen with " + exact + "."));
+}
+
+// The losses of a line need a delay of a few steps.
+void Matrix::warn_about_short_lossy_lines(const Input& iObj) {
+    if (warnedAboutLosses_) { return; }
+    size_t count = 0;
+    double shortest = std::numeric_limits<double>::infinity();
+    std::string label;
+    for (const auto k : components.txIndices) {
+        const auto& line = std::get<TransmissionLine>(components.devices[k]);
+        if (!line.lossModel_ || line.loss_) { continue; }
+        ++count;
+        if (line.timeDelay_ < shortest) { shortest = line.timeDelay_; label = line.netlistInfo.label_; }
+    }
+    if (!count) { return; }
+    warnedAboutLosses_ = true;
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << "Lines shorter than 2.5 timesteps have no losses. That leaves out those of " << count << " of " << components.txIndices.size() << " transmission lines.\nThe shortest one, "
+         << label << ", takes " << std::setprecision(4) << shortest * 1e12 << " ps, at a timestep of " << iObj.transSim.tstep() * 1e12 << " ps. The losses of such a line are small, but they add up if many are in series.";
+    Errors::warning_message(text.str());
 }
 
 // An element reads its nodes, a value and a few attributes. Whatever else its line contains has no effect, although
@@ -155,6 +177,11 @@ void Matrix::warn_about_unused_words(const Input& iObj) {
                 unused = source.unused.empty() ? "" : source.unused + " ";
                 break;
             }
+            case 'T':
+                words(5, {"Z0=", "TD=", "TEMP=", "NEB="});
+                if (const auto* model = unused.empty() ? nullptr : Model::find_model(unused.substr(0, unused.size() - 1), iObj.netlist.models_new, element.second); model && model->line()) { unused.clear(); }
+                used = "Z0=, TD= and a model of type PTL";
+                break;
             default: break;
         }
         // What follows a semicolon is meant as a comment.
@@ -440,6 +467,7 @@ void Matrix::create_components(Input& iObj) {
             case 'T':
                 // Create a transmission line and add it to the component list
                 components.devices.emplace_back(std::in_place_type<TransmissionLine>, i, nodeConfig.at(cc), nodeConfig2.at(cc), nm, lm, nc, iObj.parameters, iObj.argAnal, iObj.transSim.tstep(), branchIndex, iObj.accurateDelays);
+                std::get<TransmissionLine>(components.devices.back()).set_losses(i, iObj, modelIndex);
                 if (std::get<TransmissionLine>(components.devices.back()).timestepDelay_ < 1) {
                     needsTR_ = true;
                     return;

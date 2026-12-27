@@ -13,6 +13,7 @@ version of Josaic, so the numbers on the pages stay right.
 | [I-V curves and SQUIDs](guide_iv_squid.md) | `.iv`, slow ramps, mean voltages, magnetic flux | [junction_iv.cir](examples/junction_iv.cir), [squid.cir](examples/squid.cir), [squid_curves.py](examples/squid_curves.py) |
 | [AQFP buffers](guide_aqfp.md) | Coupled inductors, a clock with four phases, reading bits | [aqfp.cir](examples/aqfp.cir), [aqfp_bits.py](examples/aqfp_bits.py) |
 | [Transmission lines](guide_lines.md) | Rounded delays and the option `-A` | [ptl.cir](examples/ptl.cir), [clock_line.cir](examples/clock_line.cir) |
+| [Lines with losses](lossy_lines.md) | What niobium lines do to a pulse, and when it matters | [lossy_line.cir](examples/lossy_line.cir) |
 | [Jitter and errors from noise](guide_noise.md) | Many runs with noise, jitter, the grey zone of a comparator | [jtl_jitter.cir](examples/jtl_jitter.cir), [jtl_jitter.py](examples/jtl_jitter.py), [comparator.cir](examples/comparator.cir), [grey_zone.py](examples/grey_zone.py) |
 | [Is the timestep small enough?](guide_timestep.md) | Checking a result with a smaller step | the netlists above |
 | [Long simulations](guide_long_runs.md) | What to print, digits, splitting the work | [ring.cir](examples/ring.cir), [ring_period.py](examples/ring_period.py) |

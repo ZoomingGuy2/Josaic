@@ -10,6 +10,7 @@
 // phase mode; they are part of the constant matrix between the vertices.
 
 #include "DoubleDouble.hpp"
+#include "JoSIM/LineLoss.hpp"
 #include "JoSIM/Matrix.hpp"
 #include "JoSIM/Noise.hpp"
 #include "JoSIM/SmoothGap.hpp"
@@ -134,6 +135,9 @@ struct Network {
     // arrives is `share` of the wave that left then, and the rest of the one that left a step later.
     std::vector<int64_t> lineDelay;              // in steps
     std::vector<double> lineShare;               // 0: exactly that many steps
+    // Lines with losses, by the end at which the wave leaves. Nothing for other lines.
+    struct Loss { std::shared_ptr<const LineLoss> filter; int noise[2] = {-1, -1}; double loud[2] = {0, 0}; };
+    std::vector<Loss> lineLoss;
     std::vector<NoiseSource> noise;
     NoiseLines first, second;                    // one per entry of `noise`; one per junction with shot noise
     std::vector<Unsteady> unsteady;
