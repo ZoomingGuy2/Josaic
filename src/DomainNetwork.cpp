@@ -98,6 +98,7 @@ class Reduction {
     struct Memory { real Y = 0, k[3] = {0, 0, 0}; };        // of a branch: current = Y * phase - J, see Branch::memory
     struct Section { int branch = -1, sign = 1; Memory own; };
     std::unordered_map<size_t, std::array<std::vector<Section>, 2>> sectionsOf; // per device and port: what adds up to its current
+    std::map<size_t, int> lineOf;                                               // per device: its entry in Network::lineDelay
     std::map<std::pair<uint64_t, double>, int> sectionAt;
     std::vector<Merged> merged;
     std::vector<Terms> branchNoise;                         // per branch: the noise added to its J
@@ -340,6 +341,22 @@ class Reduction {
         section(on[0], op[1], back, gain, decay);
     }
 
+    // The noise that a lossy line adds to what arrives, as a wave: the current of Z0 at that temperature, before its filter.
+    void add_line_noise() {
+        for (const auto& [k, line] : lineOf) {
+            const auto& d = std::get<TransmissionLine>(c.devices[k]);
+            for (const int side : {0, 1}) {
+                const auto& f = d.thermalNoise[side];
+                if (!f) { continue; }
+                add_numbers(net.first, *f);
+                auto& loss = net.lineLoss[line];
+                loss.noise[1 - side] = static_cast<int>(net.noise.size());
+                loss.loud[1 - side] = f->ampValues()[0] * static_cast<double>((real(2) * h / 3) * (d.netlistInfo.value_ / sigma));
+                net.noise.push_back({f->ampValues()[0], -1, 0});
+            }
+        }
+    }
+
     void add_lines() {
         for (const auto k : c.txIndices) {
             const auto& d = std::get<TransmissionLine>(c.devices[k]);
@@ -350,6 +367,8 @@ class Reduction {
             const double whole = std::floor(d.delaySteps_);
             net.lineDelay.push_back(d.fractionalDelay_ ? static_cast<int64_t>(whole) + 1 : d.timestepDelay_);
             net.lineShare.push_back(d.fractionalDelay_ ? d.delaySteps_ - whole : 0);
+            net.lineLoss.push_back({d.loss_});
+            lineOf[k] = line;
             for (const int side : {0, 1}) {
                 const int op = node(side ? d.posIndex2_ : d.indexInfo.posIndex_), on = node(side ? d.negIndex2_ : d.indexInfo.negIndex_);
                 const bool fixed = root[op] == root[on];
@@ -947,6 +966,7 @@ class Reduction {
         add_lines();
         add_capacitors();
         add_resistors();
+        add_line_noise();
         collect_coils();
         reduce_coils();
         couple_coils();

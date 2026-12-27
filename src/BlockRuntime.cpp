@@ -1107,6 +1107,7 @@ bool Simulation::run_blocks(Matrix& matrix) {
     for(auto k:c.capacitorIndices) {
         if(std::get<Capacitor>(c.devices[k]).initialVoltage_) { return false; }
     }
+    for (const auto k : c.txIndices) { if (std::get<TransmissionLine>(c.devices[k]).loss_) { return false; } }
     for (const auto& source : matrix.sourcegen) { if (source.stochastic()) { return false; } }
     prepare_compact(matrix,true);
     if (!genericJunctions_.empty() || !genericResistors_.empty()) { return false; }

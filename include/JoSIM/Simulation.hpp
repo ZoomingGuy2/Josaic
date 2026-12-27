@@ -215,6 +215,7 @@ class Simulation {
     void handle_ps(Matrix& mObj, const int64_t& i, double& step, double factor = 1);
     void handle_ccvs(Matrix& mObj);
     void handle_vccs(Matrix& mObj);
+    void handle_lossy_line(TransmissionLine& line, int64_t i, double time);
     void handle_tx(Matrix& mObj, const int64_t& i, double& step, double factor = 1);
 
   public:

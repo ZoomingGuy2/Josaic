@@ -110,6 +110,7 @@ std::string JoSIM::Noise::advice(const Components& c, const Input& iObj) {
     };
     for (const auto k : c.junctionIndices) { const auto& d = std::get<JJ>(c.devices[k]); look(d.temp_, d.netlistInfo.label_); }
     for (const auto k : c.resistorIndices) { const auto& d = std::get<Resistor>(c.devices[k]); look(d.temperature(), d.netlistInfo.label_); }
+    for (const auto k : c.txIndices) { const auto& d = std::get<TransmissionLine>(c.devices[k]); if (d.loss_) { look(d.temp_, d.netlistInfo.label_); } }
     if (hot) { say("The noise of " + where + (hot > 1 ? " and " + std::to_string(hot - 1) + " more" : "") + " is that of a temperature of " + number(temperature) + " kelvin.\nA K after a number means a factor of 1000, so 4.2 kelvin are written as .temp 4.2 or TEMP=4.2."); }
     const auto& kinds = iObj.noiseKinds;
     if (!noisy) {

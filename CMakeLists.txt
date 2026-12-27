@@ -92,6 +92,7 @@ add_library(
   src/InitialState.cpp
   src/Input.cpp
   src/JJ.cpp
+  src/LineLoss.cpp
   src/Matrix.cpp
   src/Misc.cpp
   src/Model.cpp

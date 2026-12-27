@@ -60,7 +60,7 @@ struct Settings {
     uint64_t first = 1, count = 1000;
     size_t jobs = 1, threads = 1;
     double limit = 5, rest = 1e-12;
-    bool lowGaps = false, tunnel = false, exact = false, smooth = false, large = false, everything = false, recording = false, blocks = false, verbose = false;
+    bool lowGaps = false, tunnel = false, exact = false, lossy = false, smooth = false, large = false, everything = false, recording = false, blocks = false, verbose = false;
     std::string keep = ".", shrink;
 } settings;
 
@@ -74,6 +74,7 @@ void print_usage() {
                  "  --tunnel         microscopic tunnel junctions (LEVEL=3) among the others\n"
                  "  --smooth         junctions with a smooth gap (RTYPE=2) among the others, often beyond it\n"
                  "  --exact          exact delays of lines (-A), many of them between two steps or shorter than one\n"
+                 "  --lossy          lines with losses (.model of type PTL) among the others\n"
                  "  --large          some hundred nodes instead of about ten\n"
                  "  --everything     compare every node and device instead of a few\n"
                  "  --rest X         restTolerance of the solver (1e-12); 0 keeps all domains awake\n"
@@ -475,6 +476,29 @@ class Generator {
         }
     }
 
+    // Lines with losses of a few kinds, some of them so short that they have none.
+    void lossy_lines(Names& nodes, Names& devices) {
+        const int kinds = whole(1, 2);
+        for (int k = 0; k < kinds; ++k) {
+            out << ".model lossy" << k << " ptl(tand=" << number(chance(0.2) ? 0 : logarithmic(1e-4, 2e-2)) << " vg=" << number(uniform(2.4, 3.1), "m") << " height=" << number(logarithmic(100, 4000), "n");
+            if (chance(0.3)) { out << " kin=" << number(uniform(0, 0.9)); }
+            if (chance(0.3)) { out << " t=" << number(uniform(0.5, 6)); }
+            out << ")\n";
+        }
+        for (int k = whole(1, settings.large ? 12 : 4); k--;) {
+            const auto name = next('T'), a = pick(nodes);
+            auto b = pick(nodes);
+            if (a == b) { b = next('t'); nodes.push_back(b); Names coils; element(b, "0", devices, coils); }
+            const auto ground = [&] { return chance(0.9) ? std::string("0") : pick(nodes); };
+            const auto groundA = ground(), groundB = ground();
+            const double steps = chance(0.1) ? uniform(0.6, 2) : chance(0.4) ? uniform(2.03, 6) : chance(0.2) ? whole(3, 60) : logarithmic(6, 1500);
+            out << name << " " << a << " " << groundA << " " << b << " " << groundB << " lossy" << whole(0, kinds - 1) << " Z0=" << number(logarithmic(1, 60)) << " TD=" << number(steps * h, "P");
+            if (chance(0.1)) { out << " TEMP=" << number(uniform(1, 6)); }
+            out << "\n";
+            devices.push_back(name);
+        }
+    }
+
     void requests(const Names& nodes, const Names& devices, const Instances& instances, bool everything) {
         const bool large = settings.large;
         const auto request = [&](const char* kind, const std::string& of) { out << ".print " << kind << "(" << of << ")\n"; };
@@ -521,6 +545,7 @@ class Generator {
         const auto instances = place(cells, nodes);
         for (int k = settings.large ? whole(3, 25) : whole(1, 5); k--;) { source(nodes, devices, coils); }
         if (settings.exact) { exact_lines(nodes, devices); }
+        if (settings.lossy) { lossy_lines(nodes, devices); }
         if (chance(0.35)) { lines(nodes, devices); }
         if (chance(0.25)) { couplings(coils, whole(1, settings.large ? 40 : 4)); }
         if (chance(0.12)) { crowded_coil(nodes, devices); }
@@ -926,7 +951,7 @@ int fuzz() {
 }
 
 void parse(int argc, char** argv) {
-    const std::map<std::string, bool*> switches{{"--low-gaps", &settings.lowGaps}, {"--tunnel", &settings.tunnel}, {"--exact", &settings.exact}, {"--smooth", &settings.smooth}, {"--large", &settings.large}, {"--everything", &settings.everything},
+    const std::map<std::string, bool*> switches{{"--low-gaps", &settings.lowGaps}, {"--tunnel", &settings.tunnel}, {"--exact", &settings.exact}, {"--lossy", &settings.lossy}, {"--smooth", &settings.smooth}, {"--large", &settings.large}, {"--everything", &settings.everything},
                                                 {"--recording", &settings.recording}, {"--blocks", &settings.blocks}, {"--verbose", &settings.verbose}};
     for (int k = 1; k < argc; ++k) {
         const std::string option = argv[k];

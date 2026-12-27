@@ -5,9 +5,14 @@
 
 #include "JoSIM/AnalysisType.hpp"
 #include "JoSIM/BasicComponent.hpp"
+#include "JoSIM/IndirectFunction.hpp"
+#include "JoSIM/LineLoss.hpp"
+#include "JoSIM/Model.hpp"
 #include "JoSIM/ParameterName.hpp"
 #include "JoSIM/Parameters.hpp"
 
+#include <array>
+#include <memory>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -65,6 +70,12 @@ class TransmissionLine : public BasicComponent {
     double     delaySteps_ = 0.0;
     bool       fractionalDelay_ = false;
     bool       subStepDelay_ = false;
+    // Losses, see LineLoss.hpp. A line shorter than two steps has a model but no loss_.
+    std::shared_ptr<const LineModel> lossModel_;
+    std::shared_ptr<const LineLoss>  loss_;
+    std::optional<double>            temp_, neb_;
+    std::array<IndirectFunction, 2>  thermalNoise;      // current of Z0 at this temperature, for each end
+    std::array<LineFilterState, 2>   wave_, noiseWave_; // of the reference solver, by the end where they arrive
 
     TransmissionLine(const std::pair<tokens_t, string_o>& s,
                      const NodeConfig&                    ncon,
@@ -77,6 +88,9 @@ class TransmissionLine : public BasicComponent {
                      const double&                        h,
                      int64_t&                             bi,
                      bool                                 accurateDelays = false);
+
+    // The model that the line names, and the temperature of its noise.
+    void set_losses(const std::pair<tokens_t, string_o>& s, Input& iObj, const detail::ModelIndex& models);
 
     void set_secondary_node_indices(const tokens_t& t, const nodemap& nm, nodeconnections& nc);
     void set_secondary_matrix_info();

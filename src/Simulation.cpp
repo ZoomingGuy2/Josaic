@@ -726,6 +726,45 @@ void Simulation::handle_vccs(Matrix& mObj) {
     }
 }
 
+// The wave that left the other end, delayed and filtered, and the noise that the losses add to it.
+void Simulation::handle_lossy_line(TransmissionLine& line, int64_t i, double time) {
+    const bool phases = atyp_ == AnalysisType::Phase;
+    const double Z = line.netlistInfo.value_, scale = phases ? (Z / Constants::SIGMA) * (2.0 * stepSize_ / 3.0) : Z;
+    const auto across = [&](size_t port, int64_t sample) { // phase or voltage at one end
+        const auto& positive = port == 0 ? line.indexInfo.posIndex_ : line.posIndex2_;
+        const auto& negative = port == 0 ? line.indexInfo.negIndex_ : line.negIndex2_;
+        const auto at = [&](const int_o& node) {
+            if (!node) { return 0.0; }
+            if (sample >= 0) { return results.xVector.at(*node).value().at(static_cast<size_t>(sample)); }
+            return capacitorIC_ && phases ? results.phaseBefore.at(*node).at(static_cast<size_t>(-1 - sample)) : 0.0;
+        };
+        return at(positive) - at(negative);
+    };
+    if (phases && i > 0) {
+        line.n2_1_ = line.n1_1_; line.n2_2_ = line.n1_2_;
+        line.n1_1_ = across(0, i - 1); line.n1_2_ = across(1, i - 1);
+    }
+    const double history[2] = {(4.0 / 3.0) * line.n1_1_ - (1.0 / 3.0) * line.n2_1_, (4.0 / 3.0) * line.n1_2_ - (1.0 / 3.0) * line.n2_2_};
+    const int64_t left = i - line.loss_->wave.steps;
+    const int64_t rows[2] = {line.indexInfo.currentIndex_.value(), line.currentIndex2_};
+    double noise[2] = {0, 0};
+    for (const size_t end : {0, 1}) { if (line.thermalNoise[end]) { noise[end] = scale * line.thermalNoise[end].value().value(time); } }
+    for (const size_t end : {0, 1}) {
+        double arrives = 0;
+        if (i > 0) {
+            const size_t from = 1 - end;
+            double wave = 0;
+            if (left >= 0) {
+                wave = scale * results.xVector.at(rows[from]).value().at(static_cast<size_t>(left)) + across(from, left);
+                if (phases) { wave += (1.0 / 3.0) * across(from, left - 2) - (4.0 / 3.0) * across(from, left - 1); }
+            }
+            arrives = line.wave_[end].pass(line.loss_->wave, wave);
+            if (line.thermalNoise[end]) { arrives += line.noiseWave_[end].pass(line.loss_->noise, noise[end]); }
+        }
+        b_.at(rows[end]) = (phases ? history[end] : 0.0) + arrives;
+    }
+}
+
 void Simulation::handle_tx(Matrix& mObj, const int64_t& i, double& step, double factor) {
     for (const auto& j : mObj.components.txIndices) {
         auto&              temp = std::get<TransmissionLine>(mObj.components.devices.at(j));
@@ -738,6 +777,10 @@ void Simulation::handle_tx(Matrix& mObj, const int64_t& i, double& step, double 
         int_o &posInd = temp.indexInfo.posIndex_, &negInd = temp.indexInfo.negIndex_, &posInd2 = temp.posIndex2_,
               &negInd2  = temp.negIndex2_;
         int64_t &curInd = temp.indexInfo.currentIndex_.value(), &curInd2 = temp.currentIndex2_;
+        if (temp.loss_) {
+            handle_lossy_line(temp, i, step);
+            continue;
+        }
         if (atyp_ == AnalysisType::Voltage) {
             if (temp.fractionalDelay_) {
                 const auto voltage = [&](size_t port, int64_t sample) -> double {

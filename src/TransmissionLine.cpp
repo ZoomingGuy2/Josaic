@@ -5,7 +5,9 @@
 
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/Errors.hpp"
+#include "JoSIM/Input.hpp"
 #include "JoSIM/Misc.hpp"
+#include "JoSIM/Noise.hpp"
 
 #include <algorithm>
 #include <array>
@@ -164,6 +166,32 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
         matrixInfo.columnIndex_.insert(matrixInfo.columnIndex_.end(), row2Columns.begin(), row2Columns.end());
         matrixInfo.rowPointer_[1] += 1;
     }
+}
+
+void TransmissionLine::set_losses(const std::pair<tokens_t, string_o>& s, Input& iObj, const detail::ModelIndex& models) {
+    for (size_t k = 5; k < s.first.size(); ++k) {
+        const auto& word = s.first[k];
+        if (word.rfind("TEMP=", 0) == 0) { temp_ = parse_param(word.substr(5), iObj.parameters, s.second); }
+        else if (word.rfind("NEB=", 0) == 0) { neb_ = parse_param(word.substr(4), iObj.parameters, s.second); }
+        else if (word.find('=') == std::string::npos) { if (const auto* model = models.find(word, s.second); model && model->line()) { lossModel_ = model->line(); } }
+    }
+    if (lossModel_ && lossModel_->lossless()) { lossModel_.reset(); }
+    if (!lossModel_) { return; }
+    const double h = iObj.transSim.tstep();
+    if (timeDelay_ < shortestLossyLine * h) { return; }
+    if (!temp_) { temp_ = iObj.globalTemp; }
+    const bool noisy = temp_ && *temp_ > 0;
+    loss_ = line_loss(*lossModel_, timeDelay_, h, noisy);
+    if (!(loss_->fit.error < 0.03)) {
+        Errors::invalid_component_errors(ComponentErrors::INVALID_TX_DEFINED, Misc::vector_to_string(s.first) + "\nThe losses of such a long line cannot be calculated well enough. Write it as two lines in series, each with half of the delay.");
+    }
+    // The filter contains the exact delay, with and without -A.
+    fractionalDelay_ = false;
+    timestepDelay_ = loss_->wave.steps;
+    if (!noisy) { return; }
+    const bool quantum = iObj.noiseKinds.quantum;
+    const double interval = Noise::determine_sampling_interval(neb_ ? *neb_ : iObj.neB, h, quantum);
+    for (auto& noise : thermalNoise) { noise = Function::resistance_noise(Noise::determine_spectral_amplitude(netlistInfo.value_, *temp_), interval, quantum ? temp_ : std::nullopt); }
 }
 
 void TransmissionLine::set_secondary_node_indices(const tokens_t& t, const nodemap& nm, nodeconnections& nc) {
