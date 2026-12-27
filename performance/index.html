@@ -1629,6 +1629,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#junction-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Junction models
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#windows-macos-and-arm" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2000,6 +2011,34 @@
     
   
     Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.1.0
   
 
     
@@ -2398,6 +2437,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#junction-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Junction models
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#windows-macos-and-arm" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2706,6 +2756,129 @@ noise. With all three it takes about twice as long.</p>
 compares the first 1.5 ns. Josaic keeps only what the lines and the requested outputs need:
 254 MiB for the complete run, which takes 16.2 s. How far the outputs of the complete runs
 agree is described <a href="../accuracy/#josaic-and-josim-at-the-same-timestep">here</a>.</p>
+<h3 id="junction-models">Junction models<a class="headerlink" href="#junction-models" title="Permanent link">&para;</a></h3>
+<p>The times above are for the RCSJ model with <code>RTYPE=0</code> or <code>RTYPE=1</code>. This table shows what the two more advanced models cost:
+the <a href="../model_limits/#smooth-gap">smooth gap</a>, <code>RTYPE=2</code>, and the <a href="../tunnel_junctions/">microscopic tunnel junction model</a>, <code>LEVEL=3</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th>Noise</th>
+<th style="text-align: right;"><code>RTYPE=1</code></th>
+<th style="text-align: right;"><code>RTYPE=2</code></th>
+<th style="text-align: right;"><code>LEVEL=3</code></th>
+<th style="text-align: right;"><code>LEVEL=3</code> against <code>RTYPE=1</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JTL string</td>
+<td>none</td>
+<td style="text-align: right;">0.0722 s</td>
+<td style="text-align: right;">0.0739 s</td>
+<td style="text-align: right;">0.134 s</td>
+<td style="text-align: right;">1.9×</td>
+</tr>
+<tr>
+<td>Partial-product generator</td>
+<td>none</td>
+<td style="text-align: right;">0.173 s</td>
+<td style="text-align: right;">0.173 s</td>
+<td style="text-align: right;">0.284 s</td>
+<td style="text-align: right;">1.6×</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder</td>
+<td>none</td>
+<td style="text-align: right;">0.109 s</td>
+<td style="text-align: right;">0.107 s</td>
+<td style="text-align: right;">0.182 s</td>
+<td style="text-align: right;">1.7×</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit</td>
+<td>none</td>
+<td style="text-align: right;">1.16 s</td>
+<td style="text-align: right;">1.16 s</td>
+<td style="text-align: right;">1.55 s</td>
+<td style="text-align: right;">1.3×</td>
+</tr>
+<tr>
+<td>JTL string</td>
+<td>thermal</td>
+<td style="text-align: right;">0.265 s</td>
+<td style="text-align: right;">0.270 s</td>
+<td style="text-align: right;">0.389 s</td>
+<td style="text-align: right;">1.5×</td>
+</tr>
+<tr>
+<td>Partial-product generator</td>
+<td>thermal</td>
+<td style="text-align: right;">0.390 s</td>
+<td style="text-align: right;">0.394 s</td>
+<td style="text-align: right;">0.582 s</td>
+<td style="text-align: right;">1.5×</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder</td>
+<td>thermal</td>
+<td style="text-align: right;">0.201 s</td>
+<td style="text-align: right;">0.201 s</td>
+<td style="text-align: right;">0.281 s</td>
+<td style="text-align: right;">1.4×</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit</td>
+<td>thermal</td>
+<td style="text-align: right;">4.02 s</td>
+<td style="text-align: right;">4.01 s</td>
+<td style="text-align: right;">5.45 s</td>
+<td style="text-align: right;">1.4×</td>
+</tr>
+<tr>
+<td>JTL string</td>
+<td>quantum and shot</td>
+<td style="text-align: right;">0.469 s</td>
+<td style="text-align: right;">0.466 s</td>
+<td style="text-align: right;">0.725 s</td>
+<td style="text-align: right;">1.5×</td>
+</tr>
+<tr>
+<td>Partial-product generator</td>
+<td>quantum and shot</td>
+<td style="text-align: right;">0.724 s</td>
+<td style="text-align: right;">0.715 s</td>
+<td style="text-align: right;">1.66 s</td>
+<td style="text-align: right;">2.3×</td>
+</tr>
+<tr>
+<td>4-bit Kogge–Stone adder</td>
+<td>quantum and shot</td>
+<td style="text-align: right;">0.306 s</td>
+<td style="text-align: right;">0.305 s</td>
+<td style="text-align: right;">0.481 s</td>
+<td style="text-align: right;">1.6×</td>
+</tr>
+<tr>
+<td>Multiply–accumulate unit</td>
+<td>quantum and shot</td>
+<td style="text-align: right;">7.41 s</td>
+<td style="text-align: right;">7.36 s</td>
+<td style="text-align: right;">9.62 s</td>
+<td style="text-align: right;">1.3×</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The smooth gap</strong> costs nothing measurable in these circuits: all times are within 3% of those with <code>RTYPE=1</code>.</li>
+<li><strong>The tunnel junction model</strong> takes 1.3 to 1.9 times as long without noise, and 1.3 to 2.3 times with it. It runs on the fast engine too.</li>
+<li>The timestep is that of the netlist, 0.25 ps. Noise is at 4.2 K, with <code>.option noise=quantum,shot</code> for the last four rows. In each circuit
+  the printed signals carry the same number of pulses with all three models.</li>
+<li>The original partial-product generator has junctions with <code>RTYPE=0</code>, which has no gap. For this table they have a gap of 2.8 mV, IcRN = 1.6 mV and
+  a subgap resistance ten times as large as RN.</li>
+<li><strong>These times come from another computer</strong> than those above, so compare them only with each other: one core of a cloud server with an Intel Xeon
+  at 2.3 GHz, with a build by GCC 13.3.0. They are medians of 5 to 15 runs, in turns.</li>
+</ul>
 <h3 id="windows-macos-and-arm">Windows, macOS and ARM<a class="headerlink" href="#windows-macos-and-arm" title="Permanent link">&para;</a></h3>
 <p>All packages are built from the same code and contain the same engine. It computes with four numbers at a time:
 in one AVX2 register on Intel and AMD processors, in two NEON registers on ARM processors
@@ -2878,9 +3051,8 @@ equal clocks.</p>
 </table>
 <p>These times come from a build with GCC 16.2.1. The package takes the same time to within 3 %, and a quarter less in
 the last row, because it writes numbers faster.</p>
-<p>With <code>-A</code> the 4-bit adder runs on the block solver and takes 0.56 s at the timestep of its netlist.
-The block solver is faster if you build Josaic yourself with a recent GCC on Linux, because it then uses
-the vectorized sine of the system's math library: the same run took 0.24 s with GCC 16.2.1. The packages
+<p>The block solver is faster if you build Josaic yourself with a recent GCC on Linux, because it then uses
+the vectorized sine of the system's math library: the 4-bit adder with <code>-A</code> and <code>-b</code> took 0.24 s with GCC 16.2.1, and 0.56 s with the package. The packages
 are built for older systems, which do not have it.</p>
 <h3 id="since-version-004">Since version 0.0.4<a class="headerlink" href="#since-version-004" title="Permanent link">&para;</a></h3>
 <p>Both versions were compiled with GCC 16.2.1 for this comparison. The packages gain more: that of 0.1.0 for Linux
@@ -3000,11 +3172,39 @@ independent sources and all kinds of automatic noise: thermal, quantum, shot and
 at least 1 fs, and explicit traces. Builds with GCC on Windows do not contain it. Controlled or random sources, nonlinear
 inductors, capacitors with <code>IC=</code>, gate-controlled and temperature-dependent
 junctions, <code>ICNOISE=</code> and voltage mode use the solvers described below.
-With <code>-A</code>/<code>--accuracy</code> so do circuits with a line whose delay is not a multiple of
-the timestep, and in any mode a run in which more than 200 junctions are beyond
-their gap voltage at once. <code>-V 1</code> reports the number of domains, the share of them
+So does a run in which more than 200 junctions are beyond their gap voltage at once. <code>-V 1</code> reports the number of domains, the share of them
 that was awake, or the reason why the solver was not used. <code>-b</code>/<code>--blocks</code> turns it
 off.</p>
+<p>With <code>-A</code>/<code>--accuracy</code> the delays of lines need not be whole steps. For a delay of more than one step the wave that
+arrives is interpolated between two steps, which takes hardly any time. A line shorter than a step connects its two
+ends within the step. The solver replaces it by equivalent branches: the inductance of the line between its ends, and its
+capacitance at each end, both with exactly the response of the interpolated line. Such lines no longer divide the circuit, so
+steps take longer. On one core of a cloud server, compared with rounded delays and with the block solver:</p>
+<table>
+<thead>
+<tr>
+<th>Circuit</th>
+<th style="text-align: right;">Rounded</th>
+<th style="text-align: right;">Exact (<code>-A</code>)</th>
+<th style="text-align: right;">Exact on the block solver (<code>-A -b</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4-bit Kogge–Stone adder, step 0.25 ps, all lines longer than a step</td>
+<td style="text-align: right;">0.11 s</td>
+<td style="text-align: right;">0.15 s</td>
+<td style="text-align: right;">0.21 s</td>
+</tr>
+<tr>
+<td>3,488 AQFP gates on one clock line of short segments, step 0.03125 ps, 500 ps</td>
+<td style="text-align: right;">1.6 s</td>
+<td style="text-align: right;">5.1 s</td>
+<td style="text-align: right;">13.5 s</td>
+</tr>
+</tbody>
+</table>
+<p>The second circuit is artificial, with the gates and the segment delays of the 32-bit AQFP adder.</p>
 <p>With <code>-j N</code>/<code>--threads N</code>, N threads share the work of every step. This helps long
 simulations of large circuits. The results are the same with any number of
 threads. While several threads are not faster than one, as in small circuits or on a

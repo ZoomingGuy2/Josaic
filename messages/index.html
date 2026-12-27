@@ -1986,6 +1986,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.1.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.0.0/" class="md-nav__link">
         
   
@@ -2623,7 +2651,7 @@ A timestep of 0.01 ps (first value of .tran) keeps every line within 1%. So does
 </code></pre></div>
 <p>Take the timestep that it suggests, or add <code>-A</code>. The <a href="../guide_lines/">guide about lines</a> explains both.</p>
 <h2 id="noise">Noise<a class="headerlink" href="#noise" title="Permanent link">&para;</a></h2>
-<p>Versions after 1.0.0 look at the settings before a run with noise starts.</p>
+<p>Since version 1.1.0, Josaic looks at the settings before a run with noise starts.</p>
 <div class="messages">
 <table>
 <thead>
@@ -2687,7 +2715,7 @@ A timestep of 0.01 ps (first value of .tran) keeps every line within 1%. So does
 <li><strong>Units:</strong> <code>5F</code> is 5 femtofarad, <code>1M</code> is one thousandth. A million is <code>1MEG</code>.</li>
 <li><strong>A timestep that is too large</strong> gives a plausible but shifted result. <a href="../guide_timestep/">Check it once</a>.</li>
 </ul>
-<p><strong>Version 1.0.0</strong> also says nothing about these, which newer versions report or do right:</p>
+<p><strong>Version 1.0.0</strong> also says nothing about these, which later versions report or do right:</p>
 <ul>
 <li><strong>A misspelt waveform,</strong> such as <code>PULS(…)</code>, makes the program crash.</li>
 <li><strong>The last word of a constant source is its value.</strong> <code>I1 0 1 DC 100u * about 70</code> is a current of 70 A.</li>

@@ -1909,6 +1909,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.1.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.0.0/" class="md-nav__link">
         
   
@@ -2322,19 +2350,21 @@ instead of <code>josim-cli</code>. Both programs can be installed side by side. 
 <ul>
 <li><strong>A faster engine</strong>, which is used automatically whenever it can be. A few things in a netlist
   <a href="../not_supported/#what-runs-on-a-slower-engine">rule it out</a>, above all a missing <code>.print</code> line.</li>
+<li><strong><code>-j</code></strong> shares a long simulation of a large circuit among <a href="../cli/#calculation">several threads</a>.</li>
+<li><strong>Two more junction models:</strong> a <a href="../model_limits/#smooth-gap">smooth gap</a> and the <a href="../tunnel_junctions/">microscopic theory</a> of the tunnel current.</li>
+<li><strong>More kinds of noise:</strong> quantum noise, shot noise and 1/f noise, with <a href="../noise_sources/">one more line</a> in the netlist.</li>
 <li><strong><code>-A</code></strong> uses the exact delays of transmission lines instead of rounding them to whole timesteps. The
   <a href="../guide_lines/">guide about lines</a> shows when that matters.</li>
-<li><strong><code>-b</code> and <code>-r</code></strong> select older methods, to check a result: <code>-r</code> follows JoSIM's own method.</li>
+<li><strong><code>-b</code> and <code>-r</code></strong> calculate the same circuit in another way, so that you can check a result that looks wrong. <code>-b</code> uses the
+  <a href="../performance/#block-solver">previous engine</a> of Josaic, and <code>-r</code> follows JoSIM's own method. Both are slower. If they give the same result,
+  the new engine is not the cause.</li>
 <li><strong>Warnings</strong> about <a href="../messages/#rounded-delays">rounded line delays</a> and about
   <a href="../messages/#noise">noise settings</a> that spoil a result.</li>
 <li><strong>Mistakes in a netlist</strong> that used to go unnoticed are reported, such as <a href="../messages/#words-without-effect">words without effect</a> or an impossible
   coupling factor.</li>
-<li><strong><code>-j</code></strong> shares a long simulation of a large circuit among <a href="../cli/#calculation">several threads</a>.</li>
-<li><strong>Two more junction models:</strong> a <a href="../model_limits/#smooth-gap">smooth gap</a> and the <a href="../tunnel_junctions/">microscopic theory</a> of the tunnel current.</li>
-<li><strong>More kinds of noise:</strong> quantum noise, shot noise and 1/f noise, with <a href="../noise_sources/">one more line</a> in the netlist.</li>
 </ul>
-<p>The last four and the warnings about noise settings are newer than version 1.0.0; until the next release,
-<a href="../install/#build-it-yourself">build Josaic yourself</a> to use them.</p>
+<p>Threads on the new engine, the two junction models, the additional noise with its warnings, and the reports of mistakes in a netlist came with
+version 1.1.0.</p>
 <p>The old options <code>-p</code> and <code>-x</code> do not exist any more. If you come from JoSIM 3.0 or older, <a href="../compatibility/">Updating</a> lists what
 changed since then.</p>
 <p>Now that a run takes less time, the best use of it is usually <a href="../guide_timestep/">a smaller timestep</a>.</p>
@@ -2368,7 +2398,7 @@ There is no <code>.measure</code>, no <code>.dc</code> or <code>.ac</code> and n
 </tr>
 <tr>
 <td><code>I1 0 1 100u ac 1</code></td>
-<td><code>I1 0 1 100u</code>. <code>ac 1</code> has no effect, but in version 1.0.0 it makes 1 A of this source</td>
+<td><code>I1 0 1 100u</code>. <code>ac 1</code> has no effect, but up to version 1.0.0 it made 1 A of this source</td>
 </tr>
 <tr>
 <td><code>lser=</code>, <code>lsh=</code>, <code>vshunt=</code> on a junction or in a model</td>

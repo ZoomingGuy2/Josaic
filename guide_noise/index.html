@@ -1942,6 +1942,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.1.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.0.0/" class="md-nav__link">
         
   
@@ -2376,8 +2404,8 @@
 <p>The seed chooses the random numbers: the same seed gives exactly the same run, another seed another one. A single run with noise says little. For a
 number such as a jitter or an error rate you need many pulses, and that means many runs with different seeds.</p>
 <p><strong>Settings.</strong> For shunted junctions, as in RSFQ, nothing else is needed. For junctions without shunts add <code>.neb 5T</code> and use a timestep of
-0.025 ps. The page <a href="../noise_sources/">Noise</a> explains why, and which circuits also need quantum noise, shot noise or 1/f noise. These three kinds are
-newer than version 1.0.0; until the next release, <a href="../install/#build-it-yourself">build Josaic yourself</a> to use them.</p>
+0.025 ps. The page <a href="../noise_sources/">Noise</a> explains why, and which circuits also need quantum noise, shot noise or 1/f noise. These three kinds
+came with version 1.1.0.</p>
 <h2 id="jitter-of-sfq-pulses">Jitter of SFQ pulses<a class="headerlink" href="#jitter-of-sfq-pulses" title="Permanent link">&para;</a></h2>
 <p><a href="../examples/jtl_jitter.cir">jtl_jitter.cir</a> is the <a href="../ex_usage/">JTL</a> with 20 junctions and a pulse every 50 ps:</p>
 <div class="highlight"><pre><span></span><code>* Twenty JTL sections with thermal noise at 4.2 K, and a pulse every 50 ps

@@ -1931,6 +1931,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.1.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.0.0/" class="md-nav__link">
         
   
@@ -2421,12 +2449,12 @@ A timestep of 0.01 ps (first value of .tran) keeps every line within 1%. So does
 <tr>
 <td><strong>A timestep that divides the delays</strong></td>
 <td>Here 0.13, 0.065 or 0.01 ps</td>
-<td>More steps, but the fast engine works</td>
+<td>More steps</td>
 </tr>
 <tr>
 <td><strong><code>-A</code></strong></td>
 <td><code>josaic -A -o result.csv clock_line.cir</code></td>
-<td>Any timestep is right. If a delay is not a whole number of steps, a slower engine does the work</td>
+<td>Any timestep is right. Steps take longer if lines are shorter than one, up to about three times</td>
 </tr>
 <tr>
 <td><strong>Rounder delays</strong></td>
@@ -2435,8 +2463,6 @@ A timestep of 0.01 ps (first value of .tran) keeps every line within 1%. So does
 </tr>
 </tbody>
 </table>
-<p><code>-V 1</code> shows which engine ran: a line that begins with <code>Domains</code> for the fast one, or
-<code>Domain solver not used: line delay between steps</code>.</p>
 <p>Three more things to know:</p>
 <ul>
 <li>With <code>-A</code>, the delay is exact, but a coarse step still draws a coarse pulse. <a href="../guide_timestep/">Check the timestep</a> also with <code>-A</code>.</li>

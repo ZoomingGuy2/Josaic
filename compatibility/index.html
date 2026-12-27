@@ -16,7 +16,7 @@
         <link rel="prev" href="../API/">
       
       
-        <link rel="next" href="../releases/v1.0.0/">
+        <link rel="next" href="../releases/v1.1.0/">
       
       
         
@@ -1872,10 +1872,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#from-100-to-the-next-version" class="md-nav__link">
+  <a href="#from-100-to-110" class="md-nav__link">
     <span class="md-ellipsis">
       
-        From 1.0.0 to the next version
+        From 1.0.0 to 1.1.0
       
     </span>
   </a>
@@ -1941,6 +1941,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.1.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2319,10 +2347,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#from-100-to-the-next-version" class="md-nav__link">
+  <a href="#from-100-to-110" class="md-nav__link">
     <span class="md-ellipsis">
       
-        From 1.0.0 to the next version
+        From 1.0.0 to 1.1.0
       
     </span>
   </a>
@@ -2402,10 +2430,18 @@
 
 
 <h1 id="updating">Updating<a class="headerlink" href="#updating" title="Permanent link">&para;</a></h1>
-<h2 id="from-100-to-the-next-version">From 1.0.0 to the next version<a class="headerlink" href="#from-100-to-the-next-version" title="Permanent link">&para;</a></h2>
-<p>Netlists and results stay the same. There are new <a href="../noise_sources/">kinds of noise</a>, which are off unless the netlist
-asks for them: with the same seed, thermal noise is the same as before. C++ applications have to be rebuilt,
-because the ABI is now version 14.</p>
+<h2 id="from-100-to-110">From 1.0.0 to 1.1.0<a class="headerlink" href="#from-100-to-110" title="Permanent link">&para;</a></h2>
+<p>Correct netlists run as before and give the same results. The new <a href="../tunnel_junctions/">junction models</a> and
+<a href="../noise_sources/">kinds of noise</a> are off unless the netlist asks for them. With the same seed, thermal noise is the same as before.
+What can differ:</p>
+<ul>
+<li>Some mistakes in a netlist that went unnoticed are <a href="../messages/#errors-in-the-netlist">errors or warnings</a> now.</li>
+<li><a href="../syntax/#spread"><code>.spread</code></a> also reaches junctions without <code>area=</code> and <code>ic=</code>. Such netlists get other random values for a seed.</li>
+<li>Inductors coupled with a factor of exactly 1 or -1 give right results now.</li>
+<li>With <code>-A</code>, a circuit that already carries current at time 0 no longer loses a small part of the first wave in its lines.</li>
+</ul>
+<p>C++ applications have to be compiled again, because the ABI is now version 14, and those that ask for version 1.0.0 in <code>find_package</code>
+can ask for 1.1.0.</p>
 <h2 id="from-010-to-100">From 0.1.0 to 1.0.0<a class="headerlink" href="#from-010-to-100" title="Permanent link">&para;</a></h2>
 <p>The program is now called <code>josaic</code> instead of <code>josim-cli</code>. Change the name in your scripts, or give
 them <a href="../install/#timex-and-other-tools">a link with the old one</a>. Netlists, options, output files and results
@@ -2458,7 +2494,7 @@ and libraries from the same installation. Capacitor initialization and nonlinear
 inductors change public type layouts. JoSIM exposes C++ types,
 so the compiler and C++ runtime must also be compatible.</p>
 <p>The CMake target is <code>josim::josim</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="nb">find_package</span><span class="p">(</span><span class="s">josim</span><span class="w"> </span><span class="s">1.0.0</span><span class="w"> </span><span class="s">CONFIG</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="nb">find_package</span><span class="p">(</span><span class="s">josim</span><span class="w"> </span><span class="s">1.1.0</span><span class="w"> </span><span class="s">CONFIG</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
 <span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">my_simulator</span><span class="w"> </span><span class="s">PRIVATE</span><span class="w"> </span><span class="s">josim::josim</span><span class="p">)</span>
 </code></pre></div>
 <p>The shared library has ABI version 14 (13 in versions 0.1.0 and 1.0.0, 4 in JoSIM 3.1).
@@ -2519,13 +2555,13 @@ error handling, result storage and the restrictions on concurrent runs.</p>
         
         
           
-          <a href="../releases/v1.0.0/" class="md-footer__link md-footer__link--next" aria-label="Next: Release notes 1.0.0">
+          <a href="../releases/v1.1.0/" class="md-footer__link md-footer__link--next" aria-label="Next: Release notes 1.1.0">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Release notes 1.0.0
+                Release notes 1.1.0
               </div>
             </div>
             <div class="md-footer__button md-icon">

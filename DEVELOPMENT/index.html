@@ -1976,6 +1976,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.1.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.1.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.0.0/" class="md-nav__link">
         
   
@@ -2497,7 +2525,7 @@ be run in separate processes.</p>
 <div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>--install<span class="w"> </span>build/dev<span class="w"> </span>--config<span class="w"> </span>Release<span class="w"> </span>--prefix<span class="w"> </span>build/install
 </code></pre></div>
 <p>Set <code>CMAKE_PREFIX_PATH</code> to the installation directory in your application, then
-use <code>find_package(josim 1.0.0 CONFIG REQUIRED)</code> and link <code>josim::josim</code>. See
+use <code>find_package(josim 1.1.0 CONFIG REQUIRED)</code> and link <code>josim::josim</code>. See
 <a href="../API/">Embedding JoSIM</a> for the calling sequence and error handling.</p>
 <table>
 <thead>
@@ -2586,6 +2614,7 @@ solver. They are not part of the default build or of CTest.</p>
 <div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>--build<span class="w"> </span>build/dev<span class="w"> </span>--target<span class="w"> </span>josim-domain-fuzz
 build/dev/test/josim-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">8</span>
 build/dev/test/josim-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">4</span><span class="w"> </span>--threads<span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="c1"># one thread against several</span>
+build/dev/test/josim-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">8</span><span class="w"> </span>--exact<span class="w">     </span><span class="c1"># with -A and delays between timesteps</span>
 </code></pre></div>
 <p>Repeat it with <code>--low-gaps</code>, <code>--large</code>, <code>--everything</code> and <code>--recording</code>;
 <code>--help</code> explains these options. A circuit that fails is written to the current
