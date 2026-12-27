@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The [manual](https://zoomingguy2.github.io/Josaic/) is new: installing, a first simulation, guides with complete examples (gates, margins
+  and yield, SQUIDs, AQFP, transmission lines, jitter, long runs, Python), and pages about options, messages, output files and what Josaic
+  cannot do. All examples are in `docs/examples`, and a test runs them.
 - New [microscopic tunnel junction model](docs/tunnel_junctions.md), `LEVEL=3` in a junction model. It follows from the BCS
   theory of tunnelling, for any temperature and gap, and runs on the fast solver. Netlists without it give the same results as before.
   `.option noise=quantum,shot` gives it the [noise of the same theory](docs/tunnel_junctions.md#noise), across the gap and including the pair current.

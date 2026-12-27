@@ -112,6 +112,7 @@ class JJ : public BasicComponent {
     double conductance() const;
     // What damps small oscillations below the gap, and makes the thermal noise there.
     double leak() const { return tunnel_ ? leak_ : 1.0 / model_.r0(); }
+    double leak_resistance() const { return tunnel_ ? 1.0 / leak_ : model_.r0(); }
     bool   shot() const { return shot_; }
     double noise_current(double time);
 

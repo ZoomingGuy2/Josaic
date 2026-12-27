@@ -222,7 +222,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
     if (temp_) {
         const double interval = Noise::determine_sampling_interval(*neb_, iObj.transSim.tstep(), iObj.noiseKinds.quantum);
         const auto&  kinds    = iObj.noiseKinds;
-        spAmp_ = Noise::determine_spectral_amplitude(1 / leak(), temp_.value());
+        spAmp_ = Noise::determine_spectral_amplitude(leak_resistance(), temp_.value());
         thermalNoise = Function::resistance_noise(*spAmp_, interval, kinds.quantum ? temp_ : std::nullopt);
         if (*temp_ > 0) {
             // With RTYPE=0 the resistance is that of a shunt or of a normal metal, not of a tunnel barrier.
@@ -255,7 +255,7 @@ double JJ::noise_current(double time) {
 }
 
 void JJ::follow_voltage(double v) {
-    const double base = Noise::determine_spectral_amplitude(1 / leak(), *temp_);
+    const double base = Noise::determine_spectral_amplitude(leak_resistance(), *temp_);
     spAmp_ = base * std::sqrt(noiseCurve_->at(v / model_.vg()) * Noise::excess(Constants::EV * v / (2 * Constants::BOLTZMANN * *temp_)));
     thermalNoise->ampValuesRef().at(0) = *spAmp_;
 }

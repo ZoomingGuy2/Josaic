@@ -252,7 +252,7 @@ class Reduction {
             if (t.empty() && !fixed) { junctionAt.try_emplace(between(p, n), id); }
             if (!d.thermalNoise) { continue; }
             const bool unsteady = d.shot() || drifts;
-            add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(1 / d.leak(), *d.temp_), fixed && !unsteady ? -1 : id, 1);
+            add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(d.leak_resistance(), *d.temp_), fixed && !unsteady ? -1 : id, 1);
             net.branches[id].noise = noiseOf[k];
             if (!unsteady) { continue; }
             Unsteady u;

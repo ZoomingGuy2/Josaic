@@ -9,7 +9,7 @@ because the ABI is now version 14.
 ## From 0.1.0 to 1.0.0
 
 The program is now called `josaic` instead of `josim-cli`. Change the name in your scripts, or give
-them [a link with the old one](index.md#timeex-and-other-tools). Netlists, options, output files and results
+them [a link with the old one](install.md#timex-and-other-tools). Netlists, options, output files and results
 stay the same.
 
 The C++ library `josim` and the helper `josim-worker` keep their names, and the ABI is the same. C++
@@ -33,9 +33,7 @@ do, too; the [accuracy page](accuracy.md) lists how closely they agree. What can
 JoSIM 3.1 adds [capacitor initial voltages](model_limits.md#capacitor-voltage),
 [BETA_C for RTYPE=0 junctions](model_limits.md#beta-c) and
 [quadratic nonlinear inductors](model_limits.md#nonlinear-inductance).
-Capacitor `IC=` requires `.TRAN ... DST`. The 3.1.0 binaries reject phase and
-controlled sources in IC runs; source builds after 3.1.0 support these sources
-with consistent initial constraints. `ALPHA=` specifies differential inductance,
+Capacitor `IC=` requires `.TRAN ... DST`. `ALPHA=` specifies differential inductance,
 so its cubic self-flux term includes a factor of one third.
 
 Voltage-mode mutual inductors now use the same preceding current samples for
@@ -80,7 +78,7 @@ find_package(josim 1.0.0 CONFIG REQUIRED)
 target_link_libraries(my_simulator PRIVATE josim::josim)
 ```
 
-This optimized build uses shared-library ABI version 13 (upstream 3.1 uses 4).
+The shared library has ABI version 14 (13 in versions 0.1.0 and 1.0.0, 4 in JoSIM 3.1).
 Applications using earlier headers or ABI versions must be rebuilt; the runtime
 workspaces, waveform cursor, compact device arrays, matrix reduction, block
 runtime options, transmission-line delay-accuracy state and nodal solver

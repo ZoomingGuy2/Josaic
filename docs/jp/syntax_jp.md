@@ -1,5 +1,8 @@
 # 構文ガイド
 
+> このページは JoSIM について説明しています。Josaic の最新の説明は[英語のページ](../index.md)にあります。
+> This page describes JoSIM. The [English pages](../index.md) are the current ones for Josaic.
+
 3.0.0 系の主要な構文を説明します。新しい機能・物理モデルの詳細は
 [現在の英語版](../syntax.md) と各モデルガイドも参照してください。
 

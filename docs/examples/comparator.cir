@@ -1,0 +1,35 @@
+* A balanced comparator at 4.2 K, clocked with 20 GHz.
+* Each clock pulse switches either B2 (output 1) or B1 (output 0), depending on the input current
+.param IIN=0
+.model nb jj(rtype=1, vg=2.8m, icrit=100u, cap=70f, r0=160, rn=16)
+.temp 4.2
+.option seed=1
+
+* A shunted junction of SIZE x 100 uA
+.subckt jj a b SIZE=1
+B1   a  b  nb area=SIZE
+RS   a  s  6.86/SIZE
+LS   s  b  1p
+.ends
+
+* Clock pulses from an ideal source, shaped by three JTL junctions
+VCLK k0 0   PULSE(0 827.13u 47.5p 2.5p 2.5p 0 50p)
+LK1  k0 k1  2p
+XK1  k1 0   jj SIZE=2
+IK1  0  k1  PWL(0 0 5p 140u)
+LK2  k1 k2  5p
+XK2  k2 0   jj SIZE=2
+IK2  0  k2  PWL(0 0 5p 140u)
+LK3  k2 k3  5p
+XK3  k3 0   jj SIZE=2
+IK3  0  k3  PWL(0 0 5p 140u)
+LK4  k3 c   3p
+
+* The comparator: B1 above, B2 below, the input current between them
+X1   c  m   jj SIZE=1
+X2   m  0   jj SIZE=1
+IIN  0  m   PWL(0 0 5p IIN)
+
+.tran 0.05p 5100p 0 1p
+.print P(k3) P(m)
+.end

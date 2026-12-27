@@ -1,0 +1,30 @@
+* A Josephson transmission line (JTL) of eight junctions
+.model nb jj(rtype=1, vg=2.8m, icrit=100u, cap=70f, r0=160, rn=16)
+
+* One section: a shunted junction of 250 uA, its bias current and half an inductor on each side
+.subckt jtl in out
+L1   in  a    2p
+L2   a   out  2p
+B1   a   0    nb  area=2.5
+RS   a   s    2.74
+LS   s   0    0.5p
+IB   0   a    PWL(0 0 5p 175u)
+.ends
+
+* The input: a triangle of voltage whose area is one flux quantum
+VIN  in  0    PWL(0 0 50p 0 52.5p 827.13u 55p 0)
+
+X1   in  n1   jtl
+X2   n1  n2   jtl
+X3   n2  n3   jtl
+X4   n3  n4   jtl
+X5   n4  n5   jtl
+X6   n5  n6   jtl
+X7   n6  n7   jtl
+X8   n7  out  jtl
+ROUT out 0    2
+
+.tran 0.05p 100p
+.print V(B1.X1) V(B1.X3) V(B1.X5) V(B1.X7)
+.print P(B1.X1) P(B1.X3) P(B1.X5) P(B1.X7)
+.end

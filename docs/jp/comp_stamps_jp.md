@@ -1,5 +1,8 @@
 # 素子のスタンプ
 
+> このページは JoSIM について説明しています。Josaic の最新の説明は[英語のページ](../index.md)にあります。
+> This page describes JoSIM. The [English pages](../index.md) are the current ones for Josaic.
+
 このセクションではJoSIMの中で使える素子のスタンプについて見ていきます。2段の後退微分法（BDF2）がどのように各素子の時間依存の電圧やphaseの式に適用されているのか見ていくのに役立ちます。
 
 [技術的な議論](tech_disc_jp.md)のセクションで見たキャパシタの話については続きの内容になっています。

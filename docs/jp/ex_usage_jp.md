@@ -1,5 +1,8 @@
 # 使用例
 
+> このページは JoSIM について説明しています。Josaic の最新の説明は[英語のページ](../index.md)にあります。
+> This page describes JoSIM. The [English pages](../index.md) are the current ones for Josaic.
+
 ## JTLの基本例
 
 このセクションではJoSIMの使い方の例を示します。[*test*](https://github.com/JoeyDelp/JoSIM/tree/master/test)フォルダの中にJoSIMを使ってテストできるサンプルファイルが複数入っています。

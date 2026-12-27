@@ -271,6 +271,13 @@ if(BUILD_TESTING)
   if(JOSIM_COVERAGE OR JOSIM_SANITIZERS)
     set_tests_properties(regression::noise_scripts PROPERTIES TIMEOUT 900)
   endif()
+  add_test(NAME regression::documentation
+           COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_documentation.py
+                   $<TARGET_FILE:josaic>)
+  set_tests_properties(regression::documentation PROPERTIES TIMEOUT 90)
+  if(JOSIM_COVERAGE OR JOSIM_SANITIZERS)
+    set_tests_properties(regression::documentation PROPERTIES TIMEOUT 900)
+  endif()
   add_executable(josim-junction-regression junction_numerics.cpp)
   target_link_libraries(josim-junction-regression PRIVATE josim)
   josim_instrument_target(josim-junction-regression)

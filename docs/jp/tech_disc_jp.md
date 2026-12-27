@@ -1,5 +1,8 @@
 # 技術的な議論
 
+> このページは JoSIM について説明しています。Josaic の最新の説明は[英語のページ](../index.md)にあります。
+> This page describes JoSIM. The [English pages](../index.md) are the current ones for Josaic.
+
 ドキュメンテーションのこのセクションはユーザがJoSIMの内部動作についてより良く理解できるよう作られています。
 
 既に述べられているように、このセクションは全体の概観を見た後、各ブロックの詳細を書いていきます。

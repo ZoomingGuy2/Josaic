@@ -1,9 +1,14 @@
 # Parameter sweeps and circuit IV curves
 
 `.PARAM` defines a value for one transient analysis. It does not declare a
-range or automatically create a Cartesian parameter sweep (#84). Use separate
-processes for independent points; the supplied helper handles one numeric
-template marker and an explicit list of values.
+range: a sweep is one run of the program for each value. There are two ways to do that:
+
+- **With a few lines of Python**, as in the guides about [margins](guide_margins.md) and
+  [I-V curves](guide_iv_squid.md). This is the more flexible way.
+- **With the helper program** on this page, `tools/circuit_sweep.py`. It takes a netlist with a marker and a list of values, and
+  keeps the netlist, the log and the output of each point. It is in the
+  [repository](https://github.com/ZoomingGuy2/Josaic/tree/master/tools) and not in the packages, like the example circuits
+  used here.
 
 ## Five independent resistance points
 

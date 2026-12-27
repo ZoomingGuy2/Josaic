@@ -1,0 +1,126 @@
+* A clocked RSFQ exclusive-or gate, and what it needs to be tested:
+* a DC/SFQ converter, a driver and a receiver for passive transmission lines.
+* Gate and circuits around it: Lieze Schindler, from test/ex_mitll_xor_wr.cir.
+* Here the values are rounded to three digits, and the equal parts are subcircuits.
+.model nb jj(rtype=1, vg=2.6m, icrit=100u, cap=70f, r0=160, rn=16)
+
+* Shunted junction of SIZE x 100 uA: to ground, and between two nodes
+.subckt jgnd a SIZE=1 LG=0.2p
+B1   a  g  nb area=SIZE
+LP   g  0  LG
+RS   a  s  6.86/SIZE
+LS   s  0  3.88p/SIZE
+.ends
+.subckt jser a b SIZE=1
+B1   a  b  nb area=SIZE
+RS   a  s  6.86/SIZE
+LS   s  b  3.88p/SIZE
+.ends
+
+* The gate: clock, the two inputs, output
+.subckt xor clk a b q
+* Factors for all bias currents, all critical currents and all inductors
+.param BIAS=1 JC=1 IND=1
+* Junctions (in units of 100 uA)
+.param JIN1=1.21 JIN2=1.16 JIN3=0.898 JS1=2.80 JS2=1.92
+.param JC1=0.724 JC2=0.772 JC3=0.828 JC4=1.29 JC5=1.69
+.param JO1=1.49 JO2=0.934 JO3=1.37
+* Bias currents
+.param IIN=230u ISTO=89.2u IMID=134u ICLK=132u IRES=178u IOUT=66.5u
+* Inductors
+.param LIN1=1.86p LIN2=2.15p LIN3=1.97p LIN4=2.40p LIN5=1.64p LSTO=2.28p
+.param LC1=1.89p LC2=2.24p LC3=2.02p LC4=2.02p LC5=1.80p
+.param LO1=1.75p LO2=1.26p LO3=2.22p LO4=3.87p LO5=2.23p
+
+* Input a: receiver, then a junction that stores the pulse until the clock comes
+LA1  a    a1   LIN1*IND
+XA1  a1        jgnd SIZE=JIN1*JC
+LA2  a1   a2   LIN2*IND
+IA   0    a2   PWL(0 0 5p IIN*BIAS)
+LA3  a2   a3   LIN3*IND
+XA2  a3        jgnd SIZE=JIN2*JC
+LA4  a3   a4   LIN4*IND
+XA3  a4        jgnd SIZE=JIN3*JC
+LA5  a4   a5   LIN5*IND
+XA4  a5        jgnd SIZE=JS1*JC
+IAS  0    a5   PWL(0 0 5p ISTO*BIAS)
+XA5  a5   a6   jser SIZE=JS2*JC
+LA6  a6   m    LSTO*IND
+* Input b: the same
+LB1  b    b1   LIN1*IND
+XB1  b1        jgnd SIZE=JIN1*JC
+LB2  b1   b2   LIN2*IND
+IB   0    b2   PWL(0 0 5p IIN*BIAS)
+LB3  b2   b3   LIN3*IND
+XB2  b3        jgnd SIZE=JIN2*JC
+LB4  b3   b4   LIN4*IND
+XB3  b4        jgnd SIZE=JIN3*JC
+LB5  b4   b5   LIN5*IND
+XB4  b5        jgnd SIZE=JS1*JC
+IBS  0    b5   PWL(0 0 5p ISTO*BIAS)
+XB5  b5   b6   jser SIZE=JS2*JC
+LB6  b6   m    LSTO*IND
+* Clock input
+LC1  clk  c1   LC1*IND
+XC1  c1        jgnd SIZE=JC1*JC
+LC2  c1   c2   LC2*IND
+IC   0    c2   PWL(0 0 5p ICLK*BIAS)
+LC3  c2   c3   LC3*IND
+XC2  c3        jgnd SIZE=JC2*JC
+LC4  c3   c4   LC4*IND
+XC3  c4        jgnd SIZE=JC3*JC
+LC5  c4   c5   LC5*IND
+IR   0    c5   PWL(0 0 5p IRES*BIAS)
+XC4  c5        jgnd SIZE=JC5*JC
+XC5  c5   c6   jser SIZE=JC4*JC
+LO3  c6   d    LO3*IND
+* Decision and output
+IM   0    m    PWL(0 0 5p IMID*BIAS)
+LO1  m    m1   LO1*IND
+XO1  m1   m2   jser SIZE=JO1*JC
+LO2  m2   d    LO2*IND
+XO2  d         jgnd SIZE=JO2*JC
+LO4  d    o    LO4*IND
+XO3  o         jgnd SIZE=JO3*JC
+IO   0    o    PWL(0 0 5p IOUT*BIAS)
+LO5  o    o1   LO5*IND
+RO   o1   q    1.36
+.ends
+
+* Each rising edge of the input current makes one SFQ pulse
+.subckt dcsfq in out
+L1   in   1    1p
+L2   1    0    3.9p
+L3   1    2    0.6p
+XJ1  2    3    jser SIZE=2.25
+I1   0    3    PWL(0 0 5p 275u)
+L4   3    4    1.1p
+XJ2  4         jgnd SIZE=2.25
+L5   4    5    4.5p
+XJ3  5         jgnd SIZE=2.5
+I2   0    5    PWL(0 0 5p 175u)
+L6   5    out  2p
+.ends
+
+* Driver and receiver for a passive transmission line
+.subckt ptltx in out
+L1   in   1    2.5p
+XJ1  1         jgnd SIZE=2 LG=0.05p
+I1   0    1    PWL(0 0 5p 230u)
+L2   1    2    3.3p
+XJ2  2         jgnd SIZE=1.62 LG=0.12p
+I2   0    2    PWL(0 0 5p 82u)
+L3   2    3    0.35p
+R1   3    out  1.36
+.ends
+.subckt ptlrx in out
+L1   in   1    0.2p
+XJ1  1         jgnd SIZE=1 LG=0.34p
+L2   1    2    4.3p
+I1   0    2    PWL(0 0 5p 155u)
+L3   2    3    4.6p
+XJ2  3         jgnd SIZE=1 LG=0.06p
+L4   3    4    5p
+XJ3  4         jgnd SIZE=1 LG=0.03p
+L5   4    out  2.3p
+.ends

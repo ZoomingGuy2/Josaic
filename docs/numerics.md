@@ -1,6 +1,6 @@
 # Numerical methods
 
-JoSIM solves the transient circuit equations using voltage or phase as the nodal
+Josaic solves the transient circuit equations using voltage or phase as the nodal
 unknown. It uses the second-order backward difference formula (BDF2):
 
 \[
@@ -10,7 +10,7 @@ unknown. It uses the second-order backward difference formula (BDF2):
 
 where `h` is the internal timestep. Nonlinear junction terms are predicted from
 previous samples. Without nonlinear inductors, each step uses one sparse linear
-solve. Quadratic inductors add the correction described below. JoSIM does not
+solve. Quadratic inductors add the correction described below. Josaic does not
 provide general SPICE RELTOL/ABSTOL controls or a fully implicit junction solve.
 
 ## Nonlinear inductors
@@ -67,6 +67,11 @@ an O(h) capacitor-current error at the first subsequent sample of a curved
 phase source; its value at t=0 is constrained separately. Check timestep
 refinement when that startup current matters.
 
+A junction whose model has `PHI` equal to exactly π begins at the top of its potential, like a pencil that stands on its tip. If nothing else acts on it, only
+rounding errors can tip it over, and they differ between the solvers. In a superconducting loop without any bias current, `-b` and `-r` let it fall during
+the start-up, while the default solver leaves it on the tip for the whole run, because it skips parts of the circuit in which nothing moves. Real
+junctions always fall. A tiny bias current, noise, or `PHI=3.14` instead of `PHI=PI` settles the matter: then all solvers give the same result.
+
 ## Junction phase {#junction-phase}
 
 The Josephson voltage relation is
@@ -81,15 +86,12 @@ Under constant voltage, phase should therefore increase linearly:
 \phi(t)-\phi(t_a)=\frac{V}{\sigma}(t-t_a).
 \]
 
-This provides a simple check for long simulations. Earlier versions used
-slightly different constants in the junction matrix and history terms, which
-caused an accumulating phase error in voltage mode. Version 3.0 uses the same
-constant in both places. Phase is not wrapped, so accumulated cycles remain
-available in the output.
+This provides a simple check for long simulations. Phase is not wrapped, so accumulated
+cycles remain available in the output.
 
 ## Buffer example {#buffer}
 
-The circuit in [issue #101](https://github.com/JoeyDelp/JoSIM/issues/101) has two
+The circuit in JoSIM's [issue #101](https://github.com/JoeyDelp/JoSIM/issues/101) has two
 junctions and two inductors. Its reverse response contains positive and negative
 voltage pulses, even though their net area is almost zero. B02 makes a negative
 phase excursion while B01 returns; the two voltage peaks need not coincide.
@@ -99,9 +101,9 @@ response. For the supplied parameters, the reverse net pulse area is about
 `-1.38e-6 Phi0`, while the forward area is about `0.999998 Phi0`. The triangular
 input pulse is approximately 4.3 ppm below one flux quantum.
 
-The [reference circuits and data](https://github.com/JoeyDelp/JoSIM/tree/master/test/reference)
+The [reference circuits and data](https://github.com/ZoomingGuy2/Josaic/tree/master/test/reference)
 include both directions. They use the subgap resistance because the junction
-voltages stay below the model's transition region. Tests compare both JoSIM
+voltages stay below the model's transition region. Tests compare both Josaic
 analysis modes with the reference and repeat them at smaller timesteps.
 
 ## Domain solver and rounding {#domain-solver}
@@ -130,7 +132,7 @@ however long the runs are. How the circuit is divided depends on the circuit alo
 nodes, currents and voltages that the solver does not need are worked out on the
 side. The other solvers do not promise this.
 
-The timestep itself can still change: JoSIM lowers it to the print step if that is
+The timestep itself can still change: Josaic lowers it to the print step if that is
 smaller, and it halves the step when a junction moves too fast, except in the first
 percent of the run. `-V 1` reports the step that was used.
 
