@@ -206,6 +206,11 @@ void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
             temp.icFct(value);
         } else if (key == "PHI") {
             temp.phiOff(value);
+        } else if (key == "KF") {
+            if (!std::isfinite(value) || value < 0.0) {
+                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "KF must be finite and non-negative");
+            }
+            temp.kf(value);
         } else {
             Errors::model_errors(
                     ModelErrors::PARAM_TYPE_ERROR,

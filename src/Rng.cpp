@@ -22,20 +22,20 @@ static uint64_t mix_seed_(uint64_t x) {
 }
 
 void Rng::start_run(uint64_t seed) {
-    seed_                  = seed;
+    seed_   = seed;
+    seeded_ = true;
 
     // Derive independent stream seeds from base seed.
-    const uint64_t sNoise  = mix_seed_(seed ^ 0x4E4F495345ULL);   // "NOISE"
-    const uint64_t sSpread = mix_seed_(seed ^ 0x535052454144ULL); // "SPREAD"
-
-    std::seed_seq  seqN{uint32_t(sNoise), uint32_t(sNoise >> 32), 0x4E4F4953u};
-    std::seed_seq  seqS{uint32_t(sSpread), uint32_t(sSpread >> 32), 0x53505244u};
-
-    noise_.seed(seqN);
-    spread_.seed(seqS);
-    noise_state_() = BMState{};
-
-    seeded_ = true;
+    const auto start = [&](std::mt19937_64& engine, uint64_t name, uint32_t tag) {
+        const uint64_t mixed = mix_seed_(seed ^ name);
+        std::seed_seq  sequence{uint32_t(mixed), uint32_t(mixed >> 32), tag};
+        engine.seed(sequence);
+    };
+    start(noise(NoiseStream::Thermal), 0x4E4F495345ULL, 0x4E4F4953u);     // "NOISE"
+    start(noise(NoiseStream::Shot), 0x53484F54ULL, 0x53484F54u);          // "SHOT"
+    start(noise(NoiseStream::Flicker), 0x464C49434B4552ULL, 0x464C494Bu); // "FLICKER"
+    start(spread_, 0x535052454144ULL, 0x53505244u);                       // "SPREAD"
+    for (const auto stream : {NoiseStream::Thermal, NoiseStream::Shot, NoiseStream::Flicker}) { noise_state_(stream) = BMState{}; }
 }
 
 void Rng::start_run_auto() {
@@ -55,9 +55,9 @@ uint64_t Rng::base_seed() {
     return seed_;
 }
 
-std::mt19937_64& Rng::noise() {
+std::mt19937_64& Rng::noise(NoiseStream stream) {
     if (!seeded_) { start_run_auto(); }
-    return noise_;
+    return noise_[static_cast<size_t>(stream)];
 }
 
 std::mt19937_64& Rng::spread() {
@@ -95,13 +95,13 @@ double Rng::normal01_(std::mt19937_64& eng, BMState& st) {
     return z0;
 }
 
-Rng::BMState& Rng::noise_state_() {
-    static thread_local BMState state;
-    return state;
+Rng::BMState& Rng::noise_state_(NoiseStream stream) {
+    static thread_local BMState state[3];
+    return state[static_cast<size_t>(stream)];
 }
 
-double Rng::normal01_noise() {
-    return normal01_(noise(), noise_state_());
+double Rng::normal01_noise(NoiseStream stream) {
+    return normal01_(noise(stream), noise_state_(stream));
 }
 
 // Raw numbers from the generator, for processors with AVX2. All of the generator is compiled into this function: as the
@@ -113,9 +113,9 @@ static void draw(std::mt19937_64& engine, uint64_t* raw, size_t count) {
     for (size_t k = 0; k < count; ++k) { raw[k] = engine(); }
 }
 
-void Rng::normals_noise(double* values, size_t count) {
-    auto& engine = noise();
-    auto& state  = noise_state_();
+void Rng::normals_noise(double* values, size_t count, NoiseStream stream) {
+    auto& engine = noise(stream);
+    auto& state  = noise_state_(stream);
     if (!detail::normal_pairs_available()) {
         for (size_t k = 0; k < count; ++k) { values[k] = normal01_(engine, state); }
         return;

@@ -20,12 +20,20 @@
 #include <vector>
 
 namespace JoSIM {
+// The kinds of noise that `.option noise=` adds to the thermal noise of everything with a temperature.
+struct NoiseKinds {
+    bool quantum = false; // zero-point fluctuations of all resistances
+    bool shot    = false; // the current through a junction's own resistance consists of single electrons
+    bool flicker = false; // critical currents drift, with a 1/f spectrum
+};
+
 class Input {
   public:
     Netlist                                      netlist;
     Transient                                    transSim;
     std::optional<double>                        globalTemp;
     double                                       neB = 1E12;
+    NoiseKinds                                   noiseKinds;
     std::vector<tokens_t>                        fileLines, controls;
     std::vector<std::string>                     relevantX;
     std::unordered_map<ParameterName, Parameter> parameters;

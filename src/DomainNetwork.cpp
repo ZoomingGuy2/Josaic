@@ -43,6 +43,17 @@ bool invert(int n, std::vector<real>& a) {
     return true;
 }
 
+void NoiseLines::add(const Function::NoiseLine& line, const std::vector<NoiseStage>& stages) {
+    from.push_back(line.from);
+    to.push_back(line.to);
+    const auto alike = [](const NoiseStage& a, const NoiseStage& b) { return a.gain == b.gain && a.zero == b.zero && a.pole == b.pole; };
+    if (runs.empty() || !std::equal(stages.begin(), stages.end(), runs.back().stages.begin(), runs.back().stages.end(), alike)) {
+        runs.push_back({0, stages, std::vector<std::vector<double>>(stages.size())});
+    }
+    ++runs.back().count;
+    for (size_t k = 0; k < stages.size(); ++k) { runs.back().state[k].push_back(stages[k].state); }
+}
+
 namespace {
 
 void add(Terms& to, int signal, real factor) {
@@ -170,14 +181,18 @@ class Reduction {
     int orientation(int branch, int p) const { return net.branches[branch].positive == p ? 1 : -1; }
 
     // A device draws its numbers even if they have no effect, because all devices share one sequence.
-    void add_noise(size_t device, const Function& f, double amplitude, int branch, double sign) {
+    void add_numbers(NoiseLines& lines, const Function& f) {
         const auto line = f.noise_line();
         if (!line) { throw NotCovered{"unusual noise source"}; }
         const NoiseClock clock{line->delay, line->begin, line->end, line->interval, line->scale};
-        if (net.noise.empty()) { net.clock = clock; }
+        if (net.first.from.empty()) { net.clock = clock; }
         else if (!(clock == net.clock)) { throw NotCovered{"noise sources with different clocks"}; }
+        lines.add(*line, f.stages());
+    }
+    void add_noise(size_t device, const Function& f, double amplitude, int branch, double sign) {
+        add_numbers(net.first, f);
         noiseOf[device] = static_cast<int>(net.noise.size());
-        net.noise.push_back({line->from, line->to, amplitude, amplitude != 0 ? branch : -1, -sign});
+        net.noise.push_back({amplitude, amplitude != 0 ? branch : -1, -sign});
         if (branch < 0 || amplitude == 0) { return; }
         net.branches[branch].noisy = true;
         if (branchNoise.size() <= static_cast<size_t>(branch)) { branchNoise.resize(branch + 1); }
@@ -188,7 +203,8 @@ class Reduction {
         for (const auto k : c.junctionIndices) {
             const auto& d = std::get<JJ>(c.devices[k]);
             const auto& model = d.model_;
-            if (d.icNoise || d.gateIndex_ || model.tDep() || model.cpr_view().size() != 1) { throw NotCovered{"general junction model"}; }
+            const bool drifts = d.icNoise && d.icNoise->automatic_flicker();
+            if ((d.icNoise && !drifts) || d.gateIndex_ || model.tDep() || model.cpr_view().size() != 1) { throw NotCovered{"general junction model"}; }
             const int op = node(d.indexInfo.posIndex_), on = node(d.indexInfo.negIndex_);
             const bool fixed = root[op] == root[on]; // sources alone set its voltage; it still has a past
             Branch b;
@@ -217,10 +233,21 @@ class Reduction {
             const int p = b.positive, n = b.negative, id = add_branch(std::move(b));
             place[k].branch = id;
             if (t.empty() && !fixed) { junctionAt.try_emplace(between(p, n), id); }
-            if (d.thermalNoise) {
-                add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(model.r0(), *d.temp_), fixed ? -1 : id, 1);
-                net.branches[id].noise = noiseOf[k];
+            if (!d.thermalNoise) { continue; }
+            const bool unsteady = d.shot() || drifts;
+            add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(model.r0(), *d.temp_), fixed && !unsteady ? -1 : id, 1);
+            net.branches[id].noise = noiseOf[k];
+            if (!unsteady) { continue; }
+            Unsteady u;
+            u.branch = id;
+            if (d.shot()) {
+                u.source = noiseOf[k];
+                u.leak = 1 / model.r0();
+                if (d.shotNoise) { u.second = static_cast<int>(net.second.from.size()); add_numbers(net.second, *d.shotNoise); }
+                else { u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temp_) / static_cast<double>(phasePerVolt); }
             }
+            if (drifts) { u.drift = *d.icNoise; }
+            net.unsteady.push_back(std::move(u));
         }
     }
 

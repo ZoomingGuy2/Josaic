@@ -1,12 +1,13 @@
 # Accuracy benchmarks
 
-Two checks, both explained with all results on the page [accuracy](../../docs/accuracy.md):
-
 - [`timestep.py`](timestep.py) shows how much the result of any netlist depends on the timestep.
+- [`noise.py`](noise.py) compares the noise of resistors and junctions with exact formulas.
+- [`jitter.py`](jitter.py) compares the timing jitter of SFQ pulses with an independent solver.
 - [`run_accuracy.py`](run_accuracy.py) compares rounded and exact transmission-line delays with a WRspice
   reference, on a small AQFP circuit.
 
-They need Python 3 and nothing else.
+`jitter.py` needs Python 3 with NumPy, the others Python 3 and nothing else. The pages
+[accuracy](../../docs/accuracy.md) and [noise](../../docs/noise_sources.md#how-accurate-is-it) explain the results.
 
 ## The timestep: `timestep.py`
 
@@ -41,9 +42,28 @@ python3 benchmarks/accuracy/timestep.py build/dev/josaic test/ex_ksa4bit.cir \
 The error of a run is about the square of its step, so the reference should have at most a quarter of the
 smallest step you are interested in. All steps must divide the print step of the netlist. The netlist
 goes to JoSIM through the standard input, without its `.file` and `.iv` lines, so nothing is written next
-to it. Switch thermal noise off for this test: a run with another step draws other noise.
+to it. Switch noise off for this test: a run with another step draws other noise.
 
 CTest runs this script on a small netlist as `regression::timestep`.
+
+## Noise: `noise.py` and `jitter.py`
+
+```sh
+python3 benchmarks/accuracy/noise.py build/dev/josaic
+python3 benchmarks/accuracy/jitter.py build/dev/josaic
+```
+
+Both print a table with the expected value, the value from Josaic, the deviation and the statistical error.
+[Noise](../../docs/noise_sources.md#how-accurate-is-it) shows both tables. The noise is random, so expect
+deviations of up to about twice the statistical error on top of the effect of the timestep.
+
+- `noise.py` takes about half a minute. Its exit code is 1 if a value is further off than `--tolerance` (4%) plus three times the
+  statistical error. `--amount 4` halves the statistical error and takes four times as long. `--step`, `--neb`, `--temp`
+  and `--seed` change the timestep in ps, the bandwidth, the temperature in kelvin and the random numbers.
+- `jitter.py` sends 4,000 pulses through each line, on four cores in about 40 s. `--pulses 16000` halves the
+  statistical error, `--step` and `--neb` change the settings of Josaic, `--jobs` the number of processes.
+
+CTest runs short versions of both as `regression::noise_scripts`.
 
 ## Line delays: `run_accuracy.py`
 

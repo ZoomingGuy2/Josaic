@@ -94,11 +94,20 @@ class Engine {
     std::vector<char> stale;
     std::vector<int> staleGroups;
 
-    // ---- thermal noise: per device the last two numbers, per driven branch their sum
+    // ---- noise: per device the last two numbers, per driven branch their sum
     bool noisy = false, noiseBegun = false;
     double ramp = 0;
-    std::vector<double> from, to, gain, drawn, level, goal, rise;
+    std::vector<double> gain, drawn, level, goal;
     std::vector<int> into, loud;
+    // Junctions whose noise depends on their phase
+    std::vector<UnsteadyRow> unsteadyRows;                        // for each group that has any, ended by an empty one
+    Buffer unsteadyData;
+    struct Shot { double* data; int source, second; double leak; };
+    std::vector<Shot> shots;
+    std::vector<int> shotOf;                                      // per noise source, or -1
+    struct Drift { double* data; Function f; };
+    std::vector<Drift> drifts;                                    // of critical currents
+    double driftBegin = 0, driftEnd = 0;
 
     // ---- rest: groups that have settled are left out until something reaches them. They and the separator blocks
     // look out for that themselves, so that the ones at work need not care.
@@ -488,18 +497,53 @@ class Engine {
         }
     }
 
+    // Whatever drives a packet with such a junction goes through unsteady_noise(), so it is written to the data of that.
+    void build_unsteady() {
+        shotOf.assign(net.noise.size(), -1);
+        if (net.unsteady.empty()) { return; }
+        std::map<std::pair<int, int>, UnsteadyRow> rows; // by group and place of the drive
+        for (const auto& u : net.unsteady) { const auto at = place_of(u.branch); rows[{at.group, at.place.drive}]; }
+        unsteadyData = make_buffer(4 * unsteadyPackets * rows.size());
+        double* data = unsteadyData.get();
+        for (auto& entry : rows) { entry.second.data = data; data += 4 * unsteadyPackets; }
+        for (auto& u : net.unsteady) {
+            const auto [k, x, m] = place_of(u.branch);
+            UnsteadyRow& r = rows[{k, x.drive}];
+            r.row = static_cast<uint16_t>(x.row); r.state = static_cast<uint16_t>(x.state); r.drive = static_cast<uint16_t>(x.drive); r.folded = x.folded;
+            double* const d = r.data + x.lane;
+            d[4 * FoldA] = m.a; d[4 * FoldB] = m.b; d[4 * PhaseOffset] = m.offset; d[4 * MinusCritical] = -m.critical; d[4 * Heat] = u.heat;
+            if (u.source >= 0) {
+                r.shot = true;
+                r.quantum = u.second >= 0;
+                d[4 * NoiseGain] = static_cast<double>(net.branches[u.branch].a * net.noise[u.source].gain);
+                shotOf[u.source] = static_cast<int>(shots.size());
+                shots.push_back({d, u.source, u.second, u.leak});
+            }
+            if (u.drift) { r.drifts = true; drifts.push_back({d, std::move(*u.drift)}); }
+        }
+        std::map<const double*, double*> moved;
+        for (const auto& [at, r] : rows) { moved[groups[at.first].state + 4 * r.drive] = r.data; }
+        for (auto& d : drives) { const auto lane = (d - arena.get()) & 3; if (const auto it = moved.find(d - lane); it != moved.end()) { d = it->second + lane; } }
+        std::vector<std::pair<int, size_t>> first;
+        for (const auto& [at, r] : rows) {
+            if (first.empty() || first.back().first != at.first) { if (!first.empty()) { unsteadyRows.push_back({}); } first.push_back({at.first, unsteadyRows.size()}); }
+            unsteadyRows.push_back(r);
+        }
+        unsteadyRows.push_back({});
+        for (const auto& [k, at] : first) { groups[k].unsteady = unsteadyRows.data() + at; }
+    }
+
     void build_noise() {
         const size_t count = net.noise.size();
-        from.resize(count); to.resize(count); gain.resize(count); drawn.resize(count);
+        gain.resize(count);
         into.assign(count, -1);
         level.assign(drives.size(), 0.0);
-        goal = rise = level;
+        goal = level;
         for (size_t k = 0; k < count; ++k) {
             const auto& s = net.noise[k];
-            from[k] = s.from; to[k] = s.to;
             loudness.push_back(s.amplitude);
             noisy = noisy || s.amplitude != 0;
-            if (s.branch < 0) { continue; }
+            if (s.branch < 0 || shotOf[k] >= 0) { continue; }
             into[k] = driveOf[s.branch];
             gain[k] = static_cast<double>(net.branches[s.branch].a * s.gain * s.amplitude);
             loud.push_back(into[k]);
@@ -599,7 +643,7 @@ class Engine {
             if (out.sources.empty() && out.noise.empty()) { continue; }
             double v = 0;
             for (const auto& [k, c] : out.sources) { v += c * signals[k]; }
-            for (const auto& [k, c] : out.noise) { v += c * loudness[k] * noise_now(k); }
+            for (const auto& [k, c] : out.noise) { v += c * (shotOf[k] >= 0 ? shots[shotOf[k]].data[4 * NoiseNow] : loudness[k] * noise_now(k)); }
             sourceValue[o] = v;
         }
     }
@@ -741,24 +785,55 @@ class Engine {
         if (clock.end <= clock.begin) { clock.end = clock.begin + clock.interval; }
         while (time >= clock.end) { clock.begin = clock.end; clock.end = clock.begin + clock.interval; ++ticks; }
         if (ticks || !noiseBegun) {
+            if (ticks) { draw_lines(net.first, NoiseStream::Thermal, ticks); draw_lines(net.second, NoiseStream::Shot, ticks); }
+            const auto &from = net.first.from, &to = net.first.to;
             const size_t count = from.size();
-            if (ticks) { // each device draws all its numbers before the next one
-                drawn.resize(std::max(drawn.size(), count * ticks));
-                Rng::normals_noise(drawn.data(), count * ticks);
-                if (ticks == 1) { from.swap(to); for (size_t k = 0; k < count; ++k) { to[k] = drawn[k] / clock.scale; } }
-                else { for (size_t k = 0; k < count; ++k) { from[k] = drawn[(k + 1) * ticks - 2] / clock.scale; to[k] = drawn[(k + 1) * ticks - 1] / clock.scale; } }
-            }
             for (const int d : loud) { level[d] = goal[d]; goal[d] = 0; }
             if (ticks != 1 || !noiseBegun) { for (const int d : loud) { level[d] = 0; } for (size_t k = 0; k < count; ++k) { if (into[k] >= 0) { level[into[k]] += gain[k] * from[k]; } } }
             for (size_t k = 0; k < count; ++k) { if (into[k] >= 0) { goal[into[k]] += gain[k] * to[k]; } }
             for (const int d : loud) { drives[d][0] = fed[d] + level[d]; drives[d][4] = goal[d] - level[d]; }
+            for (const auto& s : shots) {
+                const double amplitude = net.noise[s.source].amplitude;
+                const auto put = [&](const NoiseLines& l, int k, int at, int rise) { s.data[4 * at] = amplitude * l.from[k]; s.data[4 * rise] = amplitude * (l.to[k] - l.from[k]); };
+                put(net.first, s.source, FirstLine, FirstRise);
+                if (s.second >= 0) { put(net.second, s.second, SecondLine, SecondRise); }
+            }
             noiseBegun = true;
         }
         ramp = (time - clock.begin) / (clock.end - clock.begin);
         std::fill_n(context->ramp, 4, ramp);
     }
+    // The next numbers of all sources of a sequence. Each source draws all of its numbers before the next one does.
+    void draw_lines(NoiseLines& lines, NoiseStream stream, size_t ticks) {
+        const size_t count = lines.from.size();
+        drawn.resize(std::max(drawn.size(), count * ticks));
+        Rng::normals_noise(drawn.data(), count * ticks, stream);
+        for (size_t t = 0; t < ticks; ++t) {
+            lines.from.swap(lines.to);
+            for (size_t k = 0; k < count; ++k) { lines.to[k] = drawn[k * ticks + t] / net.clock.scale; }
+            double* x = lines.to.data();
+            for (auto& run : lines.runs) {
+                for (size_t s = 0; s < run.stages.size(); ++s) { filter(run.stages[s], x, run.state[s].data(), run.count); }
+                x += run.count;
+            }
+        }
+    }
+    void update_drifts(double time) {
+        if (drifts.empty() || time < 0) { return; }
+        if (time >= driftEnd) {
+            for (auto& d : drifts) {
+                d.f.value(time);
+                const auto line = *d.f.noise_line(); // all of them have the same clock
+                d.data[4 * DriftLine] = line.from;
+                d.data[4 * DriftRise] = line.to - line.from;
+                driftBegin = line.begin;
+                driftEnd = line.end;
+            }
+        }
+        std::fill_n(context->drift, 4, (time - driftBegin) / (driftEnd - driftBegin));
+    }
 
-    double noise_now(int k) const { return noiseBegun ? from[k] + (to[k] - from[k]) * ramp : 0; }
+    double noise_now(int k) const { return noiseBegun ? net.first.from[k] + (net.first.to[k] - net.first.from[k]) * ramp : 0; }
 
     void turn_rings(int64_t step) {
         if (step <= 0) { return; }
@@ -870,7 +945,13 @@ class Engine {
             const Group& g = groups[q.group];
             const double phase = q.a * (g.phase[q.row] + from_boundary(q, X.get())) + (q.state < 0 ? 0 : q.b * g.state[q.state]);
             double current = r.extra * (phase - x.past) + (x.ahead < 0 ? -r.shift : r.shift);
-            if (q.noise >= 0) {
+            if (q.noise >= 0 && shotOf[q.noise] >= 0) { // it grows with the current
+                const Shot& s = shots[shotOf[q.noise]];
+                const double ratio = std::sqrt(1 + phasePerVolt * (r.extra + r.shift / std::fabs(x.ahead)) / s.leak);
+                double& noise = s.data[4 * NoiseNow];
+                current += q.share * (ratio - 1) * noise;
+                noise *= ratio;
+            } else if (q.noise >= 0) {
                 current += q.share * (r.amplitude - net.noise[q.noise].amplitude) * noise_now(q.noise);
                 loudness[q.noise] = r.amplitude;
                 changedLoudness.push_back(q.noise);
@@ -1013,6 +1094,7 @@ class Engine {
         build_memory();
         build_outputs(observed);
         build_sources(functions);
+        build_unsteady();
         build_noise();
         build_rest();
         build_gaps();
@@ -1024,6 +1106,7 @@ class Engine {
         net.pairs.clear();
         net.branches.clear();
         net.injected.clear();
+        net.unsteady.clear();
     }
 
     Ending run() {
@@ -1048,6 +1131,7 @@ class Engine {
             const double time = static_cast<double>(i) * h;
             update_sources(time, i);
             update_noise(time);
+            update_drifts(time);
             turn_rings(i);
             const bool next = wanted(i);
             const int limits = step_domains(i, recording, next);

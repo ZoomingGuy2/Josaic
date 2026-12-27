@@ -4,6 +4,8 @@
 #define JOSIM_FUNCTION_HPP
 
 #include "Input.hpp"
+#include "Noise.hpp"
+#include "Rng.hpp"
 
 #include <memory>
 #include <optional>
@@ -62,16 +64,18 @@ class Function {
         double time,begin=0.0,end=0.0,fraction=0.0;
         bool valid=false;
     };
-    // State of a NOISE source: after `delay`, a straight line between numbers
-    // that are normal deviates divided by `scale`, one per `interval`.
+    // State of a random source: after `delay`, a straight line between numbers,
+    // one per `interval`. Those of a NOISE source are normal deviates divided by `scale`.
     struct NoiseLine { double from, to, begin, end, delay, interval, scale; };
 
   private:
     FunctionType               fType_ = FunctionType::PWL;
+    NoiseStream                stream_ = NoiseStream::Thermal;
     std::vector<double>        timeValues_;
     std::vector<double>        ampValues_;
     std::vector<double>        miscValues_;
     std::unique_ptr<PNoiseState> pnoise_;
+    std::vector<NoiseStage>    stages_; // of a NOISE source: they make it quantum noise
     size_t                    segment_ = 0;
     size_t                    find_segment(double x);
 
@@ -91,6 +95,7 @@ class Function {
     double                     return_sin(double& x);
     double                     return_cus(double& x);
     double                     return_noise(double& x,NoiseInterpolation* scratch=nullptr);
+    double                     draw(double denominator);
     double                     return_pnoise(double& x);
     double                     return_fnoise(double& x);
     double                     return_icnoise(double& x);
@@ -100,6 +105,12 @@ class Function {
 
   public:
     Function() {};
+    // Noise current of a resistance, with one random number per interval. Without a temperature it is white, with one
+    // it is quantum noise. `amplitude` is the spectral density at low frequencies.
+    static Function            resistance_noise(double amplitude, double interval, std::optional<double> quantumTemperature = std::nullopt,
+                                                NoiseStream stream = NoiseStream::Thermal);
+    // Relative fluctuation of a critical current with the power density `power` / f from 1 Hz up.
+    static Function            flicker_noise(double power, double step);
     void                       parse_function(const std::string& str, const Input& iObj, const string_o& subckt);
     double                     value(double x);
     // These functions hold a constant value at and after the returned time.
@@ -109,6 +120,8 @@ class Function {
     // returned time; x itself if nothing is known.
     double                     held_until(double x) const;
     std::optional<NoiseLine>   noise_line() const;
+    const std::vector<NoiseStage>& stages() const { return stages_; }
+    bool                       automatic_flicker() const { return stream_ == NoiseStream::Flicker; }
     double                     thermal_value(NoiseInterpolation& scratch);
     bool stochastic() const {
         return fType_ == FunctionType::NOISE || fType_ == FunctionType::PNOISE

@@ -11,10 +11,12 @@
 
 #include "DoubleDouble.hpp"
 #include "JoSIM/Matrix.hpp"
+#include "JoSIM/Noise.hpp"
 
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -80,12 +82,31 @@ struct Observation {
     Terms sources, noise;                        // noise: terms refer to Network::noise
 };
 
-// Thermal noise is a straight line between normal numbers drawn at the ticks of a clock.
+// Noise is a straight line between random numbers drawn at the ticks of a clock.
 struct NoiseClock {
     double delay = 0, begin = 0, end = 0, interval = 0, scale = 1;
     bool operator==(const NoiseClock& o) const { return delay == o.delay && begin == o.begin && end == o.end && interval == o.interval && scale == o.scale; }
 };
-struct NoiseSource { double from, to, amplitude; int branch; double gain; }; // adds gain * amplitude * line to the J of a branch
+struct NoiseSource { double amplitude; int branch; double gain; }; // adds gain * amplitude * line to the J of a branch
+// The lines of all sources that draw from the same random sequence, in the order in which they draw.
+struct NoiseLines {
+    std::vector<double> from, to;
+    // Consecutive sources with the same quantum noise filter (none: white noise), and the state of each stage for each of them.
+    struct Run { size_t count; std::vector<NoiseStage> stages; std::vector<std::vector<double>> state; };
+    std::vector<Run> runs;
+    void add(const Function::NoiseLine& line, const std::vector<NoiseStage>& stages);
+};
+// A junction whose noise depends on its phase, because it is shot noise or because the critical current drifts.
+struct Unsteady {
+    int branch = -1;
+    // Shot noise: its entry in Network::noise, and in Network::second the line that goes with the sine of half the phase.
+    // Without quantum noise it has only one line, which grows with the voltage: `heat` is e/2kT, times that voltage per
+    // unit of phase in one BDF2 step.
+    int source = -1, second = -1;
+    double heat = 0;
+    double leak = 0;                             // conductance below the gap
+    std::optional<Function> drift;               // relative change of the critical current
+};
 
 struct Network {
     int vertices = 0;
@@ -97,7 +118,9 @@ struct Network {
     std::vector<Signal> signals;
     std::vector<SourceType> sourceType;
     std::vector<int64_t> lineDelay;              // in steps
-    std::vector<NoiseSource> noise;              // in the order in which the devices draw their numbers
+    std::vector<NoiseSource> noise;
+    NoiseLines first, second;                    // one per entry of `noise`; one per junction with shot noise
+    std::vector<Unsteady> unsteady;
     NoiseClock clock;
 };
 

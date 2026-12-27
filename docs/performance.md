@@ -54,6 +54,10 @@ Josaic spends more than half of this run on random numbers, and those take 0.62 
 0.14 s in Josaic. Josaic draws the same numbers in the same order, so both output files are
 identical.
 
+The other [kinds of noise](noise_sources.md) need more random numbers and more arithmetic. In this adder, at a timestep of
+0.05 ps and with `.neb 5T`, quantum noise, shot noise and 1/f noise each add 20 to 40% to the time of a run with thermal
+noise. With all three it takes about twice as long.
+
 **AQFP.** Stock JoSIM keeps the history of all 7,517 lines for the whole run. For the complete
 3.6 ns that takes 26 GiB (an earlier run), more than was free on this computer, so the table
 compares the first 1.5 ns. Josaic keeps only what the lines and the requested outputs need:
@@ -167,10 +171,10 @@ its boundary, or a source, moves again.
 
 The domain solver covers junctions with a single-harmonic current–phase relation,
 linear inductors with any mutual coupling, resistors, capacitors, lossless lines,
-independent sources and thermal noise. It needs a 64-bit ARM CPU, or an x86-64 CPU with AVX2 and FMA, a timestep of
+independent sources and all kinds of automatic noise: thermal, quantum, shot and 1/f. It needs a 64-bit ARM CPU, or an x86-64 CPU with AVX2 and FMA, a timestep of
 at least 1 fs, and explicit traces. Builds with GCC on Windows do not contain it. Controlled or random sources, nonlinear
 inductors, capacitors with `IC=`, gate-controlled and temperature-dependent
-junctions, critical-current noise and voltage mode use the solvers described below.
+junctions, `ICNOISE=` and voltage mode use the solvers described below.
 With `-A`/`--accuracy` so do circuits with a line whose delay is not a multiple of
 the timestep, and in any mode a run in which more than 200 junctions are beyond
 their gap voltage at once. `-V 1` reports the number of domains, the share of them

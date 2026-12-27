@@ -593,7 +593,7 @@ R5 5 0 1
     require(difference(expected, actual, "wave") < 1e-8 && difference(expected, restless, "wave without rest") < 1e-8, "Rest changes the result");
 }
 
-// ---- thermal noise uses the same random numbers
+// ---- noise uses the same random numbers
 void noise() {
     const std::string ladder = repeat(9, [](int k) {
         const std::string a = std::to_string(k), b = std::to_string(k + 1);
@@ -603,6 +603,31 @@ void noise() {
     check("noise", deck + ".tran 0.05p 60p 0 0.05p\n");
     check("noise from the start", deck + ".tran 0.05p 60p 0 0.05p DST\n");
     check("noise with a new number in every step", ".neb 20t\n" + deck.substr(0, deck.find(".neb")) + deck.substr(deck.find('\n', deck.find(".neb"))) + ".tran 0.05p 60p 0 0.05p\n");
+    // Shot and 1/f noise depend on the phase of the junction. It can be one of several equal ones, behind coils or between
+    // two nodes, have an offset, a voltage that sources alone set, or a temperature of its own.
+    const std::string places = ".temp 4.2\n.model jk jj(rtype=1, vg=2.8m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16, phi=0.7, kf=1e-4)\n.model jl jj(rtype=0, icrit=0.05m, cap=0.03p, rn=9, kf=0.3)\n" + repeat(9, [](int k) {
+        const std::string n = std::to_string(k);
+        return "I" + n + " 0 a" + n + " PULSE(0 0.3m 2p 1p 1p 3p 14p)\nBA" + n + " a" + n + " 0 ja\nRA" + n + " a" + n + " 0 5\nLA" + n + " a" + n + " b" + n + " 2p\nBB" + n + " b" + n + " 0 jk AREA=0.9\nRB" + n + " b" + n
+             + " 0 6\nLB" + n + " b" + n + " c" + n + " 1p\nBC" + n + " c" + n + " d" + n + " ja AREA=1.1\nLC" + n + " d" + n + " 0 3p\nBD" + n + " a" + n + " b" + n + " jk AREA=0.3\nBE" + n + " c" + n + " 0 jl\n";
+    }) + R"(V1 v1 0 PWL(0 0 2p 1.9m)
+B1 v1 0 jk
+V2 0 v2 PWL(0 0 2p 2.8m)
+B2 v2 0 ja
+V3 v3 0 PWL(0 0 2p -4m)
+B3 v3 0 jk TEMP=2
+IE 0 e PWL(0 0 5p 0.2m)
+B4 e 0 ja TEMP=0
+B5 0 e jk TEMP=7
+RE e 0 8
+.print P(b0)
+.print I(BC3)
+.print I(BB7)
+.print I(B1)
+.print I(V3)
+.print V(e)
+)";
+    for (const std::string kinds : {"quantum", "shot", "flicker", "quantum,shot", "all"}) { check("noise: " + kinds, places + ".option noise=" + kinds + "\n.neb 5t\n.tran 0.05p 40p 0 0.05p\n"); }
+    for (const std::string kinds : {"shot,flicker", "all"}) { check("noise from the start: " + kinds, places + ".option noise=" + kinds + "\n.neb 1t\n.tran 0.05p 40p 0 0.05p DST\n"); }
 }
 
 // ---- junctions beyond their gap
@@ -619,7 +644,9 @@ void gaps() {
              + ".print P(" + b + "a)\n.print I(B" + b + ")\n.print V(B" + b + ")\n.print I(L" + b + ")\n";
     }) + ".tran 0.05p 60p 0 0.05p\n";
     require(check("many junctions through their gaps", deck, 1e-7).gapSteps > 100, "The gap was not reached");
-    require(check("gaps with noise", ".temp 4.2\n.neb 1t\n" + deck, 1e-7).gapSteps > 100, "The gap was not reached");
+    for (const std::string kinds : {"thermal", "quantum", "shot", "flicker", "all"}) {
+        require(check("gaps with noise: " + kinds, ".temp 4.2\n.neb 1t\n.option noise=" + kinds + "\n" + deck, 1e-7).gapSteps > 100, "The gap was not reached");
+    }
     // More of them than the correction takes: another solver has to step in, with the same result.
     const std::string crowd = models + repeat(230, [](int k) {
         const std::string a = std::to_string(k + 1);

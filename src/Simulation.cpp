@@ -359,8 +359,7 @@ void Simulation::rebuild(Input& iObj, Matrix& mObj) {
     Rng::rewind();
     bool tempMinOut = iObj.argMin;
     if (!iObj.argMin) { iObj.argMin = true; }
-    Matrix newmObj;
-    mObj = newmObj;
+    mObj.start_over();
     // Create the matrix in csr format
     for (auto& i : mObj.sourcegen) { i.clearMisc(); }
     mObj.create_matrix(iObj);
@@ -602,7 +601,7 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
         }
         // Apply one sample using the conductance selected for this step.
         if (temp.thermalNoise) {
-            const double noise = temp.thermalNoise.value().value(step);
+            const double noise = temp.noise_current(step);
             if (temp.indexInfo.posIndex_) { b_.at(*temp.indexInfo.posIndex_) -= noise; }
             if (temp.indexInfo.negIndex_) { b_.at(*temp.indexInfo.negIndex_) += noise; }
         }

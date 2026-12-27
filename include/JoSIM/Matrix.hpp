@@ -19,7 +19,7 @@ class Matrix {
   private:
     std::vector<NodeConfig> nodeConfig, nodeConfig2;
     bool                    needsTR_ = true;
-    bool                    warnedAboutLines_ = false;
+    bool                    warnedAboutLines_ = false, warnedAboutNoise_ = false;
     std::vector<size_t>      deviceOffsets_;
     void validate_inductor_coupling() const;
     void merge_parallel_capacitors(Input& iObj);
@@ -42,6 +42,13 @@ class Matrix {
 
     Matrix() {};
     void create_matrix(Input& iObj);
+
+    // Back to an empty matrix, for another timestep. What the user has been told about the noise still holds.
+    void start_over() {
+        const bool told = warnedAboutNoise_;
+        *this = Matrix{};
+        warnedAboutNoise_ = told;
+    }
     void setup(Input& iObj);
     void create_components(Input& iObj);
     void handle_mutual_inductance(Input& iObj);

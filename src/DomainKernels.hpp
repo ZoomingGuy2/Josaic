@@ -9,6 +9,7 @@
 // (a "stack"). The branches between the terminals hang on the row, and each kind of row has its own function.
 
 #include "DomainPacket.hpp"
+#include "JoSIM/Noise.hpp"
 #include <cstdint>
 #include <initializer_list>
 
@@ -64,6 +65,10 @@ struct Check { uint16_t state, lead; };            // a junction row, for the ex
 struct Group;
 struct Crossing { const Group* group; int check, lane; double past, ahead; }; // a junction beyond its subgap region: past phases, and predicted change against them
 struct NearRow { uint16_t row, state, coef, port, folded; };
+// A packet of junctions whose noise depends on their phase, see unsteady_noise(). Its data, in packets:
+enum UnsteadyData { SteadyValue, SteadySlope,      // what else drives the branch, as value and slope
+    FoldA, FoldB, PhaseOffset, MinusCritical, NoiseGain, FirstLine, FirstRise, SecondLine, SecondRise, DriftLine, DriftRise, Heat, NoiseNow, unsteadyPackets };
+struct UnsteadyRow { uint16_t row = 0, state = 0, drive = 0; bool folded = false, shot = false, quantum = false, drifts = false; double* data = nullptr; }; // no data: end of the list
 struct Port { int wave, column; };                 // place of a line port in the rings
 
 } // namespace JoSIM::domains
@@ -91,6 +96,25 @@ JOSIM_INLINE V sine(V x) {
     p = mla(p, s, all(0.008333333333285524));
     p = mla(p, s, all(-0.16666666666666186));
     return flip_if_odd(mla(mul(p, s), r, r), t);
+}
+
+// x * coth(x), see Noise::excess(). With e = exp(-2|x|) - 1 it is -|x| * (2 + e) / e.
+JOSIM_INLINE V excess(V x) {
+    const V magic = all(6755399441055744.0 + 1023), a = smaller(larger(magnitude(x), all(1e-30)), all(100.0));
+    const V t = mla(a, all(-2.8853900817779268), magic), n = minus(t, magic), r = mls(n, all(0.6931471805599453), mul(a, all(-2.0)));
+    V p = mla(all(1.0 / 479001600), r, all(1.0 / 39916800)); // (exp(r) - 1) / r for |r| < 0.35
+    p = mla(p, r, all(1.0 / 3628800));
+    p = mla(p, r, all(1.0 / 362880));
+    p = mla(p, r, all(1.0 / 40320));
+    p = mla(p, r, all(1.0 / 5040));
+    p = mla(p, r, all(1.0 / 720));
+    p = mla(p, r, all(1.0 / 120));
+    p = mla(p, r, all(1.0 / 24));
+    p = mla(p, r, all(1.0 / 6));
+    p = mla(p, r, all(0.5));
+    p = mla(p, r, all(1.0));
+    const V scale = power_of_two(t), e = mla(scale, mul(p, r), minus(scale, all(1.0)));
+    return mul(larger(magnitude(x), a), quotient(plus(all(2.0), e), minus(zero(), e)));
 }
 
 // M packets in registers. A recursive struct, because GCC keeps an array of packets in memory and stores every
@@ -157,6 +181,7 @@ struct Context {
     alignas(64) double current[4 * maxRows];       // J of every pair of the group at hand, then the predicted junction phases
     double lead[3 * 4 * maxRows];                  // (kept for the exact test; one block each for the first junction of a pair, the second, the shifted one)
     alignas(32) double ramp[4] = {0, 0, 0, 0};     // position between two noise samples
+    alignas(32) double drift[4] = {0, 0, 0, 0};    // the same for critical currents that drift
     alignas(32) double begun[4] = {0, 0, 0, 0};    // a mask, set once the first sample is reached; until then lines rest
     double *X = nullptr, *arena = nullptr;         // separator values; state of all groups
     const Wave* waves = nullptr;
@@ -173,6 +198,7 @@ JOSIM_INLINE void send(const Wave* w, const Port* p, V v) { scatter(v, leaving(w
 // ---- rows
 // The sine is taken at a predicted phase: the BDF2 history of the coming step plus an extrapolated voltage.
 constexpr double lead0 = 23.0 / 6.0, lead1 = -17.0 / 3.0, lead2 = 4.0, lead3 = -4.0 / 3.0, lead4 = 1.0 / 6.0;
+JOSIM_INLINE V predicted(V p0, V p1, V p2, V p3, V p4) { return mla(all(lead0), p0, mla(all(lead1), p1, mla(all(lead2), p2, mla(all(lead3), p3, mul(all(lead4), p4))))); }
 
 template <unsigned K> JOSIM_INLINE V branch_phase(V pair, const double*& q, const double* J) {
     if constexpr ((K & Folded) != 0) { const V p = mla(load(q), pair, mul(load(q + 4), load(J))); q += 8; return p; }
@@ -195,7 +221,7 @@ template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motio
         V sum = extra ? load(current) : zero();
         if constexpr ((K & Junction) != 0) {
             const V p0 = branch_phase<K>(pair, q, z + 16), p1 = load(z + n1), p2 = load(z + n2), p3 = load(z + n3);
-            V x = mla(all(lead0), p0, mla(all(lead1), p1, mla(all(lead2), p2, mla(all(lead3), p3, mul(all(lead4), load(z + n4))))));
+            V x = predicted(p0, p1, p2, p3, load(z + n4));
             store(z + n4, p0);
             store(current + leadAt, x);
             const V step = minus(p0, p1), ahead = minus(x, p0);
@@ -269,6 +295,7 @@ struct alignas(64) Group {
     double alarm = std::numeric_limits<double>::infinity();     // squared motion that calls for the exact test
     const double* limits = nullptr;
     const Check* check = nullptr;
+    const UnsteadyRow* unsteady = nullptr;                      // none: null
     uint16_t n = 0, checks = 0;                                 // columns of F
     uint8_t R = 0, S = 0, s = 0;                                // rows of F; slots in packets; boundary values
     bool stack = false;
@@ -366,9 +393,50 @@ inline auto solve_function(int R, bool stack) {
     return table[R <= 12 ? R : 0][stack];
 }
 
+// Noise that depends on the phase of a junction. It is evaluated before the rows are, at the phase they will use, and
+// reaches them as part of the current that drives the branch.
+JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int turn) {
+    for (const UnsteadyRow* r = g.unsteady; r->data; ++r) {
+        const double* z = g.state + 4 * r->state;
+        double* const d = r->data;
+        const auto at = [&](int k) { return d + 4 * k; };
+        V p0 = load(g.phase + 4 * r->row);
+        if (r->folded) { p0 = mla(load(at(FoldA)), p0, mul(load(at(FoldB)), load(z + 16))); }
+        const V p1 = load(z + 4 * ((turn + 3) & 3)), x = predicted(p0, p1, load(z + 4 * ((turn + 2) & 3)), load(z + 4 * ((turn + 1) & 3)), load(z + 4 * (turn & 3)));
+        const V ramp = load(c.ramp);
+        V J = mla(load(at(SteadySlope)), ramp, load(at(SteadyValue)));
+        if (r->shot) { // see JJ::noise_current()
+            const V first = mla(load(at(FirstRise)), ramp, load(at(FirstLine)));
+            if (r->quantum) {
+                const V half = mul(all(0.5), x), second = mla(load(at(SecondRise)), ramp, load(at(SecondLine)));
+                store(at(NoiseNow), mla(first, sine(plus(half, all(1.5707963267948966))), mul(second, sine(half))));
+            } else {
+                const V voltage = minus(x, mla(minus(p0, p1), all(1.0 / 3.0), p0));
+                store(at(NoiseNow), mul(first, root(excess(mul(load(at(Heat)), voltage)))));
+            }
+            J = mla(load(at(NoiseGain)), load(at(NoiseNow)), J);
+        }
+        if (r->drifts) {
+            const V change = larger(mla(load(at(DriftRise)), load(c.drift), load(at(DriftLine))), all(-0.99));
+            J = mla(mul(load(at(MinusCritical)), change), sine(minus(x, load(at(PhaseOffset)))), J);
+        }
+        store(g.state + 4 * r->drive, J);
+    }
+}
+// The next numbers of consecutive noise sources, through one stage of the filter that makes them quantum noise.
+JOSIM_KERNEL inline void filter(const NoiseStage& s, double* x, double* state, size_t count) {
+    const double gain = s.gain, zero = s.zero, pole = s.pole; // copies, so that compilers see that they do not change
+    for (size_t k = 0; k < count; ++k) {
+        const double y = gain * x[k] + state[k];
+        state[k] = pole * y - zero * x[k];
+        x[k] = y;
+    }
+}
+
 // One step of a group whose previous solution is complete.
 JOSIM_INLINE int advance(Context& c, Group& g, const RowFunction* rows, int turn) {
     V motion = zero();
+    if (JOSIM_UNLIKELY(g.unsteady != nullptr)) { unsteady_noise(c, g, turn); }
     c.port = g.port;
     for (const Run* r = g.run; r->rows; ++r) { motion = rows[r->kind](motion, g.phase + 4 * r->row, c.current + 4 * r->row, g.coef + 4 * r->coef, g.state + 4 * r->state, r->rows, &c); }
     const int limits = JOSIM_UNLIKELY(any(above(motion, all(g.alarm)))) ? exact_limits(c, g, turn) : 0;

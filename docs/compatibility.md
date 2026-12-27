@@ -1,5 +1,11 @@
 # Updating
 
+## From 1.0.0 to the next version
+
+Netlists and results stay the same. There are new [kinds of noise](noise_sources.md), which are off unless the netlist
+asks for them: with the same seed, thermal noise is the same as before. C++ applications have to be rebuilt,
+because the ABI is now version 14.
+
 ## From 0.1.0 to 1.0.0
 
 The program is now called `josaic` instead of `josim-cli`. Change the name in your scripts, or give
@@ -42,8 +48,7 @@ Several fixes change simulation results, particularly phase accumulation,
 startup, subcircuit parameters, model IV curves and noise. Recheck timestep,
 settling time and output sampling when comparing older results with 3.0.
 A matching seed does not reproduce the same noise waveform across versions.
-The [noise guide](noise_sources.md) explains the corrected bandwidth and
-junction thermal-noise calculations.
+The [noise guide](noise_sources.md) explains how noise is calculated.
 
 Named subcircuit parameters and hierarchical pin outputs now work as described
 in the [syntax guide](syntax.md#subcircuits). Invalid trace requests, malformed

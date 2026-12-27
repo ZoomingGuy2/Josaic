@@ -139,6 +139,21 @@ build/science/bin/python -m pip install -r tools/requirements-qualification.txt
 Use Python 3.11 or newer. The buffer and SQUID examples describe the comparison
 commands; these dependencies are not needed to build or run JoSIM.
 
+### Checks of the noise
+
+- `regression::noise_formulas` compares the spectra of all kinds of automatic noise with their formulas, at 0.3, 4.2
+  and 77 K. `regression::noise_settings` checks the options, the seeds and the warnings.
+- `regression::domains` compares the solvers with each other. With the same seed they have to give the same noise.
+- `regression::noise_scripts` runs the two [scripts for users](noise_sources.md#how-accurate-is-it),
+  `benchmarks/accuracy/noise.py` and `jitter.py`, with little data. It leaves out the second one if NumPy is missing.
+
+The picture on the page [Noise](noise_sources.md) comes from the same scripts. It takes a few minutes and needs
+the environment `build/science` from above:
+
+```bash
+build/science/bin/python -B tools/noise_figure.py build/dev/josaic
+```
+
 ### Checks of the domain solver
 
 The test `regression::domains` compares the
@@ -168,8 +183,8 @@ cmake --build build/dev --target josim-domain-regression
 python3 -B test/domain_faults.py build/dev
 ```
 
-It needs Linux and the Makefile generator, and takes about a minute on a desktop
-computer.
+It needs Linux and the Makefile generator, and takes a minute or two on a desktop
+computer with many cores.
 
 ## Build the manual
 

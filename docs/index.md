@@ -73,7 +73,7 @@ requirements and packaging.
 Further guides:
 
 - [Gate-controlled junctions](gate_junctions.md)
-- [Noise sources](noise_sources.md)
+- [Noise](noise_sources.md)
 
 #### TimeEx and other tools
 

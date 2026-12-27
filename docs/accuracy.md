@@ -232,8 +232,9 @@ python3 timestep.py josaic my_circuit.cir --steps 0.25,0.1,0.05,0.01 -A
 
 Choose the largest step whose error you can live with. Compare it with what matters in your
 circuit, for example its setup and hold times. If the netlist has transmission lines, include a
-step that divides their delays. Switch thermal noise off for this test, because a run with another
-step draws other noise.
+step that divides their delays. Switch noise off for this test, because a run with another
+step draws other noise. How accurate the noise itself is, and which timestep it needs, is on the page
+[Noise](noise_sources.md#how-accurate-is-it).
 
 ## How this was measured
 

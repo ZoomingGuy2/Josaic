@@ -18,14 +18,16 @@
 using namespace JoSIM;
 
 Function::Function(const Function& other)
-    : fType_(other.fType_), timeValues_(other.timeValues_), ampValues_(other.ampValues_),
-      miscValues_(other.miscValues_), segment_(other.segment_) {
+    : fType_(other.fType_), stream_(other.stream_), timeValues_(other.timeValues_), ampValues_(other.ampValues_),
+      miscValues_(other.miscValues_), stages_(other.stages_), segment_(other.segment_) {
     if (other.pnoise_) { pnoise_ = std::make_unique<PNoiseState>(*other.pnoise_); }
 }
 
 Function& Function::operator=(const Function& other) {
     if (this != &other) {
         fType_ = other.fType_;
+        stream_ = other.stream_;
+        stages_ = other.stages_;
         timeValues_ = other.timeValues_;
         ampValues_ = other.ampValues_;
         miscValues_ = other.miscValues_;
@@ -416,6 +418,40 @@ void Function::parse_noise(const tokens_t& t, const Input& iObj, const string_o&
     }
 }
 
+Function Function::resistance_noise(double amplitude, double interval, std::optional<double> quantumTemperature, NoiseStream stream) {
+    Function f;
+    f.fType_ = FunctionType::NOISE;
+    f.stream_ = stream;
+    if (quantumTemperature) { f.stages_ = Noise::quantum_stages(*quantumTemperature, interval); }
+    const double denominator = std::sqrt(2.0) * std::sqrt(interval);
+    f.ampValues_ = {amplitude, 0.0};
+    f.timeValues_ = {0.0, interval};
+    f.miscValues_ = {0.0, f.draw(denominator), 0.0, interval, denominator};
+    return f;
+}
+
+Function Function::flicker_noise(double power, double step) {
+    Function f;
+    f.fType_ = FunctionType::ICNOISE;
+    f.stream_ = NoiseStream::Flicker;
+    PNoiseState st;
+    st.A1 = std::sqrt(power);
+    st.dt = std::max(100e-12, step); // faster fluctuations drown in the thermal noise
+    st.tcorr = 1.0;
+    st.N = 20;
+    f.ampValues_ = {st.A1, st.alpha};
+    f.timeValues_ = {st.td, st.dt, st.tcorr};
+    f.initialize_pnoise(st);
+    return f;
+}
+
+// The next number of a NOISE source.
+double Function::draw(double denominator) {
+    double x = Rng::normal01_noise(stream_) / denominator;
+    for (auto& stage : stages_) { x = stage(x); }
+    return x;
+}
+
 void Function::initialize_pnoise(PNoiseState& st) {
     st.fL = 1.0 / st.tcorr;
     st.fH = 0.5 / st.dt;
@@ -478,7 +514,7 @@ void Function::initialize_pnoise(PNoiseState& st) {
         st.var[k] = variance;
         st.a[k] = std::exp(-ratio);
         st.b[k] = std::sqrt(variance) * std::sqrt(-std::expm1(-2 * ratio));
-        st.y[k] = std::sqrt(variance) * Misc::grand();
+        st.y[k] = std::sqrt(variance) * Rng::normal01_noise(stream_);
         const double wTau = 2 * Constants::PI * tau;
         const double shape = wTau <= 1 ? tau / (1 + wTau * wTau)
             : ((1 / (2 * Constants::PI)) / wTau) / (1 + (1 / wTau) * (1 / wTau));
@@ -488,7 +524,7 @@ void Function::initialize_pnoise(PNoiseState& st) {
     double y1 = 0, y2 = 0;
     for (int k = 0; k < st.N; ++k) {
         y1 += st.y[k];
-        st.y[k] = st.a[k] * st.y[k] + st.b[k] * Misc::grand();
+        st.y[k] = st.a[k] * st.y[k] + st.b[k] * Rng::normal01_noise(stream_);
         y2 += st.y[k];
     }
     miscValues_ = {y1, y2, st.td, st.td + st.dt};
@@ -775,7 +811,7 @@ double Function::return_noise(double& x,NoiseInterpolation* scratch) {
     // Advance as many noise segments as needed (handles dt > T too)
     while (x >= x2) {
         y1 = y2;
-        y2 = Misc::grand() / (scratch?denominator:(std::sqrt(2.0)*std::sqrt(T)));
+        y2 = draw(scratch?denominator:(std::sqrt(2.0)*std::sqrt(T)));
         x1 = x2;
         x2 = x1 + T;
     }
@@ -806,7 +842,7 @@ double Function::return_pnoise(double& x) {
     auto step_once = [&]() -> double {
         double sum = 0.0;
         for (int k = 0; k < pnoise_->N; ++k) {
-            pnoise_->y.at(k)  = pnoise_->a.at(k) * pnoise_->y.at(k) + pnoise_->b.at(k) * Misc::grand();
+            pnoise_->y.at(k)  = pnoise_->a.at(k) * pnoise_->y.at(k) + pnoise_->b.at(k) * Rng::normal01_noise(stream_);
             sum              += pnoise_->y.at(k);
         }
         return sum;
@@ -950,6 +986,7 @@ double Function::held_until(double x) const {
 }
 
 std::optional<Function::NoiseLine> Function::noise_line() const {
+    if (pnoise_ && miscValues_.size() >= 4) { return NoiseLine{miscValues_[0], miscValues_[1], miscValues_[2], miscValues_[3], pnoise_->td, pnoise_->dt, 1.0}; }
     if (fType_ != FunctionType::NOISE || miscValues_.size() < 5 || timeValues_.empty()) { return std::nullopt; }
     return NoiseLine{miscValues_[0], miscValues_[1], miscValues_[2], miscValues_[3], timeValues_.front(), timeValues_.back(), miscValues_[4]};
 }

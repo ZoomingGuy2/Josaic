@@ -207,8 +207,9 @@ Internal JJ/resistor thermal noise is also supported for one connected block.
 It retains the general kernel's Gaussian draw order, source cursors, and
 per-step JJ conductance/amplitude update. Separate noisy blocks retain the
 general path to preserve the process-global random stream without races.
-Critical-current noise, gate controls and arbitrary CPR/temperature-dependent
-models keep their existing eligibility rules. The thermal model is unchanged.
+Quantum, shot and 1/f noise, gate controls and arbitrary CPR/temperature-dependent
+models use the general implementation here. The
+[domain solver](performance.md#domain-solver) covers all kinds of automatic noise.
 
 Within eligible blocks, nodal reduction eliminates resistor/JJ auxiliary
 variables, linear-capacitor and linear-inductor currents, transmission-line

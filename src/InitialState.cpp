@@ -416,7 +416,12 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
             system.difference(row, positive, negative, device.model_.c() / stepSize_, count);
             system.rhs[row] = -device.supercurrent(phase, scale) - device.it_;
             if (device.thermalNoise) {
-                const auto thermal = sample(*device.thermalNoise);
+                auto thermal = sample(*device.thermalNoise);
+                if (device.shotNoise) { // see JJ::noise_current(); both currents start from zero
+                    const auto other = sample(*device.shotNoise);
+                    thermal = {thermal.first * std::cos(phase / 2) + other.first * std::sin(phase / 2),
+                               thermal.second * std::cos(phase / 2) + other.second * std::sin(phase / 2)};
+                }
                 if (positive) { system.rhs[*positive] -= thermal.first; system.rhs[count + *positive] -= thermal.second; }
                 if (negative) { system.rhs[*negative] += thermal.first; system.rhs[count + *negative] += thermal.second; }
             }

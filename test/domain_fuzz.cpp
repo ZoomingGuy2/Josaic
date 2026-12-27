@@ -293,7 +293,7 @@ class Generator {
         struct Model { const char *name, *parameters; };
         const std::vector<Model> usual{
             {"ja", "rtype=1, vg=2.8m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16"},
-            {"jb", "rtype=1, vg=2.6m, delv=0.05m, icrit=0.05m, cap=0.04p, r0=300, rn=20"},
+            {"jb", "rtype=1, vg=2.6m, delv=0.05m, icrit=0.05m, cap=0.04p, r0=300, rn=20, kf=1e-4"},
             {"jc", "rtype=0, icrit=0.1m, cap=0.05p, rn=8"},
             {"jd", "rtype=0, icrit=0.08m, cap=0, rn=6"},
             {"je", "rtype=1, vg=2.8m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16, phi=3.14159265"},
@@ -302,7 +302,7 @@ class Generator {
             {"jh", "rtype=0, icrit=0.1m, cap=0.05p, rn=9, cpr={0.9, 0.1}"}}; // not covered by the domain solver
         const std::vector<Model> lowGaps{
             {"ga", "rtype=1, vg=0.35m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16"},
-            {"gb", "rtype=1, vg=0.8m, delv=0.05m, icrit=0.05m, cap=0.04p, r0=300, rn=20"},
+            {"gb", "rtype=1, vg=0.8m, delv=0.05m, icrit=0.05m, cap=0.04p, r0=300, rn=20, kf=1e-4"},
             {"gc", "rtype=1, vg=0.2m, delv=0.3m, icrit=0.1m, cap=0.05p, r0=30, rn=8"},
             {"gd", "rtype=1, vg=0.5m, delv=0.02m, icrit=0.08m, cap=0.01p, r0=60, rn=6"},
             {"ge", "rtype=1, vg=0.4m, delv=0.1m, icrit=0.1m, cap=0.07p, r0=160, rn=16, phi=3.14159265"},
@@ -480,6 +480,8 @@ class Generator {
         if (noisy) {
             const double kelvin = uniform(0.5, 8), bandwidth = 1 / (3 * h * uniform(0.3, 12)) * 1000;
             out << ".temp " << number(kelvin) << "\n.neb " << number(bandwidth, "G") << "\n";
+            const char* const kinds[] = {"thermal", "quantum", "shot", "flicker", "quantum,shot", "all"};
+            out << ".option noise=" << kinds[seed % 6] << "\n"; // not at random, so that the rest of a circuit stays the same
         }
         out << ".option seed=" << seed % 1000003 + 1 << "\n";
         const double end = recording.length == 1 ? stop : h * std::round(recording.length * steps);

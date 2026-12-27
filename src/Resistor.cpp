@@ -8,6 +8,7 @@
 #include "JoSIM/Misc.hpp"
 #include "JoSIM/Noise.hpp"
 
+#include <limits>
 #include <utility>
 
 using namespace JoSIM;
@@ -81,13 +82,10 @@ Resistor::Resistor(const std::pair<tokens_t, string_o>& s,
                                           * (netlistInfo.value_ / Constants::SIGMA));
     }
     if (temp_) {
-        spAmp_ = Noise::determine_spectral_amplitude(netlistInfo.value_, temp_.value());
-        Function tnoise;
-        tnoise.parse_function("NOISE(" + Misc::precise_to_string(spAmp_.value()) + ", 0.0, "
-                                      + Misc::precise_to_string(Noise::determine_sampling_interval(neb_.value(), iObj.transSim.tstep())) + ")",
-                              iObj,
-                              s.second);
-        thermalNoise = tnoise;
+        // A short has no noise voltage, just as an open end has no noise current.
+        spAmp_ = Noise::determine_spectral_amplitude(netlistInfo.value_ == 0 ? std::numeric_limits<double>::infinity() : netlistInfo.value_, temp_.value());
+        const bool quantum = iObj.noiseKinds.quantum;
+        thermalNoise = Function::resistance_noise(*spAmp_, Noise::determine_sampling_interval(*neb_, iObj.transSim.tstep(), quantum), quantum ? temp_ : std::nullopt);
     }
 }
 

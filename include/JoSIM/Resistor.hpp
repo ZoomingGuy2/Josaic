@@ -55,6 +55,7 @@ class Resistor : public BasicComponent {
              int64_t&                             bi);
 
     void update_timestep(const double& factor) override;
+    const std::optional<double>& temperature() const { return temp_; }
 
     void step_back() override { pn2_ = pn4_; }
 }; // class Resistor

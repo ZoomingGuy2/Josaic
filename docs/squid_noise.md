@@ -82,6 +82,7 @@ Use a new output directory; it will contain the spectra, plots and run settings.
 - Check output Nyquist frequency and filtering separately. Downsampling can
   alias unresolved power. Report warmup, duration, sample interval, window,
   seeds and uncertainty; one noisy trace is not a convergence study.
-- These sources use classical equilibrium/local-slope noise. They do not model
-  quasiparticle shot noise, heating or quantum noise. Relevant noise frequencies
+- This example uses thermal noise only, so the relevant frequencies
   must remain well below \(k_BT/h_{Planck}\); that scale is 87.514 GHz at 4.2 K.
+  Add [quantum noise](noise_sources.md#quantum-noise) for higher ones, and
+  [1/f noise](noise_sources.md#1f-noise) for signals below about 1 kHz.

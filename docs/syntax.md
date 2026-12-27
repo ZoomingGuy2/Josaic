@@ -51,11 +51,10 @@ We will now run through all the available physical components and their limitati
 
 The value of a resistor is in Ohms.
 
-Temperature used for noise analysis in  Kelvin. Units need to be excluded since **K** for Kelvin will be interpreted as Kilo by JoSIM, e.g. 4K will become 4000.
+`temp=` is the temperature of the [noise](#automatic-noise) of this resistor in kelvin, in place of the global `.temp`. Write
+the number without a unit: **K** means a factor of 1000, so 4K would be 4000 kelvin.
 
-Optional `neb=` sets the thermal-noise effective bandwidth in Hz. The default
-is 1 THz. The [noise guide](noise_sources.md) defines the interpolated spectrum,
-timestep floor and classical thermal-noise assumptions.
+`neb=` is the bandwidth of this noise in Hz, in place of the global `.neb`.
 
 ### Inductor
 
@@ -124,6 +123,7 @@ The only junction model currently supported by JoSIM is the RCSJ model and thus 
 | PHI             | 0, $2\pi$             | 0               | Allows phi-junction capability such as the $\pi$-junction.   |
 | CPR             | {$-\infty$, $\infty$} | {1}             | Sets the Current Phase Relationship harmonic amplitudes.     |
 | GWIDTH          | $0 < GWIDTH < \infty$ | 0.1E-3          | Gate voltage for complete suppression; enable with `GC=node` or explicit third-field gate syntax |
+| KF              | $0 \le KF < \infty$   | $2\cdot10^{-12}\cdot100\,\mu\mathrm{A}/I_c$ | [1/f noise](noise_sources.md#1f-noise) of the critical current: $S_{I_c}/I_c^2$ at 1 Hz and 4.2 K, in 1/Hz, for AREA=1. Used with `.option noise=1/f` |
 
 The `.model` line belongs to its containing subcircuit. Separate subcircuits can
 use the same model name. Lookup checks the current instance, its containing
@@ -466,19 +466,26 @@ that instance, then containing instances, then globals. A local model always
 shadows a global model of the same name. Parameter values are never substituted
 into node names, filenames or model identifiers.
 
-### Noise
+### Automatic noise
 
-As mentioned in the technical discussion, noise can be automatically inserted as current sources in parallel to each resistor. This thermal noise temperature and bandwidth can be specified globally using the following commands:
+Every resistor and every junction can get noise of its own. The [noise guide](noise_sources.md) explains
+the kinds of noise, which of them a circuit needs, and how to choose bandwidth and timestep.
 
 **.temp**&emsp;*Temperature in Kelvin*
 
+Switches thermal noise on. Write the number without a unit.
+
+**.option noise=***Kind*[,*Kind*...]
+
+Adds other kinds of noise: `quantum`, `shot` and `1/f` (or `flicker`), or `all` for all three. `thermal` is
+always included. This has no effect without a temperature.
+
 **.neb**&emsp;*Bandwidth in Hertz*
 
-Temperature must be finite and non-negative; bandwidth must be finite and
-positive. Local `TEMP=`/`NEB=` settings override the globals. `TEMP=0` disables
-classical thermal noise for that component. The default bandwidth is 1 THz.
-Junction thermal noise uses the active resistive slope, with the explicit
-local-equilibrium limits described in the [noise guide](noise_sources.md).
+The default bandwidth is 1 THz, and 5 THz with quantum noise.
+
+`TEMP=` and `NEB=` of a resistor or junction override these values. `TEMP=0` switches off all noise of that
+component. The temperature must be finite and not negative, the bandwidth finite and positive.
 
 ### Spread
 

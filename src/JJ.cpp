@@ -211,14 +211,31 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
     // Set the non zero, column index and row pointer vectors
     set_matrix_info();
     if (temp_) {
+        const double interval = Noise::determine_sampling_interval(*neb_, iObj.transSim.tstep(), iObj.noiseKinds.quantum);
+        const auto&  kinds    = iObj.noiseKinds;
         spAmp_ = Noise::determine_spectral_amplitude(this->model_.r0(), temp_.value());
-        Function tnoise;
-        tnoise.parse_function("NOISE(" + Misc::precise_to_string(spAmp_.value()) + ", 0.0, "
-                                      + Misc::precise_to_string(Noise::determine_sampling_interval(neb_.value(), iObj.transSim.tstep())) + ")",
-                              iObj,
-                              s.second);
-        thermalNoise = tnoise;
+        thermalNoise = Function::resistance_noise(*spAmp_, interval, kinds.quantum ? temp_ : std::nullopt);
+        if (*temp_ > 0) {
+            // With RTYPE=0 the resistance is that of a shunt or of a normal metal, not of a tunnel barrier.
+            shot_ = kinds.shot && model_.rtype() == 1;
+            if (shot_ && kinds.quantum) { shotNoise = Function::resistance_noise(*spAmp_, interval, temp_, NoiseStream::Shot); }
+            if (kinds.flicker && !icNoise && model_.ic() != 0) { icNoise = Function::flicker_noise(model_.kf() * (*temp_ / 4.2), iObj.transSim.tstep()); }
+        }
     }
+}
+
+// Noise current of the junction's own resistance, for the voltage last given to update_value() and the phase phi0_.
+//
+// Electrons that tunnel at a voltage V turn quantum noise of the frequency f into noise of the frequencies f +- eV/h.
+// That is shot noise. It takes two independent currents with the quantum noise of the conductance I/V:
+//     i(t) = i1(t) * cos(phi/2) + i2(t) * sin(phi/2).
+// At a constant voltage, phi/2 grows by eV/hbar per second, and the spectrum of i is that of a tunnel junction,
+//     e * [I(V + hf/e) * coth((eV + hf)/2kT) + I(V - hf/e) * coth((eV - hf)/2kT)] with I(V) = G * V,
+// which is 2eI * coth(eV/2kT) at low frequencies and (2hf*G) * coth(hf/2kT) without a voltage.
+double JJ::noise_current(double time) {
+    const double noise = thermalNoise->value(time);
+    if (!shotNoise) { return noise; }
+    return noise * std::cos(phi0_ / 2) + shotNoise->value(time) * std::sin(phi0_ / 2);
 }
 
 double JJ::subgap_impedance() {
@@ -318,6 +335,8 @@ void JJ::set_model(const tokens_t& t,const Model* model) {
     model_.c(model_.c() * area_);
     // Set the model subgap resistance for this JJ instance
     model_.r0(model_.r0() / area_);
+    // Many independent fluctuators average out
+    if (model_.kfSpecified()) { model_.kf(model_.kf() / area_); }
     model_.validate();
     // Set the lower boundary for the transition region
     lowerB_ = model_.vg() - 0.5 * model_.deltaV();
@@ -335,6 +354,8 @@ bool JJ::update_value(const double& v) {
     const auto update_noise = [&](double resistance) {
         if (temp_) {
             spAmp_ = Noise::determine_spectral_amplitude(resistance, *temp_);
+            if (shotNoise) { shotNoise->ampValuesRef().at(0) = *spAmp_; }
+            else if (shot_) { *spAmp_ *= std::sqrt(Noise::excess(Constants::EV * v / (2 * Constants::BOLTZMANN * *temp_))); }
             thermalNoise.value().ampValuesRef().at(0) = *spAmp_;
         }
     };
@@ -358,8 +379,9 @@ bool JJ::update_value(const double& v) {
         }
         // If the absolute value of the voltage is less than the upperbounds
     } else if (fabs(v) < upperB_) {
-        // Classical local-equilibrium approximation for the active slope.
-        update_noise(gLarge_ == 0 ? std::numeric_limits<double>::infinity() : 1.0 / gLarge_);
+        // Shot noise belongs to the current that flows. Without it, local equilibrium for the slope is assumed.
+        const double active = shot_ ? gLarge_ + lowerB_ * ((1 / m.r0()) - gLarge_) / fabs(v) : gLarge_;
+        update_noise(active == 0 ? std::numeric_limits<double>::infinity() : 1.0 / active);
         // Set the transition current
         it_ = lowerB_ * ((1 / m.r0()) - gLarge_);
         // If the voltage is negative, current must be negative

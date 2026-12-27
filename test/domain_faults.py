@@ -84,8 +84,29 @@ FAULTS = {
          "update_noise(time);",
          "update_noise(time - h);"),
         ("noise: two devices exchange their numbers",
-         "to[k] = drawn[k] / clock.scale;",
-         "to[k] = drawn[k ^ 1 < count ? k ^ 1 : k] / clock.scale;"),
+         "lines.to[k] = drawn[k * ticks + t] / net.clock.scale;",
+         "lines.to[k] = drawn[(k ^ 1 < count ? k ^ 1 : k) * ticks + t] / net.clock.scale;"),
+        ("noise: quantum noise is not filtered",
+         "{ filter(run.stages[s], x, run.state[s].data(), run.count); }",
+         "{ }"),
+        ("noise: the second current of shot noise is missing",
+         "if (s.second >= 0) { put(net.second, s.second, SecondLine, SecondRise); }",
+         ""),
+        ("noise: shot noise draws from the sequence of thermal noise",
+         "draw_lines(net.second, NoiseStream::Shot, ticks);",
+         "draw_lines(net.second, NoiseStream::Thermal, ticks);"),
+        ("noise: critical currents drift one step late",
+         "update_drifts(time);",
+         "update_drifts(time - h);"),
+        ("noise: junctions with shot noise do not get what else drives them",
+         "it != moved.end()) { d = it->second + lane; }",
+         "it != moved.end()) { }"),
+        ("gap: shot noise does not grow with the current",
+         "current += q.share * (ratio - 1) * noise;",
+         ""),
+        ("recording: shot noise beyond the gap",
+         "noise *= ratio;",
+         ""),
         ("lines: waves arrive one step early",
          "if (++ringAt[k] == w.delay) { ringAt[k] = 0; }",
          "if (++ringAt[k] >= std::max<int64_t>(1, w.delay - 1)) { ringAt[k] = 0; }"),
@@ -114,7 +135,27 @@ FAULTS = {
          "next = next || (step + 1) % checkEvery == 0;",
          ""),
     ],
+    "DomainKernels.hpp": [
+        ("noise: shot noise at the voltage of the previous step",
+         "const V voltage = minus(x, mla(minus(p0, p1), all(1.0 / 3.0), p0));",
+         "const V voltage = minus(p0, p1);"),
+        ("noise: the currents of shot noise turn with the whole phase",
+         "const V half = mul(all(0.5), x), second",
+         "const V half = x, second"),
+        ("noise: a phase offset is ignored where a critical current drifts",
+         "sine(minus(x, load(at(PhaseOffset))))",
+         "sine(x)"),
+        ("noise: critical currents may turn around",
+         "V change = larger(mla(load(at(DriftRise)), load(c.drift), load(at(DriftLine))), all(-0.99));",
+         "V change = mla(load(at(DriftRise)), load(c.drift), load(at(DriftLine)));"),
+        ("noise: junctions behind coils take the phase of the whole branch",
+         "if (r->folded) { p0 = mla(load(at(FoldA)), p0, mul(load(at(FoldB)), load(z + 16))); }",
+         ""),
+    ],
     "DomainNetwork.cpp": [
+        ("noise: all devices get the filter of the first one",
+         "if (runs.empty() || !std::equal(stages.begin(), stages.end(), runs.back().stages.begin(), runs.back().stages.end(), alike)) {",
+         "if (runs.empty()) {"),
         ("recording: coils in a row are not coupled among themselves",
          "{ L += static_cast<real>(M) / sigma * coilSign[k] * coilSign[other]; }",
          "{ }"),
@@ -180,7 +221,11 @@ def attempt(build, arguments, limit, file, old, new):
     with tempfile.TemporaryDirectory(prefix="domain-fault-") as name:
         folder = pathlib.Path(name)
         (folder / file).write_text(text.replace(old, new) if old else text)
-        for command, where in ((build.compile + ["-c", str(folder / file), "-o", str(folder / "fault.o")], folder),
+        source = file
+        if file.endswith(".hpp"): # in place of the original for the source file that uses it
+            source = "DomainRuntime.cpp"
+            (folder / source).write_text((SOURCES / source).read_text())
+        for command, where in ((build.compile + ["-c", str(folder / source), "-o", str(folder / "fault.o")], folder),
                                (build.link(folder / "fault.o", folder / "test"), build.directory / "test")):
             made = subprocess.run(command, cwd=where, capture_output=True, text=True)
             if made.returncode:
@@ -189,8 +234,8 @@ def attempt(build, arguments, limit, file, old, new):
             done = subprocess.run([str(folder / "test"), *arguments], cwd=folder, capture_output=True, text=True, errors="replace", timeout=limit)
         except subprocess.TimeoutExpired:
             return True, "does not end"
-    lines = [line.strip() for line in (done.stderr or done.stdout).splitlines() if line.strip()]
-    said = (lines[-1] if done.stderr else lines[0]) if lines else ""
+    lines = [line.strip() for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
+    said = next((line for line in lines if "FAILED" in line), lines[0] if lines else "")
     return done.returncode != 0, said if done.returncode >= 0 else f"signal {-done.returncode}"
 
 

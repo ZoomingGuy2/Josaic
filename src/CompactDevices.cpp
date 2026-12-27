@@ -28,7 +28,7 @@ void Simulation::prepare_compact(Matrix& matrix, bool thermal) {
     for (auto index : matrix.components.junctionIndices) {
         auto& d = std::get<JJ>(matrix.components.devices[index]);
         const auto& m = d.model_;
-        if (!options_.compactDevices || (d.thermalNoise && !thermal) || d.icNoise || d.gateIndex_
+        if (!options_.compactDevices || (d.thermalNoise && !thermal) || d.shot() || d.icNoise || d.gateIndex_
             || m.tDep() || m.cpr_view().size() != 1) {
             genericJunctions_.push_back(index); continue;
         }

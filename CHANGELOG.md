@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- More kinds of automatic noise. `.option noise=` adds them to the thermal noise that `.temp` gives all resistors
+  and junctions: `quantum` for the zero-point fluctuations at high frequencies, (2hf/R)·coth(hf/2kT) instead of 4kT/R; `shot`
+  for the shot noise of tunnel junctions (`RTYPE=1`), 2eI·coth(eV/2kT); `1/f` (or `flicker`) for slow fluctuations of the critical
+  currents; or `all`. They run on the fast solver. Without this option a seed gives the same output as before.
+- `KF` in a junction model sets the strength of the 1/f noise.
+- Josaic warns if the timestep or the bandwidth (`.neb`) is too coarse for the noise of the junctions, and suggests
+  better values. It also warns if a temperature looks like a misprint (`4.2K` means 4200 kelvin), and if kinds of noise are
+  chosen but nothing in the netlist has a temperature.
+- A resistor of 0 Ω no longer stops a simulation with noise. It has none.
+- The page [Noise](docs/noise_sources.md) explains formulas, settings, accuracy and limits.
+  [`noise.py`](benchmarks/accuracy/noise.py) compares the noise with exact formulas, and
+  [`jitter.py`](benchmarks/accuracy/jitter.py) the jitter of SFQ pulses with an independent solver.
+- The shared-library ABI is version 14, so C++ applications have to be compiled again.
+
 ## 1.0.0
 
 - New name: Josaic, from *Josephson* and *mosaic*. The program is now called `josaic` instead of `josim-cli`, so

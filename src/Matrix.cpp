@@ -35,6 +35,11 @@ void Matrix::create_matrix(Input& iObj) {
         if (needsTR_) { reduce_step(iObj); }
     }
     warn_about_rounded_lines(iObj);
+    if (!warnedAboutNoise_) {
+        const std::string advice = Noise::advice(components, iObj);
+        warnedAboutNoise_ = !advice.empty();
+        if (warnedAboutNoise_) { Errors::warning_message(advice); }
+    }
     // Handle mutual inductances
     handle_mutual_inductance(iObj);
     validate_inductor_coupling();
@@ -109,6 +114,7 @@ void Matrix::setup(Input& iObj) {
     (void)iObj.transSim.simsize();
     needsTR_ = false;
     spread.get_spreads(iObj);
+    Noise::determine_noise_kinds(iObj);
     Noise::determine_global_temperature(iObj);
     Noise::determine_noise_effective_bandwidth(iObj);
     // Create a node counter variable

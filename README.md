@@ -23,6 +23,7 @@ in advance and [puts them back together](#how-does-it-work).
 
 **[How much faster?](#how-much-faster)** ·
 **[Can I trust the results?](#can-i-trust-the-results)** ·
+**[Noise](#noise)** ·
 **[Get it](#get-it)** ·
 **[Use it](#use-it)** ·
 **[Limits](#limits)**
@@ -38,8 +39,8 @@ in advance and [puts them back together](#how-does-it-work).
 - **You need accurate timing.** At a timestep of 0.25 ps, as in the RSFQ circuits below, pulses are
   up to 1.4 ps off. With Josaic you can make the step so small that this error almost vanishes, and
   still finish before JoSIM does. See [below](#is-your-timestep-small-enough).
-- **You simulate noise and jitter.** Thermal noise runs on the fast engine too, and the
-  same seed gives the same noise as in JoSIM.
+- **You simulate noise and jitter.** Thermal noise, quantum noise, shot noise and 1/f noise are built in, run on
+  the fast engine, and are [checked against exact formulas](#noise).
 
 ## How much faster?
 
@@ -78,7 +79,7 @@ the three circuits with a link 17 to 103 times faster than the official JoSIM fo
 ## Can I trust the results?
 
 **At the same timestep you get the waveforms of JoSIM.** Josaic solves the same equations with the
-same integration method, the same junction model and the same noise. In the RSFQ and PCL
+same integration method and the same junction model. In the RSFQ and PCL
 circuits above, no printed voltage differs from JoSIM by more than 10⁻¹⁰ V.
 
 **An independent simulator agrees.** We also ran the circuits in
@@ -140,6 +141,80 @@ it suggests a better one. Two things help:
 
 All measurements are on the page [Accuracy](docs/accuracy.md).
 
+## Noise
+
+Every resistor and every junction gets its noise by itself. Two or three lines in the netlist are enough:
+
+```spice
+.temp 4.2
+.neb 5T
+.option noise=quantum,shot,1/f seed=7
+```
+
+`.temp` switches thermal noise on, at this temperature in kelvin. `noise=` adds the other kinds, `.neb` is the bandwidth in Hz,
+and a run with the same `seed` repeats the same noise.
+
+Quantum, shot and 1/f noise are newer than version 1.0.0. Until the next release, [build Josaic yourself](#build-it-yourself) to use
+them.
+
+| Noise | Density | When you need it |
+|---|---|---|
+| Thermal | 4kT/R | always |
+| Quantum | (2hf/R)·coth(hf/2kT) instead of 4kT/R | for unshunted junctions, and for everything well below 4 K |
+| Shot | 2eI·coth(eV/2kT) for the tunnel current I | for unshunted junctions that carry a voltage |
+| 1/f | K·Ic²/f in the critical current Ic | for slow signals below about 1 kHz, as in SQUIDs |
+
+It makes a difference: after 20 unshunted junctions of 100 µA the timing jitter of a pulse is 59 fs with thermal noise only, and
+97 fs with quantum and shot noise. In a JTL with shunted junctions it is 147 and 158 fs.
+
+### Is the noise right?
+
+**Each kind of noise follows its formula, also inside running junctions, and pulses get the right jitter.** The dots are
+Josaic. The lines are exact formulas. For the jitter, where there is none, they come from a second solver that shares no code with
+Josaic and draws other random numbers:
+
+![Noise of a resistor, of an unshunted junction, voltage of small junctions with noise, and jitter of SFQ pulses: Josaic agrees with the formulas and with an independent solver](docs/img/noise.png)
+
+| At 4.2 K | Expected | Josaic |
+|---|---:|---:|
+| Mean square voltage of a 1 pF capacitor with a resistor, kT/C | 58.0 µV² | 58.2 µV² |
+| Quantum noise of a 10 Ω resistor at 1 THz | 132.5 pA²/Hz | 131.9 pA²/Hz |
+| Shot noise of an unshunted junction at 3.5 mV | 70.1 pA²/Hz | 70.3 pA²/Hz |
+| Voltage of a 1 µA junction at its critical current | 44.5 µV | 45.0 µV |
+| Linewidth of a junction that oscillates at 545 GHz, with quantum noise | 518 MHz | 533 MHz |
+| Jitter after 20 junctions of a JTL, thermal noise | 147.0 fs | 147.1 fs |
+| Jitter after 20 unshunted junctions, quantum noise | 97.1 fs | 94.2 fs |
+
+These are averages over ten runs, and over 20,000 pulses for the jitter. The remaining differences of up to 3% come from the
+timestep and the bandwidth. They shrink to about 1% when the timestep is made smaller.
+
+**Check it yourself.** Both tests are in this repository as single files:
+[`noise.py`](benchmarks/accuracy/noise.py) compares 14 values with formulas and needs only Python,
+[`jitter.py`](benchmarks/accuracy/jitter.py) contains the second solver and needs NumPy. Each takes about a minute:
+
+```sh
+python3 noise.py josaic
+python3 jitter.py josaic
+```
+
+### Which settings does it need?
+
+- **Shunted junctions, as in RSFQ:** the defaults are enough. Even at 0.25 ps the jitter after 20 junctions of a JTL is right within 2%.
+- **Unshunted junctions:** use `.neb 5T` and a timestep of 0.025 ps. Their noise is concentrated at about 0.5 THz, where the
+  defaults (`.neb 1T`, 0.25 ps) lose most of it, and a third of the jitter with it.
+
+Josaic warns you when junctions lose a noticeable part of their noise, and suggests better values.
+
+### What is not included?
+
+- **Quantum tunnelling of the phase.** The tunnel currents through a junction are simulated. Its phase, however, is an ordinary
+  number, which noise can push over an energy barrier but which cannot tunnel through one. That is right for jitter and
+  grey zones, but not for the rates of extremely rare switching errors in unshunted junctions.
+- **Heating.** Every component has the temperature you give it. Set `TEMP=` on a shunt that is warmer than the rest.
+- **Noise from outside,** such as that of a supply. Add a [noise source](docs/noise_sources.md#noise-sources-in-the-netlist) for it.
+
+[Noise](docs/noise_sources.md) explains the formulas, their implementation, the settings and all measurements.
+
 ## Get it
 
 Download the package for your computer from the
@@ -199,9 +274,9 @@ cannot. The following run with older methods, which were still 1.3 to 2.2 times 
 
 - netlists without `.print`, `.plot` or `.save`, because then every signal is recorded;
 - voltage mode (`-a 0`); phase mode is the default;
-- junctions with a gate, with a temperature-dependent critical current or with several harmonics in the
-  current–phase relation, and critical-current noise;
-- controlled sources, `noise` sources, nonlinear inductors and capacitors with `IC=`;
+- junctions with a gate, with a temperature-dependent critical current, with several harmonics in the
+  current–phase relation or with `ICNOISE=`;
+- controlled sources, random sources such as `NOISE(…)`, nonlinear inductors and capacitors with `IC=`;
 - runs in which more than 200 junctions are above their gap voltage at the same time.
 
 `-A` runs on the previous engine if a line delay is not a multiple of the timestep. That is slower than the new one,

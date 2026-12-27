@@ -53,6 +53,7 @@ class JJ : public BasicComponent {
     int64_t hDepPos_ = 0;
     int64_t state_   = 0;
     double  h_       = 0.0;
+    bool    shot_    = false;
 
   public:
     std::optional<int64_t>  gateIndex_;
@@ -69,6 +70,7 @@ class JJ : public BasicComponent {
     double                  it_ = 0.0;
     JoSIM::AnalysisType     at_;
     IndirectFunction thermalNoise;
+    IndirectFunction shotNoise; // with quantum noise: a second current, see noise_current()
     IndirectFunction icNoise;
 
     JJ(const std::pair<tokens_t, string_o>& s,
@@ -95,6 +97,8 @@ class JJ : public BasicComponent {
     bool   update_value(const double& v);
     double supercurrent(double phase, double scale = 1.0) const;
     double conductance() const;
+    bool   shot() const { return shot_; }
+    double noise_current(double time);
 
     void   step_back() override {
         pn2_ = pn4_;

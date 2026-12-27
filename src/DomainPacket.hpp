@@ -70,6 +70,8 @@ JOSIM_INLINE V mls(V a, V b, V c) { return _mm256_fnmadd_pd(a, b, c); } // c - a
 JOSIM_INLINE V mul(V a, V b) { return _mm256_mul_pd(a, b); }
 JOSIM_INLINE V plus(V a, V b) { return _mm256_add_pd(a, b); }
 JOSIM_INLINE V minus(V a, V b) { return _mm256_sub_pd(a, b); }
+JOSIM_INLINE V quotient(V a, V b) { return _mm256_div_pd(a, b); }
+JOSIM_INLINE V root(V a) { return _mm256_sqrt_pd(a); }
 JOSIM_INLINE V magnitude(V a) { return _mm256_andnot_pd(_mm256_set1_pd(-0.0), a); }
 JOSIM_INLINE V larger(V a, V b) { return _mm256_max_pd(a, b); }         // a > b ? a : b
 JOSIM_INLINE V smaller(V a, V b) { return _mm256_min_pd(a, b); }        // a < b ? a : b
@@ -83,6 +85,8 @@ JOSIM_INLINE bool any(V mask) { return !_mm256_testz_pd(mask, mask); }
 JOSIM_INLINE int lanes_of(V mask) { return _mm256_movemask_pd(mask); }          // one bit per lane
 // v with its sign flipped where the integer in the last bits of n is odd.
 JOSIM_INLINE V flip_if_odd(V v, V n) { return _mm256_xor_pd(v, _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_castpd_si256(n), 63))); }
+// 2^(k - 1023), with k the integer in the last eleven bits of n.
+JOSIM_INLINE V power_of_two(V n) { return _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_castpd_si256(n), 52)); }
 // (a0 + a1) + (a2 + a3), the same for b, c and d.
 JOSIM_INLINE V sums(V a, V b, V c, V d) {
     const V p = _mm256_hadd_pd(a, b), q = _mm256_hadd_pd(c, d);
@@ -123,6 +127,8 @@ JOSIM_INLINE V mls(V a, V b, V c) { return {vfmsq_f64(c.lo, a.lo, b.lo), vfmsq_f
 JOSIM_INLINE V mul(V a, V b) { return {vmulq_f64(a.lo, b.lo), vmulq_f64(a.hi, b.hi)}; }
 JOSIM_INLINE V plus(V a, V b) { return {vaddq_f64(a.lo, b.lo), vaddq_f64(a.hi, b.hi)}; }
 JOSIM_INLINE V minus(V a, V b) { return {vsubq_f64(a.lo, b.lo), vsubq_f64(a.hi, b.hi)}; }
+JOSIM_INLINE V quotient(V a, V b) { return {vdivq_f64(a.lo, b.lo), vdivq_f64(a.hi, b.hi)}; }
+JOSIM_INLINE V root(V a) { return {vsqrtq_f64(a.lo), vsqrtq_f64(a.hi)}; }
 JOSIM_INLINE V magnitude(V a) { return {vabsq_f64(a.lo), vabsq_f64(a.hi)}; }
 JOSIM_INLINE V larger(V a, V b) { return {vbslq_f64(vcgtq_f64(a.lo, b.lo), a.lo, b.lo), vbslq_f64(vcgtq_f64(a.hi, b.hi), a.hi, b.hi)}; }  // a > b ? a : b
 JOSIM_INLINE V smaller(V a, V b) { return {vbslq_f64(vcltq_f64(a.lo, b.lo), a.lo, b.lo), vbslq_f64(vcltq_f64(a.hi, b.hi), a.hi, b.hi)}; } // a < b ? a : b
@@ -142,6 +148,8 @@ JOSIM_INLINE int lanes_of(V mask) { // one bit per lane
 }
 // v with its sign flipped where the integer in the last bits of n is odd.
 JOSIM_INLINE V flip_if_odd(V v, V n) { return as_packet(veorq_u64(bits(v.lo), vshlq_n_u64(bits(n.lo), 63)), veorq_u64(bits(v.hi), vshlq_n_u64(bits(n.hi), 63))); }
+// 2^(k - 1023), with k the integer in the last eleven bits of n.
+JOSIM_INLINE V power_of_two(V n) { return as_packet(vshlq_n_u64(bits(n.lo), 52), vshlq_n_u64(bits(n.hi), 52)); }
 // (a0 + a1) + (a2 + a3), the same for b, c and d.
 JOSIM_INLINE V sums(V a, V b, V c, V d) {
     return {vaddq_f64(vpaddq_f64(a.lo, b.lo), vpaddq_f64(a.hi, b.hi)), vaddq_f64(vpaddq_f64(c.lo, d.lo), vpaddq_f64(c.hi, d.hi))};

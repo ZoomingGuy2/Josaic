@@ -924,6 +924,48 @@ class CliRegression(unittest.TestCase):
                 self.assertIn(diagnostic, result.stdout + result.stderr)
                 self.assertIsNone(rows)
 
+    def test_kinds_of_noise(self):
+        def run(option="", controls=".temp 4.2", parameters="", step="0.1p"):
+            return self.run_deck(
+                "I1 0 A PWL(0 0 5p 70u)\nB1 A 0 JM\nR1 A 0 5\n"
+                f".model JM JJ(RTYPE=1, VG=2.8m, CAP=0.07p, R0=160, RN=16, ICRIT=0.1m{parameters})\n"
+                f".tran {step} 20p\n.print V(A)\n.option seed=3{option}\n{controls}\n.end\n", extra=("-V", "1"))
+
+        def output(option):
+            result, rows = run(option)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stderr, "", option)
+            return rows
+
+        thermal, quantum, shot, flicker, everything = (output(f" noise={kind}") for kind in ("thermal", "quantum", "shot", "flicker", "all"))
+        self.assertEqual(output(""), thermal)
+        for k, rows in enumerate((thermal, quantum, shot, flicker, everything)):
+            for other in (thermal, quantum, shot, flicker, everything)[k + 1:]:
+                self.assertNotEqual(rows, other)
+        for spelling in (" noise=quantum,shot,flicker", " NOISE = Shot , 1/f, quantum", " noise=shot, 1/f\n.option noise=quantum", " noise=thermal,all"):
+            self.assertEqual(output(spelling), everything, spelling)
+        for option, parameters, diagnostic in ((" noise=pink", "", "unknown kind of noise PINK"), (" noise=", "", "needs a kind of noise"),
+                                               (" noise", "", "needs a kind of noise"), (" noise=shot;quantum", "", "unknown kind of noise"),
+                                               ("", ", KF=-1", "KF must be")):
+            with self.subTest(option=option, parameters=parameters):
+                result, rows = run(option, parameters=parameters)
+                self.assertIn(result.returncode, (1, 255, 4294967295), result.stdout + result.stderr)
+                self.assertIn(diagnostic, result.stdout + result.stderr)
+                self.assertIsNone(rows)
+        # Settings that nobody means are pointed out, but they are no errors.
+        for option, controls, warning in (("", ".temp 4.2k", "4200 kelvin"), (" noise=quantum", "", "nothing in this netlist has a temperature"),
+                                          ("", ".temp 4.2\n.neb 10g", "bandwidth of the noise is too small")):
+            with self.subTest(controls=controls):
+                result, rows = run(option, controls)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stderr.count(warning), 1, result.stderr)
+                self.assertGreater(len(rows), 100)
+        # Also if the timestep turns out to be too long
+        result, rows = run(controls=".temp 4.2k", step="4p")
+        step = float(re.search(r"Effective timestep \(s\):\s*(\S+)", result.stdout).group(1))
+        self.assertLess(step, 3e-12)
+        self.assertEqual(result.stderr.count("4200 kelvin"), 1, result.stderr)
+
     def test_noise_excess_arguments_fail_cleanly(self):
         for source in ("NOISE(1p 0 1p 99)", "PNOISE(1p 1 0 1p 20p 16 99)",
                        "ICNOISE(1p 1 0 1p 20p 16 99)", "FNOISE(1p 1 0 0 1p 20p 16 99)"):

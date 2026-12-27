@@ -6,7 +6,9 @@
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/Parameters.hpp"
 #include "JoSIM/TypeDefines.hpp"
+#include <cmath>
 #include <map>
+#include <optional>
 #include <unordered_map>
 
 namespace JoSIM {
@@ -27,6 +29,7 @@ class Model {
     double              icFct_;
     double              phiOff_;
     double              gwidth_;
+    std::optional<double> kf_;
     bool                gateWidthSpecified_ = false;
     bool                tDep_;
 
@@ -98,6 +101,14 @@ class Model {
     void                gwidth(double value) { gwidth_ = value; gateWidthSpecified_ = true; }
 
     bool                gateWidthSpecified() const { return gateWidthSpecified_; }
+
+    // 1/f noise: power density of the relative fluctuation of the critical current at 1 Hz and 4.2 K. Without a value
+    // of its own a junction has what Nb/AlOx/Nb junctions show, 2e-12/Hz for 1 um^2, at 100 uA per um^2.
+    double              kf() const { return kf_ ? *kf_ : 2e-12 * (100e-6 / std::fabs(ic_)); }
+
+    void                kf(double value) { kf_ = value; }
+
+    bool                kfSpecified() const { return kf_.has_value(); }
 
     bool                tDep() { return tDep_; }
 

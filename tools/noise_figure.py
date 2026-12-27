@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Draw docs/img/noise.png: the noise of Josaic as dots, formulas and the independent solver as lines.
+
+Uses the two scripts in benchmarks/accuracy. Needs matplotlib (see requirements-qualification.txt).
+"""
+
+import argparse
+import math
+import pathlib
+import sys
+import tempfile
+from concurrent.futures import ProcessPoolExecutor
+
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "benchmarks" / "accuracy"))
+import jitter
+import noise
+
+THERMAL, QUANTUM, SHOT = "#f47230", "#257de0", "#00b894"
+INK, MUTED, GRID = "#191919", "#666666", "#e3e3e3"
+FREQUENCIES = np.arange(0.05, 1.5, 0.1)  # THz
+VOLTAGES = np.arange(0, 2.7, 0.2)  # mV
+CRITICAL, BIAS = (1e-6, 10e-6), np.arange(0.2, 1.7, 0.1)
+JITTER = [("JTL", "thermal"), ("JTL", "quantum"), ("unshunted", "thermal"), ("unshunted", "quantum")]
+ALL = tuple(range(21))  # junctions to show, counted from the one where the time starts
+SOME = (0, 1, 2, 3, 4, 5, 7, 10, 13, 16, 20)
+
+
+def measure(job):
+    binary, what, *rest = job
+    with tempfile.TemporaryDirectory(prefix="josaic-noise-") as folder:
+        bench = noise.Bench(binary, folder)
+        if what == "resistor":
+            return [value * 1e24 for value, _ in bench.resistor(10, 4.2, FREQUENCIES * 1e12, rest[0])]
+        if what == "junction":  # slow noise, averaged over several frequencies
+            model = ".model barrier jj(rtype=1, vg=2.8m, delv=0.1m, icrit=1e-12, r0=160, rn=16, cap=0)"
+            _, results = bench.spectrum("junctions", model, "B{0} {0} 0 barrier", rest[1] * 1e-3, rest[0], np.arange(0.1, 0.9, 0.1) * 1e12)
+            return np.mean([value for value, _ in results]) * 1e24
+        critical, bias = rest
+        return bench.rounded_voltage(critical, 100, bias * critical)[0] / (100 * critical)
+
+
+def travel(job):
+    which, binary, name, kinds, seed = job
+    line = jitter.LINES[name]
+    line = dict(line, show=[line["show"][0] + k for k in (ALL if which == "solver" else SOME)])
+    step = 0.05e-12 if name == "JTL" else 0.025e-12
+    if which == "solver":
+        return jitter.independent(line, kinds, 100, seed)
+    return jitter.josaic(binary, line, kinds, 100, seed, step, "5T")[0]
+
+
+def measurements(binary, jobs, batches):
+    """The points of the four panels."""
+    with ProcessPoolExecutor(jobs) as pool:
+        go = lambda *job: pool.submit(measure, (binary, *job))
+        resistor = [go("resistor", quantum) for quantum in (False, True)]
+        junction = [[go("junction", kinds, v) for v in VOLTAGES] for kinds in ("thermal", "shot")]
+        curves = [[go("curve", critical, bias) for bias in BIAS] for critical in CRITICAL]
+        pulses = [[[pool.submit(travel, (which, binary, name, kinds, seed)) for seed in range(1, batches + 1)]
+                   for which in ("solver", "josaic")] for name, kinds in JITTER]
+        return ([r.result() for r in resistor], [[v.result() for v in row] for row in junction],
+                [[v.result() for v in row] for row in curves],
+                [[jitter.spread([p.result() for p in part]) * 1e15 for part in both] for both in pulses])
+
+
+def draw(resistor, junction, curves, spread, output):
+    plt.rcParams.update({"font.size": 9.5, "text.color": INK, "axes.labelcolor": MUTED, "xtick.color": MUTED,
+                         "ytick.color": MUTED, "axes.edgecolor": "#bbbbbb", "axes.titlesize": 10.5})
+    figure, axes = plt.subplots(2, 2, figsize=(8, 6.4))
+    for ax in axes.flat:
+        ax.spines[["top", "right", "left"]].set_visible(False)
+        ax.grid(axis="y", color=GRID, linewidth=0.8)
+        ax.set_axisbelow(True)
+        ax.tick_params(length=0)
+    dots = dict(linestyle="none", marker="o", markersize=5.6, markeredgecolor="white", markeredgewidth=0.9, zorder=3, clip_on=False)
+    line = dict(linewidth=1.8, solid_capstyle="round", zorder=2)
+
+    ax = axes[0, 0]
+    ax.set_title("Resistor of 10 Ω", loc="left")
+    f = np.linspace(0, 1.5, 200)
+    for quantum, color, points in zip((False, True), (THERMAL, QUANTUM), resistor):
+        ax.plot(f, [noise.resistor(10, 4.2, x * 1e12, quantum) * 1e24 for x in f], color=color, **line)
+        ax.plot(FREQUENCIES, points, color=color, **dots)
+    ax.set(xlabel="Frequency (THz)", ylabel="Current noise (pA²/Hz)", xlim=(0, 1.5), ylim=(0, 210), xticks=(0, 0.5, 1, 1.5))
+
+    ax = axes[0, 1]
+    ax.set_title("Unshunted junction, 160 Ω below the gap", loc="left")
+    v = np.linspace(0, 2.6, 200)
+    for shot, color, points in zip((False, True), (THERMAL, SHOT), junction):
+        excess = [noise.x_coth(noise.E * x * 1e-3 / (2 * noise.K * 4.2)) if shot else 1 for x in v]
+        ax.plot(v, noise.resistor(160, 4.2, 0, False) * 1e24 * np.array(excess), color=color, **line)
+        ax.plot(VOLTAGES, points, color=color, **dots)
+    ax.set(xlabel="Voltage (mV)", ylabel="Current noise (pA²/Hz)", xlim=(0, 2.6), ylim=(0, 6), xticks=(0, 0.5, 1, 1.5, 2, 2.5))
+
+    ax = axes[1, 0]
+    ax.set_title("Small shunted junctions", loc="left")
+    i = np.linspace(0.02, 1.6, 120)
+    ax.plot(i, np.sqrt(np.maximum(i ** 2 - 1, 0)), color=MUTED, linewidth=1.2, linestyle=(0, (5, 3)), zorder=1)
+    for critical, points in zip(CRITICAL, curves):
+        ax.plot(i, [noise.rounded_voltage(critical, 100, x * critical, 4.2) / (100 * critical) for x in i], color=THERMAL, **line)
+        ax.plot(BIAS, points, color=THERMAL, **dots)
+    for text, x, y, to in (("1 µA", 0.62, 0.3, (0.86, 0.26)), ("10 µA", 1.16, 0.26, (1.015, 0.25)),
+                           ("without noise", 1.16, 0.1, (1.008, 0.1))):
+        ax.annotate(text, to, (x, y), va="center", ha="right" if x < 1 else "left", fontsize=9,
+                    arrowprops=dict(arrowstyle="-", color=MUTED, linewidth=0.8, shrinkA=2, shrinkB=0))
+    ax.set(xlabel="Current / critical current", ylabel="Voltage / (critical current × shunt)", xlim=(0, 1.6), ylim=(0, 1.3),
+           xticks=(0, 0.5, 1, 1.5), yticks=(0, 0.5, 1))
+
+    ax = axes[1, 1]
+    ax.set_title("Jitter of SFQ pulses in a line of junctions", loc="left")
+    for (_, kinds), (solver, josaic) in zip(JITTER, spread):
+        color = QUANTUM if kinds == "quantum" else THERMAL
+        ax.plot(ALL[1:], solver, color=color, **line)
+        ax.plot(SOME[1:], josaic, color=color, **dots)
+    ax.text(10.5, 126, "shunted", ha="right", fontsize=9)
+    ax.text(14.6, 63, "unshunted", fontsize=9)
+    ax.set(xlabel="Junctions passed", ylabel="Jitter (fs)", xlim=(0, 20), ylim=(0, 170),
+           xticks=range(0, 21, 5), yticks=(0, 50, 100, 150))
+
+    colors = [Line2D([], [], color=color, label=label, linewidth=6) for color, label in
+              ((THERMAL, "Thermal noise at 4.2 K"), (QUANTUM, "With quantum noise"), (SHOT, "With shot noise"))]
+    marks = [Line2D([], [], color=MUTED, label="Josaic", **dots),
+             Line2D([], [], color=MUTED, label="Exact formula; for the jitter an independent solver", **line)]
+    for handles, height in ((colors, 1.0), (marks, 0.962)):
+        figure.add_artist(figure.legend(handles=handles, loc="upper left", ncols=3, frameon=False, handlelength=1.4,
+                                        bbox_to_anchor=(0.005, height), columnspacing=1.6, handletextpad=0.6))
+    figure.tight_layout(rect=(0, 0, 1, 0.92), h_pad=1.8, w_pad=2.0)
+    figure.savefig(output, dpi=200, facecolor="white")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("binary", type=noise.program, help="josaic, or the path to it")
+    parser.add_argument("--jobs", type=int, default=4, help="processes at a time (default: 4)")
+    parser.add_argument("--batches", type=int, default=100, help="hundreds of pulses per line for the jitter (default: 100)")
+    parser.add_argument("--output", type=pathlib.Path, default=ROOT / "docs" / "img" / "noise.png")
+    args = parser.parse_args()
+    draw(*measurements(args.binary, args.jobs, args.batches), args.output)
+
+
+if __name__ == "__main__":
+    main()
