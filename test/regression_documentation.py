@@ -138,6 +138,16 @@ class Documentation(unittest.TestCase):
         (time,), = self.arrivals(self.simulate("ptl.cir"), "P(D)")
         self.assertAlmostEqual(time, 70.99, delta=0.01)
         self.page("guide_lines.md", "at 71.10 ps instead of 70.98 ps", "and the whole line 4 ps", "and the line 10 ps")
+
+    def test_lines_with_losses(self):
+        result = self.simulate("lossy_line.cir")
+        self.near([t for t, in self.arrivals(result, "P(A4)", "P(B4)")], [162.67, 163.01], 0.01)
+        self.near([1e3 * max(result[name]) for name in ("V(A3)", "V(B3)")], [1.048, 0.751], 0.003)
+        self.page("lossy_lines.md", "after 162.67 ps without losses and after 163.01 ps", "| 10 mm | 1.05 mV | 0.75 mV | 0.3 ps |", "| 30 mm | 1.05 mV | 0.47 mV | 1.0 ps |")
+        text = self.tools.change(self.tools.read("lossy_line.cir"), TLINE="300p").replace("200p\n.print", "400p\n.print")
+        for bias, arrives in ((0.81, 1), (0.79, 0)):  # of the receiver
+            result = self.tools.run(text.replace("155u", f"{155 * bias}u"))
+            self.assertEqual([len(times) for times in self.arrivals(result, "P(A4)", "P(B4)")], [1, arrives])
         for options, delay in (((), 4.0), (("-A",), 5.2)):
             result = self.simulate("clock_line.cir", *options)
             first, last = ([sum(t * v for t, v in zip(result["time"], result[name])) / sum(result[name])] for name in ("V(IN)", "V(OUT)"))

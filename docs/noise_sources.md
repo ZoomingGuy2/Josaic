@@ -1,6 +1,6 @@
 # Noise
 
-Every resistor and every junction makes noise. Josaic adds it by itself: `.temp` switches thermal noise on,
+Every resistor and every junction makes noise, and so do the losses of a [transmission line](lossy_lines.md#noise). Josaic adds it by itself: `.temp` switches thermal noise on,
 and `.option noise=` adds quantum noise, shot noise and the 1/f noise of the critical currents.
 
 ```spice

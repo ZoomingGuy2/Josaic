@@ -115,7 +115,7 @@ This model control has the following syntax
 
 **.MODEL**&emsp;*ModelName*&emsp;*ModelType*([**MODEL PARAMETERS**])
 
-The only ModelType is **jj**. Its default is the RCSJ model with the tunable parameters below. `LEVEL=3` selects the [microscopic tunnel junction model](tunnel_junctions.md), which reads some of them differently and has two of its own, `SMF` and `NTERMS`.
+ModelType is **jj** for junctions, or **ptl** for [transmission lines with losses](lossy_lines.md). The default of **jj** is the RCSJ model with the tunable parameters below. `LEVEL=3` selects the [microscopic tunnel junction model](tunnel_junctions.md), which reads some of them differently and has two of its own, `SMF` and `NTERMS`.
 
 | Parameter       | Range                 | Default         | Description                                                  |
 | --------------- | --------------------- | --------------- | ------------------------------------------------------------ |
@@ -161,7 +161,7 @@ The **CPR** parameter alters each individual harmonic of the junction supercurre
 
 ### Transmission Line
 
-**T**Label&emsp; $N_{1}^{+}$ &emsp; $N_{1}^{-}$ &emsp; $N_{2}^{+}$ &emsp; $N_{2}^{-}$ &emsp;**TD=VALUE**&emsp;**Z0=VALUE**
+**T**Label&emsp; $N_{1}^{+}$ &emsp; $N_{1}^{-}$ &emsp; $N_{2}^{+}$ &emsp; $N_{2}^{-}$ &emsp;[**MODEL**]&emsp;**TD=VALUE**&emsp;**Z0=VALUE**&emsp;[temp=<**TEMP**>]&emsp;[neb=<**FREQ**>]
 
 **TD** is the time delay in seconds.
 
@@ -169,7 +169,10 @@ The **CPR** parameter alters each individual harmonic of the junction supercurre
 
 Both are required and must be above zero.
 
-The delay is rounded to a whole number of timesteps, at least one. A warning appears if that
+**MODEL** is the name of a `.model` of type `ptl`, which gives the line [losses](lossy_lines.md): `.model nbline ptl(tand=1.2m, vg=2.8m)`.
+Without it the line is ideal. `temp=` and `neb=` are the noise of these losses, as for a resistor.
+
+The delay of an ideal line is rounded to a whole number of timesteps, at least one. A warning appears if that
 makes some lines more than 10% too long or too short and the errors of these lines add up to more than
 0.1 ps and more than one timestep. A smaller timestep helps, or the option `-A`, which uses
 the exact delays. See [how much this matters](accuracy.md#transmission-lines).

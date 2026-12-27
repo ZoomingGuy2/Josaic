@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New [transmission lines with losses](docs/lossy_lines.md): `.model name ptl(...)`, and the name on the line, `T1 a 0 b 0 name Z0=5 TD=100p`.
+  The metal follows the theory of Mattis and Bardeen, the insulator has a loss tangent, and the defaults are those of niobium with silicon dioxide at 4.2 K.
+  With `.temp` the losses make noise. They run on the fast solver. Lines without such a model give the same results as before.
+
 ## 1.1.0
 
 - `-A` (exact delays of transmission lines) runs on the fast solver, for any delay, also for lines shorter than a timestep. Such
