@@ -72,14 +72,16 @@ static double unit(uint64_t bits) {
     return std::min(static_cast<double>(bits) / 18446744073709551616.0, 1.0 - std::numeric_limits<double>::epsilon() / 2);
 }
 
-double Rng::normal01_(std::mt19937_64& eng, BMState& st) {
-    if (st.hasSpare) {
-        st.hasSpare = false;
-        return st.spare;
-    }
+std::optional<double> Rng::take_spare(NoiseStream stream) {
+    auto& state = noise_state_(stream);
+    if (!state.hasSpare) { return std::nullopt; }
+    state.hasSpare = false;
+    return state.spare;
+}
 
-    double u1 = unit(eng());
-    double u2 = unit(eng());
+std::pair<double, double> Rng::normal_pair(uint64_t first, uint64_t second) {
+    double u1 = unit(first);
+    double u2 = unit(second);
 
     // avoid log(0)
     if (u1 <= 0.0) { u1 = std::numeric_limits<double>::min(); }
@@ -87,11 +89,20 @@ double Rng::normal01_(std::mt19937_64& eng, BMState& st) {
     const double r  = std::sqrt(-2.0 * std::log(u1));
     const double t  = 2.0 * Constants::PI * u2;
 
-    const double z0 = r * std::cos(t);
-    const double z1 = r * std::sin(t);
+    return {r * std::cos(t), r * std::sin(t)};
+}
 
-    st.spare        = z1;
-    st.hasSpare     = true;
+double Rng::normal01_(std::mt19937_64& eng, BMState& st) {
+    if (st.hasSpare) {
+        st.hasSpare = false;
+        return st.spare;
+    }
+
+    const uint64_t first  = eng();
+    const uint64_t second = eng();
+    const auto [z0, z1]   = normal_pair(first, second);
+    st.spare              = z1;
+    st.hasSpare           = true;
     return z0;
 }
 

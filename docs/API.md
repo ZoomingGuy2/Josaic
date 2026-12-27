@@ -143,10 +143,12 @@ longer runs on the reference path. `-c`/`--coupled-reduction` forces the fast
 path for any run. `referenceMode` (CLI `-r`/`--reference`) forces the full scalar
 path and disables driven-inductor reduction; with the default rounded line
 delays this reference follows stock arithmetic.
-Library worker defaults remain automatic (`parallelBlocks=true`, `maxWorkers=0`),
-respecting Linux CPU affinity. The CLI defaults to **one worker**; `-j N` or
-`--threads N` together with `--blocks` requests up to N independent-block workers.
-Worker count never exceeds the block count.
+`stepThreads` (default 1) is the number of threads that share every step of the
+domain solver. The results are the same with any number of them.
+Library worker defaults of the block solver remain automatic (`parallelBlocks=true`, `maxWorkers=0`),
+respecting Linux CPU affinity. Worker count never exceeds the block count.
+The CLI defaults to **one thread**; `-j N` or `--threads N` sets the threads of the
+domain solver and, with `--blocks`, the independent-block workers.
 
 The trailing CLI ownership fields are `releaseComponentsAfterPrepare` and
 `reloadRetryData`. The CLI releases cold device/setup storage after block

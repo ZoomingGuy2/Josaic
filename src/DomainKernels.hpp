@@ -69,7 +69,7 @@ struct NearRow { uint16_t row, state, coef, port, folded; };
 enum UnsteadyData { SteadyValue, SteadySlope,      // what else drives the branch, as value and slope
     FoldA, FoldB, PhaseOffset, MinusCritical, NoiseGain, FirstLine, FirstRise, SecondLine, SecondRise, DriftLine, DriftRise, Heat, NoiseNow, unsteadyPackets };
 struct UnsteadyRow { uint16_t row = 0, state = 0, drive = 0; bool folded = false, shot = false, quantum = false, drifts = false; double* data = nullptr; }; // no data: end of the list
-struct Port { int wave, column; };                 // place of a line port in the rings
+struct Port { int wave = 0, column = 0, partner = 0; }; // place of a line port in the rings, and of the port at the other end
 
 } // namespace JoSIM::domains
 
@@ -190,7 +190,7 @@ struct Context {
     std::vector<Crossing>* crossings = nullptr;    // found in the step at hand
 };
 JOSIM_INLINE V running(const Context* c) { return load(c->begun); }
-JOSIM_INLINE const double* arriving(const Wave* w, Port p) { return w[p.wave].in + (p.column ^ 1); } // the wave that left at the other end
+JOSIM_INLINE const double* arriving(const Wave* w, Port p) { return w[p.wave].in + p.partner; } // the wave that left at the other end
 JOSIM_INLINE V arriving(const Wave* w, const Port* p) { return collect(arriving(w, p[0]), arriving(w, p[1]), arriving(w, p[2]), arriving(w, p[3])); }
 JOSIM_INLINE double* leaving(const Wave* w, Port p) { return w[p.wave].out + p.column; }
 JOSIM_INLINE void send(const Wave* w, const Port* p, V v) { scatter(v, leaving(w, p[0]), leaving(w, p[1]), leaving(w, p[2]), leaving(w, p[3])); }
@@ -426,9 +426,10 @@ JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int tu
 // The next numbers of consecutive noise sources, through one stage of the filter that makes them quantum noise.
 JOSIM_KERNEL inline void filter(const NoiseStage& s, double* x, double* state, size_t count) {
     const double gain = s.gain, zero = s.zero, pole = s.pole; // copies, so that compilers see that they do not change
+    // Rounded in the same way for every k, whether compilers put it into a packet or not.
     for (size_t k = 0; k < count; ++k) {
-        const double y = gain * x[k] + state[k];
-        state[k] = pole * y - zero * x[k];
+        const double y = std::fma(gain, x[k], state[k]);
+        state[k] = std::fma(pole, y, -(zero * x[k]));
         x[k] = y;
     }
 }

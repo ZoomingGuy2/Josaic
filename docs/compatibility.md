@@ -25,7 +25,7 @@ do, too; the [accuracy page](accuracy.md) lists how closely they agree. What can
   decide differently in a few cases.
 - The command line has additional options: `-A` uses exact delays of transmission
   lines, `-b` selects the previous engine, and `-r` follows JoSIM's own method.
-  With `-b`, `-j` sets the number of threads for circuits with independent parts.
+  `-j N` lets N threads share the work of one simulation, with the same results.
 - C++ applications have to be rebuilt; see [below](#c-applications).
 
 ## From JoSIM 3.0 to 3.1
@@ -59,8 +59,8 @@ KLU is the supported solver. The old SuperLU and OpenMP options (`SLU=ON`,
 `USING_OPENMP=ON`, `-x` and `-p`) have been removed because they did not provide
 working alternative simulation modes. Run independent simulations in separate
 processes. Eligible deterministic phase-mode
-circuits support workers for independent blocks within one simulation. The CLI
-defaults to one worker; use `--blocks --threads N` for additional workers.
+circuits support several threads within one simulation. The CLI
+defaults to one thread; use `--threads N` for more.
 See [runtime options](API.md#runtime-optimizations-in-this-checkout).
 
 The old `ivcurve.py` and `noise_insert.py` scripts are retired. Use the

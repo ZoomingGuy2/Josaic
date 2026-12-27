@@ -48,6 +48,8 @@ class CliRegression(unittest.TestCase):
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             if not re.search("Domain solver not used: (not available|needs a CPU)",result.stdout):
                 self.assertIn("Domains / groups / separators:",result.stdout)
+                threads=re.search(r"Threads: (\d+), together in ",result.stdout)
+                self.assertTrue(threads and 1<=int(threads[1])<=count,result.stdout)
             self.assertEqual(expected,rows)
         for value in ["0","-1","1.5","foo","1025","999999999999999999999",""]:
             result,rows=self.run_deck(deck,extra=(f"--threads={value}",))

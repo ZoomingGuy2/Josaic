@@ -12,13 +12,16 @@
 // conductance; the few that are there in a step are dealt with afterwards, see cross_gaps().
 
 #include "DomainKernels.hpp"
+#include "DomainNoise.hpp"
 #include "DomainPlan.hpp"
+#include "DomainTeam.hpp"
 #include "JoSIM/Constants.hpp"
 #include "JoSIM/ProgressBar.hpp"
 #include "JoSIM/Rng.hpp"
 #include "JoSIM/Simulation.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -41,6 +44,8 @@ enum class Ending { Complete, StepTooLarge, LeftSubgap, NotFinite };
 struct Request {
     size_t steps = 0, startup = 0;
     double h = 0, restTolerance = 0;
+    int threads = 1;
+    bool threadsVary = false;                                    // for tests
     std::vector<std::vector<double>*> histories;                 // one per column
     std::vector<std::array<double, 2>> before;                   // their values one and two steps before the start
     std::vector<std::pair<size_t, std::vector<double>*>> sources; // values of sources to record
@@ -90,6 +95,7 @@ class Engine {
     std::vector<std::vector<Feed>> feeds;
     std::vector<double*> drives;                                  // value at [0], slope at [4]
     std::vector<int> driveOf;                                     // per branch
+    std::vector<int> driveFirst;                                  // per group: the first of its drives
     std::vector<double> fed, scratchSignals;
     std::vector<char> stale;
     std::vector<int> staleGroups;
@@ -102,7 +108,7 @@ class Engine {
     // Junctions whose noise depends on their phase
     std::vector<UnsteadyRow> unsteadyRows;                        // for each group that has any, ended by an empty one
     Buffer unsteadyData;
-    struct Shot { double* data; int source, second; double leak; };
+    struct Shot { double* data; int source, second; double leak; int group; };
     std::vector<Shot> shots;
     std::vector<int> shotOf;                                      // per noise source, or -1
     struct Drift { double* data; Function f; };
@@ -121,6 +127,7 @@ class Engine {
     std::vector<int64_t> fedAt;                                   // the last step in which a source of the group moved
     std::vector<int> resting, settled;                            // groups at rest; groups about to go to rest
     Buffer stateBefore;
+    size_t widestPast = 0;
     std::vector<double> heldBoundary;                             // like boundaryAt: the values seen last
     std::vector<int> busyBelow;                                   // per separator block: groups and blocks below it that are at work
     std::vector<char> upperChanged, solved;                       // per separator block: solve it in this step even if nothing below it is at work; done so
@@ -312,7 +319,7 @@ class Engine {
             while (e < lines && net.lineDelay[order[e]] == delay) { ++e; }
             Wave w{nullptr, static_cast<int>(2 * (e - b)), delay, scratch.get(), nullptr};
             if (delay < steps) { rings.push_back(make_buffer(static_cast<size_t>(delay) * w.ports)); w.ring = rings.back().get(); }
-            for (size_t k = b; k < e; ++k) { for (const int side : {0, 1}) { place[2 * order[k] + side] = {static_cast<int>(waves.size()), static_cast<int>(2 * (k - b)) + side}; } }
+            for (size_t k = b; k < e; ++k) { for (const int side : {0, 1}) { place[2 * order[k] + side] = {static_cast<int>(waves.size()), static_cast<int>(2 * (k - b)) + side, static_cast<int>(2 * (k - b)) + 1 - side}; } }
             waves.push_back(w);
             ringAt.push_back(0);
             b = e;
@@ -322,7 +329,7 @@ class Engine {
         for (const auto& p : plan.groups) {
             const size_t at = ports.size();
             portsOf.push_back(at);
-            ports.resize(at + 4 * p.layout->ports, Port{static_cast<int>(waves.size()) - 1, 0});
+            ports.resize(at + 4 * p.layout->ports, Port{static_cast<int>(waves.size()) - 1, 0, 1});
             for (size_t q = 0; q < p.leaves.size(); ++q) {
                 const auto& branches = plan.leaves[p.leaves[q]].branches;
                 for (size_t j = 0; j < branches.size(); ++j) {
@@ -410,6 +417,7 @@ class Engine {
         std::vector<size_t> at(count, 0);
         size_t room = 0;
         for (size_t k = 0; k < count; ++k) {
+            driveFirst.push_back(static_cast<int>(drives.size()));
             const Group& g = groups[k];
             const GroupPlan& p = plan.groups[k];
             const Domain& d = *plan.domains[p.domain];
@@ -455,6 +463,7 @@ class Engine {
             at[k] = room;
             room += padded(stride);
         }
+        driveFirst.push_back(static_cast<int>(drives.size()));
         fed.assign(drives.size(), 0.0);
         sourceVectors = make_buffer(room);
         for (size_t k = 0; k < count; ++k) { if (mixOf[k] >= 0) { groups[k].source = sourceVectors.get() + at[k]; } }
@@ -517,7 +526,7 @@ class Engine {
                 r.quantum = u.second >= 0;
                 d[4 * NoiseGain] = static_cast<double>(net.branches[u.branch].a * net.noise[u.source].gain);
                 shotOf[u.source] = static_cast<int>(shots.size());
-                shots.push_back({d, u.source, u.second, u.leak});
+                shots.push_back({d, u.source, u.second, u.leak, k});
             }
             if (u.drift) { r.drifts = true; drifts.push_back({d, std::move(*u.drift)}); }
         }
@@ -562,6 +571,7 @@ class Engine {
         size_t widest = 0;
         for (const auto& p : plan.groups) { cost.push_back(p.cost); totalCost += cost.back(); widest = std::max(widest, p.layout->past.size()); }
         stateBefore = make_buffer(4 * widest);
+        widestPast = widest;
         heldBoundary.assign(boundaryAt.size(), 0.0);
         busyBelow.assign(blocks, 0);
         upperChanged.assign(blocks, 0);
@@ -608,8 +618,8 @@ class Engine {
 
     // ------------------------------------------------------------------------------------------------ recording
     // Right after a group has taken a step: what its inner vertices will follow from once the boundary values are known.
-    void note_currents(const Group& g) {
-        const double* J = context->current;
+    void note_currents(const Group& g, const Context& c) {
+        const double* J = c.current;
         for (auto& t : watches[g.watch].leaves) { for (int j = 0; j < t.n; ++j) { t.x[j] = g.stack ? J[4 * j + t.lane] : J[j]; } }
     }
     // turn: of the last step the group took
@@ -761,21 +771,26 @@ class Engine {
                 live.pop_back();
             } else { ++z; }
         }
+        now.stale = !staleGroups.empty();
         for (const int k : staleGroups) {
-            stale[k] = 0;
             fedAt[k] = step;
             wake(k);
-            if (mixOf[k] >= 0) {
-                const Mix& m = mixes[mixOf[k]];
-                scratchSignals.resize(std::max(scratchSignals.size(), m.signal.size()));
-                for (size_t j = 0; j < m.signal.size(); ++j) { scratchSignals[j] = signals[m.signal[j]]; }
-                combine(m.packed, m.rows, scratchSignals.data(), static_cast<int>(m.signal.size()), zeros.get(), const_cast<double*>(groups[k].source));
-            }
-            for (const auto& f : feeds[k]) { fed[f.drive] = 0; }
-            for (const auto& f : feeds[k]) { fed[f.drive] += f.weight * signals[f.signal]; }
-            for (const auto& f : feeds[k]) { drives[f.drive][0] = fed[f.drive] + level[f.drive]; }
+            if (!team) { feed_group(k, scratchSignals); }
         }
         staleGroups.clear();
+    }
+    // What the sources contribute to a group, after one of them has changed.
+    void feed_group(int k, std::vector<double>& values) {
+        stale[k] = 0;
+        if (mixOf[k] >= 0) {
+            const Mix& m = mixes[mixOf[k]];
+            values.resize(std::max(values.size(), m.signal.size()));
+            for (size_t j = 0; j < m.signal.size(); ++j) { values[j] = signals[m.signal[j]]; }
+            combine(m.packed, m.rows, values.data(), static_cast<int>(m.signal.size()), zeros.get(), const_cast<double*>(groups[k].source));
+        }
+        for (const auto& f : feeds[k]) { fed[f.drive] = 0; }
+        for (const auto& f : feeds[k]) { fed[f.drive] += f.weight * signals[f.signal]; }
+        for (const auto& f : feeds[k]) { drives[f.drive][0] = fed[f.drive] + level[f.drive]; }
     }
 
     void update_noise(double time) {
@@ -1059,7 +1074,7 @@ class Engine {
                     }
                     if (quiet) { note_state(g.state, l.past.data(), l.past.size(), stateBefore.get()); }
                     limits |= step_group(c, g, rows, turn);
-                    if (s.watched) { note_currents(g); }
+                    if (s.watched) { note_currents(g, c); }
                     if (quiet && repeats(g.state, l.rings.data(), l.rings.size(), l.past.data(), l.past.size(), stateBefore.get(), 0.1 * still)) { settled.push_back(k); }
                 }
             }
@@ -1072,10 +1087,467 @@ class Engine {
                 if (!s.near) { g->finish(c.X, *g); }
                 if (recording) { observe(*g, turn + 3); }
                 limits |= step_group(c, *g, rows, turn);
-                if (next) { note_currents(*g); }
+                if (next) { note_currents(*g, c); }
             }
         }
         return limits;
+    }
+
+    // ------------------------------------------------------------------------------------------------ several threads
+    // The same step, divided among the lanes of a team. Every group, every separator block and every random number is
+    // calculated exactly as with one thread, only by another one, so the results do not depend on the number of lanes
+    // or on who does what. What needs an order (lists of junctions beyond their gap, of groups that settle) is put
+    // together in the order of the groups.
+    struct alignas(128) Now {                                     // what the lanes have to know about the step at hand
+        int64_t step = 0;
+        double ramp = 0, drift = 0;
+        const double *from = nullptr, *to = nullptr, *from2 = nullptr, *to2 = nullptr; // noise lines
+        bool recording = false, next = false, check = false, timed = false;
+        bool tick = false, fresh = false, stale = false, drawing = false;
+    };
+    struct alignas(128) Lane {
+        std::unique_ptr<Context> own;
+        Context* context = nullptr;
+        std::vector<Wave> waves;                                  // lane 0 uses those of the engine
+        std::vector<int64_t> ringAt;
+        int64_t turned = 0;                                       // the step its rings stand at
+        Buffer scratch, stateBefore;
+        std::vector<Segment> segments;                            // its share of the groups at work
+        std::vector<int> settled, stirred;
+        std::vector<Crossing> crossings;
+        std::vector<double> values, numbers;
+        double extra = 0, noiseNow = 0, noiseTime = 0;            // nanoseconds per step it spends on random numbers: as planned, in the step at hand, on average
+    };
+    Now now;
+    std::unique_ptr<Team> team;
+    std::vector<std::unique_ptr<Lane>> lanes;
+    NoiseAhead ahead;
+    std::vector<int> loudFirst, loudDrive, sourceFirst, sourceOf; // per group: its drives with noise; per such drive: its sources
+    std::vector<double> sourceGain;
+    std::vector<int> shotFirst, shotAt;                           // per group: its shot noise
+    std::vector<double> load, sample;                             // per group: nanoseconds per step, as measured; the last measurement
+    std::vector<double> nearTime;                                 // per group: the part of `sample` that goes before the rest of the step
+    std::vector<int> laneOfGroup;                                 // who takes a group
+    std::vector<std::vector<std::pair<int, int>>> suppliers;      // per separator block: the groups and blocks (numbered after the groups) it sums up, and from how many cache lines
+    std::vector<double> laneLoad;
+    bool divisionStale = true;
+    int64_t nextTimed = 5, sharedSteps = 0;                       // the next step to measure; steps with more than one lane at work
+    int samples = 0;
+    double clockCost = 0;                                         // nanoseconds to read the clock
+    std::vector<int> tier;                                        // per separator block: its height above the groups
+    std::vector<std::vector<std::vector<int>>> liftOf, sinkOf;    // per tier and lane: blocks to solve upwards; downwards
+    int liftTiers = 0, sinkFrom = 0;                              // tiers below this are lifted by the lanes; tiers from 0 to this are sunk by them
+    std::vector<char> due;
+
+    static double nanoseconds() { return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+    void start_team() {
+        int size = request.threads;
+        if (const auto processors = static_cast<int>(std::thread::hardware_concurrency()); processors && !request.threadsVary) { size = std::min(size, processors); }
+        if (size < 2) { return; }
+        const int count = static_cast<int>(groups.size()), blocks = static_cast<int>(uppers.size());
+        // Rough nanoseconds until there are measurements
+        for (const double c : cost) { load.push_back(0.3 * c); }
+        sample.assign(count, std::numeric_limits<double>::infinity());
+        clockCost = 1e9;
+        for (int k = 0; k < 100; ++k) { const double a = nanoseconds(), b = nanoseconds(); clockCost = std::min(clockCost, b - a); }
+        // Who drives what, by group
+        std::vector<std::vector<int>> into2(drives.size());
+        for (size_t k = 0; k < into.size(); ++k) { if (into[k] >= 0) { into2[into[k]].push_back(static_cast<int>(k)); } }
+        size_t q = 0;
+        for (int k = 0; k < count; ++k) {
+            loudFirst.push_back(static_cast<int>(loudDrive.size()));
+            for (; q < loud.size() && loud[q] < driveFirst[k + 1]; ++q) {
+                sourceFirst.push_back(static_cast<int>(sourceOf.size()));
+                loudDrive.push_back(loud[q]);
+                for (const int j : into2[loud[q]]) { sourceOf.push_back(j); sourceGain.push_back(gain[j]); }
+            }
+        }
+        loudFirst.push_back(static_cast<int>(loudDrive.size()));
+        sourceFirst.push_back(static_cast<int>(sourceOf.size()));
+        std::vector<std::vector<int>> shotsIn(count);
+        for (size_t k = 0; k < shots.size(); ++k) { shotsIn[shots[k].group].push_back(static_cast<int>(k)); }
+        for (const auto& v : shotsIn) { shotFirst.push_back(static_cast<int>(shotAt.size())); shotAt.insert(shotAt.end(), v.begin(), v.end()); }
+        shotFirst.push_back(static_cast<int>(shotAt.size()));
+        due.assign(blocks, 1);
+        tier.assign(blocks, 0);
+        for (int k = 0; k < blocks; ++k) { for (int j = parentFirst[count + k]; j < parentFirst[count + k + 1]; ++j) { tier[parent[j]] = std::max(tier[parent[j]], tier[k] + 1); } }
+
+        nearTime.assign(count, 0.0);
+        laneOfGroup.assign(count, 0);
+        std::vector<int> writer(arenaSize / 8 + 1, -1), seen(arenaSize / 8 + 1, -1);
+        for (int k = 0; k < count; ++k) { for (int j = 0; j < 4 * groups[k].S; ++j) { writer[static_cast<size_t>(groups[k].slot + j - arena.get()) / 8] = k; } }
+        for (int k = 0; k < blocks; ++k) { for (int j = 0; j < 4 * (uppers[k].R + uppers[k].S); ++j) { writer[static_cast<size_t>(uppers[k].result + j - arena.get()) / 8] = count + k; } }
+        for (int k = 0; k < blocks; ++k) {
+            std::map<int, int> lines;
+            for (int j = uppers[k].first[0]; j < uppers[k].first[uppers[k].n]; ++j) { const int a = uppers[k].slot[j] / 8; if (seen[a] != k) { seen[a] = k; ++lines[writer[a]]; } }
+            suppliers.emplace_back(lines.begin(), lines.end());
+        }
+        number_ports();
+        for (int k = 0; k < size; ++k) {
+            lanes.push_back(std::make_unique<Lane>());
+            Lane& l = *lanes.back();
+            if (k) {
+                l.own = std::make_unique<Context>(*context);
+                l.context = l.own.get();
+                l.scratch = make_buffer(2 * net.lineDelay.size() + 8);
+                l.waves = waves;
+                for (auto& w : l.waves) { w.out = l.scratch.get(); }
+                l.ringAt.assign(l.waves.size(), 0);
+                l.context->waves = l.waves.data();
+            } else { l.context = context.get(); }
+            l.context->crossings = &l.crossings;
+            l.stateBefore = make_buffer(4 * widestPast);
+        }
+        team = std::make_unique<Team>(size);                      // of which one is at work at first, see keep_pace()
+    }
+    void use_lanes(int count) {
+        team->use(count);
+        segmentsStale = divisionStale = true;
+    }
+    // Ports in the order of the groups that send from them, so that each lane writes to cache lines of its own. A cache
+    // line that one lane writes and another one needs costs about 20 ns.
+    void number_ports() {
+        std::vector<std::vector<int>> to;
+        for (const auto& w : waves) { to.emplace_back(w.ports, -1); }
+        to.pop_back();                                            // the last wave is for packets with fewer than four ports
+        std::vector<int> next(to.size(), 0);
+        const auto number = [&](size_t wave, int column) { int& c = to[wave][column]; if (c < 0) { c = next[wave]++; } };
+        for (int k = 0; k < plan.withLines; ++k) {
+            for (int j = 0; j < 4 * plan.groups[k].layout->ports; ++j) { const Port& q = groups[k].port[j]; if (static_cast<size_t>(q.wave) < to.size()) { number(q.wave, q.column); } }
+        }
+        for (size_t w = 0; w < to.size(); ++w) { for (int c = 0; c < waves[w].ports; ++c) { number(w, c); } }
+        for (auto& q : ports) { if (static_cast<size_t>(q.wave) < to.size()) { q.partner = to[q.wave][q.partner]; q.column = to[q.wave][q.column]; } }
+    }
+    // Which lane solves which separator block. A tier is worth a meeting of the lanes if it saves more than that costs.
+    void divide_uppers() {
+        const int count = static_cast<int>(groups.size()), blocks = static_cast<int>(uppers.size()), many = team->at_work();
+        const int tiers = blocks ? *std::max_element(tier.begin(), tier.end()) + 1 : 0;
+        const double meeting = request.threadsVary ? 0 : 300;     // nanoseconds
+        constexpr double foreign = 8;                             // per cache line, as several are fetched at once
+        std::vector<int> by(laneOfGroup);                              // who writes what the blocks sum up
+        by.resize(count + blocks, 0);
+        std::vector<std::pair<double, int>> row;
+        std::vector<double> filled, votes;
+        const auto collect = [&](int t, auto price) { row.clear(); double all = 0; for (int k = 0; k < blocks; ++k) { if (tier[k] == t) { row.push_back({-price(uppers[k]), k}); all -= row.back().first; } } std::sort(row.begin(), row.end()); filled.assign(many, 0.0); return all; };
+        liftOf.assign(tiers, std::vector<std::vector<int>>(many));
+        sinkOf = liftOf;
+        liftTiers = sinkFrom = 0;
+        for (int t = 0; t < tiers; ++t) {
+            const double all = collect(t, [](const Upper& u) { return 20 + 1.5 * (u.first[u.n] - u.first[0]) + 0.35 * u.n * (u.R + u.S); });
+            for (const auto& entry : row) {
+                const double c = entry.first;
+                const int k = entry.second;
+                votes.assign(many, 0.0);
+                double lines = 0;
+                for (const auto& [item, n] : suppliers[k]) { votes[by[item]] += n; lines += n; }
+                const auto end = [&](int l) { return filled[l] - c + foreign * (lines - votes[l]); };
+                int best = 0;
+                for (int l = 1; l < many; ++l) { if (end(l) < end(best)) { best = l; } }
+                filled[best] = end(best);
+                liftOf[t][best].push_back(k);
+                by[count + k] = best;
+            }
+            if (many > 1 && liftTiers == t && all - *std::max_element(filled.begin(), filled.end()) > meeting) { ++liftTiers; } else { for (const auto& [c, k] : row) { by[count + k] = 0; } }
+            const double down = collect(t, [](const Upper& u) { return 15 + 1.0 * u.s + 0.35 * u.s * u.R; });
+            for (const auto& [c, k] : row) { const auto least = std::min_element(filled.begin(), filled.end()); *least -= c; sinkOf[t][least - filled.begin()].push_back(k); }
+            if (many > 1 && down - *std::max_element(filled.begin(), filled.end()) > meeting) { sinkFrom = t + 1; }
+            for (int l = 0; l < many; ++l) { std::sort(liftOf[t][l].begin(), liftOf[t][l].end()); std::sort(sinkOf[t][l].begin(), sinkOf[t][l].end()); }
+        }
+    }
+    // Consecutive groups to each lane, so that all lanes take the same time. Groups are numbered by kind. Dividing them by
+    // their place in the circuit instead moves a fifth less data between the lanes, but it was 5 to 16% slower: each lane
+    // then needs the matrices of every kind.
+    void divide_groups() {
+        const int many = team->at_work();
+        double total = 0, extra = 0;
+        for (const auto& s : segments) { for (int k = s.first; k < s.last; ++k) { total += load[k]; } }
+        for (int k = 0; k < many; ++k) { lanes[k]->extra = now.drawing ? lanes[k]->noiseTime : 0; }
+        if (now.drawing && !lanes[0]->noiseTime) { for (int q = 0; q < 2; ++q) { const double c = 0.9 * ahead.drawn_per_step(q); lanes[NoiseAhead::drawer(q, many)]->extra += c; } }
+        for (int k = 0; k < many; ++k) { extra += lanes[k]->extra; }
+        // Room in each lane: up to a common finishing time, but not less than nothing.
+        double level = (total + extra) / many;
+        for (int pass = 0; pass < 3; ++pass) { double over = 0; int open = 0; for (int k = 0; k < many; ++k) { if (lanes[k]->extra >= level) { over += lanes[k]->extra; } else { ++open; } } level = (total + extra - over) / std::max(1, open); }
+        int lane = 0;
+        double end = std::max(0.0, level - lanes[0]->extra), done = 0;
+        for (int k = 0; k < static_cast<int>(groups.size()); ++k) {
+            if (awake[k]) {
+                while (lane + 1 < many && done + 0.5 * load[k] > end) { ++lane; end += std::max(0.0, level - lanes[lane]->extra); }
+                done += load[k];
+            }
+            laneOfGroup[k] = lane;
+        }
+    }
+    // How many lanes are worth it? On a busy computer a lane may have to wait for milliseconds until another one gets its
+    // processor back, and the team is then many times slower than a single thread. So keep comparing the two, and send
+    // the others to sleep while they do not help. Results do not depend on it.
+    struct Pace {
+        static constexpr double window = 4e6;                     // nanoseconds
+        double begun = 0, alone = 0;                              // of the window at hand; per step with a single lane
+        int64_t first = 0;                                        // step in which the window begins
+        int left = 1, pause = 8;                                  // windows until the other choice is tried; how many after the next failure
+    } pace;
+    void keep_pace(int64_t step) {
+        if (request.threadsVary) { use_lanes(1 + static_cast<int>(static_cast<uint64_t>(step / 16) * 0x9E3779B97F4A7C15ull >> 33) % team->size()); return; }
+        const double time = nanoseconds(), passed = time - pace.begun;
+        if (pace.begun > 0 && passed < Pace::window) { return; }
+        const double each = passed / static_cast<double>(std::max<int64_t>(1, step - pace.first));
+        const bool measured = pace.begun > 0;
+        pace.begun = time;
+        pace.first = step;
+        if (!measured) { return; }
+        const auto change = [&](int count, int windows) { use_lanes(count); pace.left = windows; };
+        if (team->at_work() == 1) {
+            pace.alone = each;
+            if (--pace.left <= 0) { change(team->size(), 64); }   // (try) all lanes
+        } else if (pace.alone > 0 && each > 0.95 * pace.alone) {
+            change(1, pace.pause);
+            pace.pause = std::min(2 * pace.pause, 256);
+        } else if (--pace.left <= 0) {
+            change(1, 1);                                         // the load may have changed, so measure a single lane again
+            pace.pause = 8;
+        }
+    }
+    void prepare_lanes() {
+        if (!segmentsStale && !divisionStale) { return; }
+        if (segmentsStale) { find_segments(); }
+        if (!divisionStale) {                                     // groups woke up or went to rest: is the work still divided evenly?
+            const int many = team->at_work();
+            laneLoad.assign(many, 0.0);
+            for (const auto& s : segments) { for (int k = s.first; k < s.last; ++k) { laneLoad[laneOfGroup[k]] += load[k]; } }
+            for (int k = 0; k < many; ++k) { laneLoad[k] += lanes[k]->extra; }
+            divisionStale = *std::max_element(laneLoad.begin(), laneLoad.end()) * many > 1.15 * std::accumulate(laneLoad.begin(), laneLoad.end(), 0.0);
+        }
+        if (divisionStale) { divide_groups(); divide_uppers(); divisionStale = false; }
+        for (auto& l : lanes) { l->segments.clear(); }
+        for (const auto& s : segments) {
+            for (int k = s.first; k < s.last; ++k) {
+                auto& mine = lanes[laneOfGroup[k]]->segments;
+                if (!mine.empty() && mine.back().last == k && mine.back().near == s.near && mine.back().watched == s.watched) { ++mine.back().last; } else { mine.push_back({k, k + 1, s.near, s.watched}); }
+            }
+        }
+    }
+    // Each lane counts on its own what the rings of the delay lines stand at.
+    void enter_step(Lane& l) {
+        Context& c = *l.context;
+        std::fill_n(c.ramp, 4, now.ramp);
+        std::fill_n(c.drift, 4, now.drift);
+        if (now.step <= 0 || !l.own || l.turned == now.step) { return; }
+        std::memset(c.begun, 255, sizeof c.begun);
+        for (size_t k = 0; k < l.waves.size(); ++k) {
+            Wave& w = l.waves[k];
+            if (!w.ring) { continue; }
+            int64_t at = l.turned == now.step - 1 && l.turned > 0 ? l.ringAt[k] : (now.step - 1) % w.delay;
+            w.out = w.ring + at * w.ports;
+            if (++at == w.delay) { at = 0; }
+            w.in = w.ring + at * w.ports;
+            l.ringAt[k] = at;
+        }
+        l.turned = now.step;
+    }
+    // Noise at a tick, for the branches of a group: see update_noise().
+    void noise_into(int k) {
+        for (int q = loudFirst[k]; q < loudFirst[k + 1]; ++q) {
+            const int d = loudDrive[q];
+            double low = goal[d], sum = 0;
+            for (int e = sourceFirst[q]; e < sourceFirst[q + 1]; ++e) { sum += sourceGain[e] * now.to[sourceOf[e]]; }
+            if (now.fresh) { low = 0; for (int e = sourceFirst[q]; e < sourceFirst[q + 1]; ++e) { low += sourceGain[e] * now.from[sourceOf[e]]; } }
+            level[d] = low;
+            goal[d] = sum;
+            drives[d][0] = fed[d] + low;
+            drives[d][4] = sum - low;
+        }
+        for (int q = shotFirst[k]; q < shotFirst[k + 1]; ++q) {
+            const Shot& s = shots[shotAt[q]];
+            const double amplitude = net.noise[s.source].amplitude;
+            const auto put = [&](const double* from, const double* to, int j, int at, int rise) { s.data[4 * at] = amplitude * from[j]; s.data[4 * rise] = amplitude * (to[j] - from[j]); };
+            put(now.from, now.to, s.source, FirstLine, FirstRise);
+            if (s.second >= 0) { put(now.from2, now.to2, s.second, SecondLine, SecondRise); }
+        }
+    }
+    void begin_noise(double time, int64_t step) { // in place of update_noise()
+        now.tick = now.fresh = false;
+        auto& clock = net.clock;
+        if (!noisy || time < clock.delay) { return; }
+        if (!noiseBegun) {
+            if (clock.end <= clock.begin) { clock.end = clock.begin + clock.interval; }
+            ahead.start(net, h, step);
+            now.drawing = true;
+            segmentsStale = true;
+            now.fresh = now.tick = true;
+        }
+        if (ahead.due() == step) { now.fresh = ahead.take(net) != 1 || now.fresh; now.tick = true; }
+        noiseBegun = true;
+        now.from = net.first.from.data(); now.to = net.first.to.data(); now.from2 = net.second.from.data(); now.to2 = net.second.to.data();
+        ramp = (time - clock.begin) / (clock.end - clock.begin);
+        std::fill_n(context->ramp, 4, ramp);
+    }
+
+    // The groups of a lane. The first loop is step_domains() for one of 64 steps, the second one that for all others.
+    int take_groups(Lane& l) {
+        Context& c = *l.context;
+        const int64_t step = now.step;
+        const int turn = static_cast<int>(step & 3);
+        const RowFunction* rows = row_functions(turn);
+        int limits = 0;
+        for (const auto& s : l.segments) {
+            if (!now.check && !now.tick && !now.stale && !now.timed && !(s.watched && (now.recording || now.next))) {
+                Group *g = groups.data() + s.first, *end = groups.data() + s.last;
+                limits |= s.near ? step_groups<false>(c, g, end, rows, turn) : step_groups<true>(c, g, end, rows, turn);
+                continue;
+            }
+            double before = now.timed ? nanoseconds() : 0;
+            for (int k = s.first; k < s.last; ++k) {
+                Group& g = groups[k];
+                if (stale[k]) { feed_group(k, l.values); }
+                if (now.tick) { noise_into(k); }
+                if (!s.near) { g.finish(c.X, g); }
+                if (now.check) {
+                    if (s.watched) { observe(g, turn + 3); }
+                    bool quiet = false;
+                    double still = 0;
+                    const Layout& layout = *plan.groups[k].layout;
+                    if (!restless[k]) {
+                        const Motion motion = moved(g.phase, restPhases.get() + restAt[k], g.R);
+                        const double size = std::max(motion.size, hold_boundary(X.get(), g.boundary, width(k), held(g.boundary)));
+                        limit[k] = at_least_rounding(stirring, size);
+                        still = at_least_rounding(tolerance, size);
+                        quiet = has_settled(k, motion.change, still) && fedAt[k] != step;
+                    }
+                    if (quiet) { note_state(g.state, layout.past.data(), layout.past.size(), l.stateBefore.get()); }
+                    limits |= step_group(c, g, rows, turn);
+                    if (s.watched) { note_currents(g, c); }
+                    if (quiet && repeats(g.state, layout.rings.data(), layout.rings.size(), layout.past.data(), layout.past.size(), l.stateBefore.get(), 0.1 * still)) { l.settled.push_back(k); }
+                } else {
+                    if (s.watched && now.recording) { observe(g, turn + 3); }
+                    limits |= step_group(c, g, rows, turn);
+                    if (s.watched && now.next) { note_currents(g, c); }
+                }
+                if (now.timed) { const double t = nanoseconds(); sample[k] = nearTime[k] + std::max(1.0, t - before - clockCost); before = t; }
+            }
+        }
+        return limits;
+    }
+    // Solve a separator block upwards.
+    void lift(int k, Context& c) {
+        const Upper& u = uppers[k];
+        gather_slots(c.arena, u, c.z);
+        for (int q = upperSourceFirst[k]; q < upperSourceFirst[k + 1]; ++q) { c.z[upperSources[q].row] += upperSources[q].weight * signals[upperSources[q].signal]; }
+        combine(u.F, u.R + u.S, c.z, u.n, zeros.get(), u.result);
+    }
+    // The same downwards, once the blocks above are solved.
+    void sink(int k, Context& c) {
+        const Upper& u = uppers[k];
+        if (asleep && !busyBelow[k]) {
+            solved[k] = upperChanged[k] || stirs(static_cast<int>(groups.size()) + k, u.boundary, u.s);
+            if (!solved[k]) { return; }
+            hold_block(k);
+        }
+        solved[k] = 1;
+        upperChanged[k] = 0;
+        solve_upper(c, u);
+    }
+    // step_domains() and the upward half of solve_separators().
+    int step_together(int64_t step, bool recording, bool next) {
+        constexpr int64_t checkEvery = 64;
+        now.step = step;
+        now.ramp = ramp;
+        now.drift = context->drift[0];
+        now.recording = recording;
+        now.check = tolerance > 0 && step > 0 && step % checkEvery == 0;
+        now.next = next || (step + 1) % checkEvery == 0;
+        if (step % 16 == 0) { keep_pace(step); }
+        now.timed = step >= nextTimed;                            // an odd distance, so that steps with and without new noise take turns
+        if (now.timed) { nextTimed = step + (samples < 256 ? 17 : 509); }
+        prepare_lanes();
+        if (plan.near) {
+            team->together([&](int lane) {
+                Lane& l = *lanes[lane];
+                enter_step(l);
+                for (const auto& s : l.segments) {
+                    if (!s.near) { continue; }
+                    double before = now.timed ? nanoseconds() : 0;
+                    for (int k = s.first; k < s.last; ++k) {
+                        groups[k].finish(l.context->X, groups[k]);
+                        const auto& near = plan.groups[k].layout->near;
+                        send_near(*l.context, groups[k], near.data(), near.size());
+                        if (now.timed) { const double t = nanoseconds(); nearTime[k] = std::max(0.0, t - before - clockCost); before = t; }
+                    }
+                }
+            });
+        }
+        if (plan.withLines) {
+            Context& c = *context;
+            for (size_t z = 0; z < resting.size();) {
+                const int k = resting[z];
+                if (k >= plan.withLines || !repeat_waves(c, groups[k].port, plan.groups[k].layout->ports, heldWaves.get() + heldAt[k], limit[k])) { ++z; continue; }
+                wake(k);
+                if (k < plan.near) { groups[k].finish(c.X, groups[k]); }
+            }
+        }
+        prepare_lanes();
+        visits += static_cast<int>(groups.size()) - asleep;
+        // Which separator blocks take part
+        const int count = static_cast<int>(groups.size()), blocks = static_cast<int>(uppers.size());
+        if (asleep) {
+            for (int k = 0; k < blocks; ++k) {
+                if (upperChanged[k]) { for (int q = parentFirst[count + k]; q < parentFirst[count + k + 1]; ++q) { upperChanged[parent[q]] = 1; } }
+                due[k] = upperChanged[k] || busyBelow[k];
+            }
+        }
+        const int many = team->at_work();
+        sharedSteps += many > 1;
+        team->together([&](int lane) {
+            Lane& l = *lanes[lane];
+            enter_step(l);
+            if (now.drawing) { const double before = now.timed ? nanoseconds() : 0; ahead.contribute(step, lane, many, l.numbers); if (now.timed) { l.noiseNow = nanoseconds() - before; } }
+            if (const int limits = take_groups(l)) { team->note(lane, limits); }
+            for (int t = 0; t < liftTiers; ++t) {
+                team->arrive(lane);
+                const auto& mine = liftOf[t][lane];
+                if (mine.empty()) { continue; }
+                team->await_all(lane);
+                for (const int k : mine) { if (!asleep || due[k]) { lift(k, *l.context); } }
+            }
+        }, liftTiers);
+        for (int k = 0; k < blocks; ++k) { if (tier[k] >= liftTiers && (!asleep || due[k])) { lift(k, *context); } }
+        for (int k = 0; k < many; ++k) {
+            Lane& l = *lanes[k];
+            if (!l.crossings.empty()) { crossings.insert(crossings.end(), l.crossings.begin(), l.crossings.end()); l.crossings.clear(); }
+            if (now.check && !l.settled.empty()) { settled.insert(settled.end(), l.settled.begin(), l.settled.end()); l.settled.clear(); }
+        }
+        if (crossings.size() > 1) { std::stable_sort(crossings.begin(), crossings.end(), [](const Crossing& a, const Crossing& b) { return a.group < b.group; }); }
+        if (now.check) { std::sort(settled.begin(), settled.end()); }
+        if (now.timed) { note_loads(); }
+        return team->notes();
+    }
+    // Averages of recent measurements. A step that was interrupted counts as three ordinary ones at most.
+    void note_loads() {
+        ++samples;
+        const double weight = 1.0 / std::min(samples, 16);
+        const auto follow = [&](double& x, double now) { x += weight * ((samples > 4 ? std::min(now, 3 * x) : now) - x); };
+        for (size_t k = 0; k < groups.size(); ++k) { if (awake[k]) { follow(load[k], sample[k]); } }
+        if (now.drawing) { for (int k = 0; k < team->at_work(); ++k) { follow(lanes[k]->noiseTime, lanes[k]->noiseNow); } }
+        if (samples < 8 || samples % 16 == 0) { divisionStale = true; }
+    }
+    void sink_together() {
+        for (int k = static_cast<int>(uppers.size()); k-- > 0;) { if (tier[k] >= sinkFrom) { sink(k, *context); } }
+        if (!sinkFrom) { return; }
+        team->together([&](int lane) {
+            for (int t = sinkFrom; t-- > 0;) {
+                for (const int k : sinkOf[t][lane]) { sink(k, *lanes[lane]->context); }
+                if (t) { team->arrive(lane); team->await_all(lane); }
+            }
+        }, sinkFrom - 1);
+    }
+    void stir_together() {
+        const int many = team->at_work();
+        if (many == 1 || (resting.size() < 64 && !request.threadsVary)) { stir_groups(); return; }
+        team->together([&](int lane) {
+            auto& stirred = lanes[lane]->stirred;
+            for (size_t z = resting.size() * lane / many, end = resting.size() * (lane + 1) / many; z < end; ++z) { const int k = resting[z]; if (stirs(k, groups[k].boundary, width(k))) { stirred.push_back(k); } }
+        });
+        for (int lane = 0; lane < many; ++lane) { for (const int k : lanes[lane]->stirred) { wake(k); } lanes[lane]->stirred.clear(); }
     }
 
     // Values that are not numbers spread but never go away, so looking once at the end is enough.
@@ -1112,6 +1584,7 @@ class Engine {
     Ending run() {
         // Fading states must not turn into denormal numbers, which are slow.
         const FlushToZero guard;
+        start_team();
         const auto* stored = request.stored;
         size_t place = 0; // position in the list of stored steps
         const auto wanted = [&](int64_t step) {
@@ -1130,19 +1603,19 @@ class Engine {
             changedLoudness.clear();
             const double time = static_cast<double>(i) * h;
             update_sources(time, i);
-            update_noise(time);
+            if (team) { begin_noise(time, i); } else { update_noise(time); }
             update_drifts(time);
             turn_rings(i);
             const bool next = wanted(i);
-            const int limits = step_domains(i, recording, next);
+            const int limits = team ? step_together(i, recording, next) : step_domains(i, recording, next);
             if (limits) {
                 if (limits & NotFinite) { return Ending::NotFinite; }
                 if ((limits & StepTooLarge) && static_cast<double>(i) / static_cast<double>(steps) > 0.01) { return Ending::StepTooLarge; } // start-up transients may be coarse
             }
             if (recording) { record(i - 1); if (overflow) { return Ending::NotFinite; } }
-            solve_separators();
+            if (team) { sink_together(); } else { solve_separators(); }
             if (!crossings.empty()) { if (!cross_gaps()) { return Ending::LeftSubgap; } crossings.clear(); }
-            stir_groups();
+            if (team) { stir_together(); } else { stir_groups(); }
             if (!settled.empty()) { put_to_rest(); }
             recording = next;
             if (recording && i >= 0) { for (const auto& [k, history] : request.sources) { history->push_back(sources[k].value); } }
@@ -1158,6 +1631,8 @@ class Engine {
     }
 
     int64_t gap_steps() const { return gapSteps; }
+    int threads() const { return team ? team->size() : 1; }
+    double shared_steps() const { return static_cast<double>(sharedSteps) / std::max(1.0, static_cast<double>(request.steps + request.startup)); }
     double awake_share() const { return static_cast<double>(visits) / std::max(1.0, static_cast<double>(groups.size()) * static_cast<double>(request.steps + request.startup)); }
 };
 
@@ -1183,6 +1658,8 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
     }
     for (const auto k : c.junctionIndices) { quiet = quiet && std::get<JJ>(c.devices[k]).model_.phiOff() == 0; }
     domains::Request request;
+    request.threads = static_cast<int>(std::clamp(options_.stepThreads, 1u, 1024u));
+    request.threadsVary = options_.stepThreadsVary;
     request.h = stepSize_;
     request.steps = static_cast<size_t>(simSize_);
     request.restTolerance = options_.restTolerance;
@@ -1220,6 +1697,8 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
     if (!minOut_ && ending == domains::Ending::Complete) { bar.complete(); std::cout << "\n"; }
     statistics_.awakeShare = engine->awake_share();
     statistics_.gapSteps = engine->gap_steps();
+    statistics_.workers = static_cast<size_t>(engine->threads());
+    statistics_.sharedSteps = engine->shared_steps();
     switch (ending) {
         case domains::Ending::StepTooLarge: return DomainRun::StepTooLarge;
         case domains::Ending::LeftSubgap: statistics_.domains = 0; statistics_.domainsDeclined = "too many junctions beyond their gap at once"; return DomainRun::Abandoned;

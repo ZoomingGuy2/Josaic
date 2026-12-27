@@ -58,7 +58,7 @@ constexpr int attempts = 20;         // Errors can jump when a junction reaches 
 
 struct Settings {
     uint64_t first = 1, count = 1000;
-    size_t jobs = 1;
+    size_t jobs = 1, threads = 1;
     double limit = 5, rest = 1e-12;
     bool lowGaps = false, large = false, everything = false, recording = false, blocks = false, verbose = false;
     std::string keep = ".", shrink;
@@ -75,6 +75,7 @@ void print_usage() {
                  "  --everything     compare every node and device instead of a few\n"
                  "  --rest X         restTolerance of the solver (1e-12); 0 keeps all domains awake\n"
                  "  --blocks         check the previous solver instead\n"
+                 "  --threads N      check instead that N threads that share the steps change no bit of the values\n"
                  "  --recording      check instead that what is recorded, and for how long, changes no bit of the values\n"
                  "  --keep DIR       where to write failing circuits (.)\n"
                  "  --verbose        a line for every circuit\n"
@@ -680,6 +681,23 @@ Report check_accuracy(const std::string& circuit) {
     return report;
 }
 
+// Nor may the number of threads that share the steps, however many of them are at work.
+Report check_threads(const std::string& circuit) {
+    Report report;
+    const auto one = candidate(circuit), several = run(circuit, [](auto& o) { o.domains = true; o.stepThreads = static_cast<unsigned>(settings.threads); o.stepThreadsVary = true; });
+    if (!one.error.empty()) { note(report.outcome, "an error"); note(report.detail, one.error); }
+    note_use(report, one);
+    const auto fail = [&](const std::string& what) { report.verdict = Verdict::Failed; note(report.detail, "with several threads: " + what); return report; };
+    if (one.error != several.error) { return fail(several.error.empty() ? "no error" : several.error); }
+    if (one.step != several.step || one.statistics.domainsDeclined != several.statistics.domainsDeclined) { return fail("another timestep or another solver"); }
+    if (report.used && several.error.empty() && several.statistics.workers != settings.threads) { return fail("only " + std::to_string(several.statistics.workers) + " threads"); }
+    for (const auto& [name, x] : one.columns) {
+        const auto found = several.columns.find(name);
+        if (found == several.columns.end() || found->second.values != x.values) { return fail(name + " differs"); }
+    }
+    return report;
+}
+
 // What is recorded, and for how long, must not change a bit of any value.
 Report check_recording(uint64_t seed) {
     Report report;
@@ -825,7 +843,11 @@ int fuzz() {
     Pool pool;
     for (uint64_t seed = settings.first; seed < last || pool.size();) {
         if (seed < last && pool.size() < settings.jobs) {
-            pool.start(seed, [&] { return settings.recording ? check_recording(seed) : check_accuracy(Generator(seed).circuit({settings.everything})); });
+            pool.start(seed, [&] {
+                if (settings.recording) { return check_recording(seed); }
+                const auto circuit = Generator(seed).circuit({settings.everything});
+                return settings.threads > 1 ? check_threads(circuit) : check_accuracy(circuit);
+            });
             ++seed;
             continue;
         }
@@ -849,7 +871,7 @@ int fuzz() {
         std::sort(errors.begin(), errors.end());
         const auto quantile = [&](double share) { return brief(errors[std::min(errors.size() - 1, static_cast<size_t>(share * static_cast<double>(errors.size())))]); };
         std::cout << "; " << static_cast<int>(100 * asleep / static_cast<double>(used)) << " % of the groups at rest";
-        if (!settings.recording) { std::cout << "\nerror: median " << quantile(0.5) << ", 90 % " << quantile(0.9) << ", 99 % " << quantile(0.99) << ", largest " << quantile(1); }
+        if (!settings.recording && settings.threads == 1) { std::cout << "\nerror: median " << quantile(0.5) << ", 90 % " << quantile(0.9) << ", 99 % " << quantile(0.99) << ", largest " << quantile(1); }
     }
     std::cout << "\n";
     for (const auto& [outcome, count] : outcomes) { std::cout << "  " << count << " " << outcome << "\n"; }
@@ -868,6 +890,7 @@ void parse(int argc, char** argv) {
         if (option == "--first") { settings.first = std::stoull(value); }
         else if (option == "--count") { settings.count = std::stoull(value); }
         else if (option == "--jobs") { settings.jobs = std::max<size_t>(1, std::stoull(value)); }
+        else if (option == "--threads") { settings.threads = std::max<size_t>(1, std::stoull(value)); }
         else if (option == "--limit") { settings.limit = std::stod(value); }
         else if (option == "--rest") { settings.rest = std::stod(value); }
         else if (option == "--keep") { settings.keep = value; }

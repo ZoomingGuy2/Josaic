@@ -7,6 +7,9 @@
   for the shot noise of tunnel junctions (`RTYPE=1`), 2eI·coth(eV/2kT); `1/f` (or `flicker`) for slow fluctuations of the critical
   currents; or `all`. They run on the fast solver. Without this option a seed gives the same output as before.
 - `KF` in a junction model sets the strength of the 1/f noise.
+- `-j`/`--threads` works with the default solver too: the threads share the work of every step of one simulation. This helps
+  long simulations of large circuits. The results are the same, bit by bit, with any number of threads. While several threads are
+  not faster than one, as in small circuits or on a busy computer, only one works. `-V 1` shows how much they were used.
 - Josaic warns if the timestep or the bandwidth (`.neb`) is too coarse for the noise of the junctions, and suggests
   better values. It also warns if a temperature looks like a misprint (`4.2K` means 4200 kelvin), and if kinds of noise are
   chosen but nothing in the netlist has a temperature.
