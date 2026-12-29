@@ -43,15 +43,7 @@ if(MAKING_STATIC_BUILD)
 endif()
 
 include(${PROJECT_SOURCE_DIR}/cmake/verification.cmake)
-# Either form of the library contains KLU. The legacy wrappers do
-# not implement portable shared solver libraries (duplicate DLONG symbols).
-set(josaic_build_shared "${BUILD_SHARED_LIBS}")
-set(BUILD_SHARED_LIBS OFF)
 include(${PROJECT_SOURCE_DIR}/cmake/dependencies.cmake)
-set(BUILD_SHARED_LIBS "${josaic_build_shared}")
-set(josaic_solver_parts config amd btf colamd klu)
-# Nobody outside sees the solver, so an application can have a KLU of its own.
-set_target_properties(${josaic_solver_parts} PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 include(${PROJECT_SOURCE_DIR}/cmake/make_static_target.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/warnings.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/commit_hash.cmake)
@@ -121,7 +113,7 @@ add_library(
   src/IV.cpp)
 
 target_include_directories(josaic-engine PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(josaic-engine PUBLIC suitesparse::klu)
+target_link_libraries(josaic-engine PUBLIC josaic-klu)
 target_compile_features(josaic-engine PUBLIC cxx_std_17)
 set_target_properties(josaic-engine PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 make_target_static(josaic-engine)
@@ -133,19 +125,12 @@ josaic_instrument_target(josaic-engine)
 # The engine and its solver are part of the file, so an application needs one library and one header. The target of the
 # program has another name, because both are called josaic.
 
-set(josaic_parts $<TARGET_OBJECTS:josaic-engine>)
-foreach(component IN LISTS josaic_solver_parts)
-  # With 64-bit indices, as the engine uses them. All other files of the solver define the same functions once more.
-  list(APPEND josaic_parts "$<FILTER:$<TARGET_OBJECTS:${component}>,INCLUDE,(_l|_l[12]|_l_[a-z_]+|_global|_config)[.](c|o)>")
-endforeach()
-add_library(josaic src/Library.cpp ${josaic_parts})
+add_library(josaic src/Library.cpp $<TARGET_OBJECTS:josaic-engine> $<TARGET_OBJECTS:josaic-klu>)
 add_library(josaic::josaic ALIAS josaic)
 target_include_directories(
   josaic PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>
          PRIVATE ${PROJECT_SOURCE_DIR}/src)
-foreach(component IN LISTS josaic_solver_parts)
-  target_include_directories(josaic PRIVATE $<TARGET_PROPERTY:${component},INTERFACE_INCLUDE_DIRECTORIES>)
-endforeach()
+target_include_directories(josaic PRIVATE $<TARGET_PROPERTY:josaic-klu,INTERFACE_INCLUDE_DIRECTORIES>)
 target_compile_features(josaic PUBLIC cxx_std_17)
 set_target_properties(josaic PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 if(BUILD_SHARED_LIBS)

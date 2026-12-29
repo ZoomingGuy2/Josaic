@@ -4,6 +4,7 @@
 //   interface_regression NETLIST OUTPUT [OPTION ...]   simulates like the program, for regression_interface.py
 #include <josaic/josaic.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -189,7 +190,9 @@ void smaller_timestep() {
 std::string content(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
     check(bool(in), "Missing file " + file.string());
-    return {std::istreambuf_iterator<char>(in), {}};
+    std::string text{std::istreambuf_iterator<char>(in), {}};
+    text.erase(std::remove(text.begin(), text.end(), '\r'), text.end()); // line ends of Windows
+    return text;
 }
 
 void files(const fs::path& scratch) {
