@@ -1,13 +1,13 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#ifndef JOSIM_DOUBLE_DOUBLE_HPP
-#define JOSIM_DOUBLE_DOUBLE_HPP
+#ifndef JOSAIC_DOUBLE_DOUBLE_HPP
+#define JOSAIC_DOUBLE_DOUBLE_HPP
 
 #include <cmath>
 #include <type_traits>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 // The sum of two doubles, the second at most half a unit in the last place of the first: about 32 digits. For processors
 // and compilers without the 80-bit registers of x86. It relies on every operation being rounded to double.
@@ -65,5 +65,5 @@ class DoubleDouble {
     friend DoubleDouble fabs(DoubleDouble a) { return a.high < 0 ? -a : a; }
 };
 
-} // namespace JoSIM::domains
-#endif // JOSIM_DOUBLE_DOUBLE_HPP
+} // namespace josaic::engine::domains
+#endif // JOSAIC_DOUBLE_DOUBLE_HPP

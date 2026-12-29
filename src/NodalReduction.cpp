@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/NodalReduction.hpp"
-#include "JoSIM/NumericChecks.hpp"
+#include "NodalReduction.hpp"
+#include "NumericChecks.hpp"
 #include <algorithm>
 #include <cfenv>
 #include <cmath>
@@ -9,10 +9,10 @@
 #include <limits>
 #include <set>
 #include "CpuFeatures.hpp"
-#if defined(JOSIM_X86) && (defined(__GNUC__) || defined(__clang__))
-#define JOSIM_AVX2_AFFINE 1
+#if defined(JOSAIC_X86) && (defined(__GNUC__) || defined(__clang__))
+#define JOSAIC_AVX2_AFFINE 1
 #endif
-using namespace JoSIM::detail;
+using namespace josaic::engine::detail;
 
 namespace {
 using SparseRow = std::vector<std::pair<size_t,double>>;
@@ -42,7 +42,7 @@ inline void nodal_incoming_erase(std::vector<size_t>& list,size_t row) {
     if(at<list.size() && list[at]==row) { list.erase(list.begin()+at); }
 }
 } // namespace
-#if defined(JOSIM_AVX2_AFFINE)
+#if defined(JOSAIC_AVX2_AFFINE)
 __attribute__((always_inline,target("avx2")))
 static inline __m256d load_indexed(const double* x,const std::array<int32_t,4>& i) {
     const auto low=_mm_set_pd(x[i[1]],x[i[0]]);
@@ -460,13 +460,13 @@ void NodalReduction::bind_projection_layout(const std::vector<int64_t>& permutat
     }
     layoutReconstructX_=reconstructX_;
     for(auto& term:layoutReconstructX_) { term.index=placed[term.index]; }
-#ifdef JOSIM_AVX2_AFFINE
+#ifdef JOSAIC_AVX2_AFFINE
     if (permutation.size()>=128 && needed_.size()<=static_cast<size_t>(std::numeric_limits<int32_t>::max())
         && cpu_has_avx2()) { make_layout_packets(); }
 #endif
 }
 
-#ifdef JOSIM_AVX2_AFFINE
+#ifdef JOSAIC_AVX2_AFFINE
 void NodalReduction::make_layout_packets() {
     projectionPackets_.clear(); projectionTerms_.clear(); scalarProjection_.clear();
     reconstructionPackets_.clear(); reconstructionTerms_.clear(); scalarReconstruction_.clear();
@@ -621,7 +621,7 @@ void NodalReduction::project_scaled(const std::vector<double>& input,const std::
         }
         work[slot]=value*scales[slot];
     };
-#ifdef JOSIM_AVX2_AFFINE
+#ifdef JOSAIC_AVX2_AFFINE
     if (!projectionPackets_.empty()) {
         project_packets(input.data(),scales.data(),work.data());
         for (auto row:scalarProjection_) { scalar(row); }
@@ -686,7 +686,7 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
         for(const auto& copy:selected) { output[copy.variable]=reduced[copy.slot]; }
     }
     const auto* formulas=&observed_;
-#ifdef JOSIM_AVX2_AFFINE
+#ifdef JOSAIC_AVX2_AFFINE
     if (layoutRhs && !reconstructionPackets_.empty()) {
         observedFinite=reconstruct_packets(input.data(),reduced.data(),output.data());
         formulas=&scalarReconstruction_;

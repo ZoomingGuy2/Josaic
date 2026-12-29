@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/LineLoss.hpp"
+#include "LineLoss.hpp"
 
-#include "JoSIM/Constants.hpp"
+#include "Constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +12,7 @@
 #include <mutex>
 #include <utility>
 
-namespace JoSIM {
+namespace josaic::engine {
 namespace {
 
 using complex = std::complex<double>;
@@ -480,4 +480,4 @@ std::shared_ptr<const LineLoss> line_loss(const LineModel& model, double delay, 
     return results[full] = loss;
 }
 
-} // namespace JoSIM
+} // namespace josaic::engine

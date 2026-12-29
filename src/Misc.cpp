@@ -1,10 +1,10 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Misc.hpp"
+#include "Misc.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Rng.hpp"
+#include "Constants.hpp"
+#include "Rng.hpp"
 
 #include <cassert>
 #include <cctype>
@@ -13,7 +13,7 @@
 #include <fstream>
 #include <random>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 double Misc::string_constant(const std::string& s) {
     if (s == "PI") {

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
-#ifndef JOSIM_SEPARATOR_ORDERING_HPP
-#define JOSIM_SEPARATOR_ORDERING_HPP
+#ifndef JOSAIC_SEPARATOR_ORDERING_HPP
+#define JOSAIC_SEPARATOR_ORDERING_HPP
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
-namespace JoSIM::detail {
+namespace josaic::engine::detail {
 
 // A breadth-first layer separates earlier layers from later ones. For a
 // long, thin graph, postpone narrow layers to the end of each subproblem.
@@ -91,6 +91,6 @@ inline bool order_by_separators(const std::vector<int64_t>& offsets,
     return true;
 }
 
-} // namespace JoSIM::detail
+} // namespace josaic::engine::detail
 
 #endif

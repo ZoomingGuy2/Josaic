@@ -3,8 +3,8 @@
 
 // The domain solver on random circuits, against the reference path. Not part of the default build or of ctest:
 //
-//   cmake --build build/dev --target josim-domain-fuzz
-//   build/dev/test/josim-domain-fuzz --count 2000 --jobs 8
+//   cmake --build build/dev --target josaic-domain-fuzz
+//   build/dev/test/josaic-domain-fuzz --count 2000 --jobs 8
 //
 // --help lists the options. With the same C++ standard library, a seed always gives the same circuit. A circuit fails
 // when some value is off by more than 1e-8 of its peak, and by much more than in any of 20 runs of the reference path
@@ -15,10 +15,10 @@
 // A circuit that fails is written to a file. --shrink FILE leaves out of it whatever the failure does not need. About
 // one circuit in 40,000 fails although nothing is wrong, by a small margin and with a timestep of a few femtoseconds.
 
-#include <JoSIM/Input.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Simulation.hpp>
-#include <JoSIM/Transient.hpp>
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Simulation.hpp"
+#include "Transient.hpp"
 
 #include <algorithm>
 #include <array>
@@ -46,7 +46,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 
@@ -65,7 +65,7 @@ struct Settings {
 } settings;
 
 void print_usage() {
-    std::cout << "josim-domain-fuzz [options]: the domain solver on random circuits, against the reference path\n"
+    std::cout << "josaic-domain-fuzz [options]: the domain solver on random circuits, against the reference path\n"
                  "  --first N        first seed (1)\n"
                  "  --count N        number of circuits (1000)\n"
                  "  --jobs N         circuits at a time (1)\n"
@@ -87,7 +87,7 @@ void print_usage() {
 }
 
 // Files for JoSIM. It looks for custom waveforms next to the circuit.
-const std::filesystem::path scratch = std::filesystem::temp_directory_path() / ("josim-domain-fuzz-" + std::to_string(getpid()));
+const std::filesystem::path scratch = std::filesystem::temp_directory_path() / ("josaic-domain-fuzz-" + std::to_string(getpid()));
 constexpr const char* waveFile = "domain-fuzz-wave.txt";
 void write_wave(const std::filesystem::path& directory) { std::ofstream(directory / waveFile) << "0 0.2 0.7 1.0 0.4 -0.3 -0.8 -0.2 0.1 0\n"; }
 
@@ -980,7 +980,7 @@ int main(int argc, char** argv) {
         std::filesystem::create_directory(scratch);
         write_wave(scratch);
         status = settings.shrink.empty() ? fuzz() : shrink(settings.shrink);
-    } catch (const std::exception& e) { std::cerr << "josim-domain-fuzz: " << e.what() << "\n"; }
+    } catch (const std::exception& e) { std::cerr << "josaic-domain-fuzz: " << e.what() << "\n"; }
     std::error_code ignored;
     std::filesystem::remove_all(scratch, ignored);
     return status;

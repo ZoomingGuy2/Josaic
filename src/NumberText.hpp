@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_NUMBER_TEXT_HPP
-#define JOSIM_NUMBER_TEXT_HPP
+#ifndef JOSAIC_NUMBER_TEXT_HPP
+#define JOSAIC_NUMBER_TEXT_HPP
 
 // Writes doubles with the same characters as printf("%.6e") and printf("%.6g"), several times faster. Output files hold
 // millions of numbers, and std::to_chars, which is fast too, is missing in the libraries that some packages are built
@@ -21,7 +21,7 @@
 #include <sstream>
 #include <string>
 
-namespace JoSIM::detail {
+namespace josaic::engine::detail {
 
 class NumberText {
   public:
@@ -189,5 +189,5 @@ class NumberText {
     }
 };
 
-} // namespace JoSIM::detail
+} // namespace josaic::engine::detail
 #endif

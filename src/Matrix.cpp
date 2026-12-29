@@ -1,15 +1,15 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Matrix.hpp"
+#include "Matrix.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Function.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Noise.hpp"
-#include "JoSIM/ProgressBar.hpp"
-#include "JoSIM/Rng.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Function.hpp"
+#include "Misc.hpp"
+#include "Noise.hpp"
+#include "ProgressBar.hpp"
+#include "Rng.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,7 +23,7 @@
 #include <string_view>
 #include <unordered_map>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 // What follows the label and the two nodes of a source.
 static std::string source_definition(const tokens_t& line) {

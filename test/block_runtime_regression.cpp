@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include <JoSIM/Input.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Output.hpp>
-#include <JoSIM/Rng.hpp>
-#include <JoSIM/Simulation.hpp>
-#include <JoSIM/Transient.hpp>
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Output.hpp"
+#include "Rng.hpp"
+#include "Simulation.hpp"
+#include "Transient.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -15,7 +15,7 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
-using namespace JoSIM;
+using namespace josaic::engine;
 namespace fs=std::filesystem;
 
 void require(bool condition,const std::string& message) { if(!condition) {throw std::runtime_error(message);} }
@@ -71,8 +71,8 @@ Run run(const fs::path& file,SimulationOptions options,AnalysisType mode=Analysi
     const auto nz=matrix.nz;matrix.create_nz();require(matrix.nz==nz,"Stale public matrix stamp");
     return {std::move(simulation.results),simulation.statistics(),std::move(state),input.transSim.tstep(),Rng::normal01_noise(),std::move(thermalAmplitudes)};
 }
-void histories(const std::vector<JoSIM::History>& a,
-               const std::vector<JoSIM::History>& b,const std::string& label) {
+void histories(const std::vector<josaic::engine::History>& a,
+               const std::vector<josaic::engine::History>& b,const std::string& label) {
     require(a.size()==b.size(),label+" history count");
     for(size_t k=0;k<a.size();++k) {
         require(a[k].has_value()==b[k].has_value(),label+" capture selection");
@@ -100,7 +100,7 @@ void compare(const Run& a,const Run& b) {
     }
 }
 struct Temp {
-    fs::path directory=fs::temp_directory_path()/("josim-block-regression-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::path directory=fs::temp_directory_path()/("josaic-block-regression-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     Temp() {fs::create_directory(directory);}
     ~Temp() {std::error_code ec;fs::remove_all(directory,ec);}
     fs::path write(const std::string& name,const std::string& body) {auto file=directory/name;std::ofstream(file)<<body;return file;}

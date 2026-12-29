@@ -1,21 +1,21 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Noise.hpp"
+#include "Noise.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Parameters.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
+#include "Parameters.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 // .option noise=quantum,shot,flicker
-void JoSIM::Noise::determine_noise_kinds(Input& iObj) {
+void josaic::engine::Noise::determine_noise_kinds(Input& iObj) {
     NoiseKinds kinds;
     for (const auto& line : iObj.controls) {
         if (line.front() != "OPTION") { continue; }
@@ -44,7 +44,7 @@ void JoSIM::Noise::determine_noise_kinds(Input& iObj) {
     iObj.noiseKinds = kinds;
 }
 
-void JoSIM::Noise::determine_global_temperature(Input& iObj) {
+void josaic::engine::Noise::determine_global_temperature(Input& iObj) {
     for (auto& i : iObj.controls) {
         if (i.front() == "TEMP") {
             iObj.globalTemp = parse_param(i.back(), iObj.parameters);
@@ -55,7 +55,7 @@ void JoSIM::Noise::determine_global_temperature(Input& iObj) {
     }
 }
 
-void JoSIM::Noise::determine_noise_effective_bandwidth(Input& iObj) {
+void josaic::engine::Noise::determine_noise_effective_bandwidth(Input& iObj) {
     // Quantum noise grows with frequency, so it needs more room than thermal noise unless the netlist says otherwise.
     if (iObj.noiseKinds.quantum && iObj.neB == Input().neB) { iObj.neB = 5e12; }
     for (auto& i : iObj.controls) {
@@ -68,7 +68,7 @@ void JoSIM::Noise::determine_noise_effective_bandwidth(Input& iObj) {
     }
 }
 
-double JoSIM::Noise::determine_sampling_interval(const double& bandwidth, const double& simulation_step, bool wholeSteps) {
+double josaic::engine::Noise::determine_sampling_interval(const double& bandwidth, const double& simulation_step, bool wholeSteps) {
     if (!std::isfinite(bandwidth) || bandwidth <= 0 || !std::isfinite(simulation_step) || simulation_step <= 0) {
         Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS,
                                 "NEB and simulation timestep must be finite and positive");
@@ -86,7 +86,7 @@ double JoSIM::Noise::determine_sampling_interval(const double& bandwidth, const 
     return interval;
 }
 
-double JoSIM::Noise::determine_spectral_amplitude(const double& R, const double& T) {
+double josaic::engine::Noise::determine_spectral_amplitude(const double& R, const double& T) {
     if (!std::isfinite(T) || T < 0 || std::isnan(R) || (T > 0 && R <= 0)) {
         Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS,
                                 "Thermal noise requires non-negative finite TEMP and positive resistance when TEMP>0");
@@ -101,7 +101,7 @@ double JoSIM::Noise::determine_spectral_amplitude(const double& R, const double&
 // and each fraction is what one first-order filter does. Far fewer of them do as well with other numbers in place of
 // the multiples of pi/2; the ones below keep the product within 0.04% up to x = `reach`.
 // Between the random numbers, sin(pi*f*interval)/(pi*interval) takes the place of the frequency f.
-std::vector<NoiseStage> JoSIM::Noise::quantum_stages(double T, double interval) {
+std::vector<NoiseStage> josaic::engine::Noise::quantum_stages(double T, double interval) {
     struct Fit { double reach; std::vector<std::array<double, 2>> corners; }; // where each fraction starts to rise, and where it stops
     static const Fit fits[] = {
         {64, {{1.57812, 3.27951}, {5.55553, 9.26441}, {15.7144, 27.3339}, {50.4916, 115.425}}},
@@ -123,4 +123,4 @@ std::vector<NoiseStage> JoSIM::Noise::quantum_stages(double T, double interval) 
     return stages;
 }
 
-double JoSIM::Noise::excess(double x) { return std::fabs(x) < 1e-4 ? 1 + x * x / 3 : x / std::tanh(x); }
+double josaic::engine::Noise::excess(double x) { return std::fabs(x) < 1e-4 ? 1 + x * x / 3 : x / std::tanh(x); }

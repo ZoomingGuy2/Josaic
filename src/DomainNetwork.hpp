@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_DOMAIN_NETWORK_HPP
-#define JOSIM_DOMAIN_NETWORK_HPP
+#ifndef JOSAIC_DOMAIN_NETWORK_HPP
+#define JOSAIC_DOMAIN_NETWORK_HPP
 
 // The circuit as the domain engine sees it. The unknowns are phases: one per vertex, where nodes joined by ideal
 // sources or zero impedances share a vertex. Every device with a memory or a nonlinearity is a branch that carries
@@ -10,11 +10,11 @@
 // phase mode; they are part of the constant matrix between the vertices.
 
 #include "DoubleDouble.hpp"
-#include "JoSIM/LineLoss.hpp"
-#include "JoSIM/Matrix.hpp"
-#include "JoSIM/Noise.hpp"
-#include "JoSIM/SmoothGap.hpp"
-#include "JoSIM/Tunnel.hpp"
+#include "LineLoss.hpp"
+#include "Matrix.hpp"
+#include "Noise.hpp"
+#include "SmoothGap.hpp"
+#include "Tunnel.hpp"
 
 #include <cstdint>
 #include <limits>
@@ -26,7 +26,7 @@
 #include <utility>
 #include <vector>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 // Set-up arithmetic; what the time loop uses is rounded to double once, at the end. Double is not enough for it: a part
 // of the circuit that only a large resistor connects to ground costs as many digits as the conductances differ by.
@@ -152,5 +152,5 @@ Reduced reduce(const Matrix& matrix, double h, bool fromRest, const std::vector<
 // Inverse of a symmetric matrix in place, by rows; false if it is singular.
 bool invert(int n, std::vector<real>& a);
 
-} // namespace JoSIM::domains
-#endif // JOSIM_DOMAIN_NETWORK_HPP
+} // namespace josaic::engine::domains
+#endif // JOSAIC_DOMAIN_NETWORK_HPP

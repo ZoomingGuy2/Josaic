@@ -5,15 +5,15 @@
 #include "OutputSamples.hpp"
 #include "StableFactor.hpp"
 #include "TransmissionLineHistory.hpp"
-#include "JoSIM/Simulation.hpp"
+#include "Simulation.hpp"
 
-#include "JoSIM/AnalysisType.hpp"
-#include "JoSIM/Components.hpp"
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Matrix.hpp"
-#include "JoSIM/Model.hpp"
-#include "JoSIM/ProgressBar.hpp"
-#include "JoSIM/Rng.hpp"
+#include "AnalysisType.hpp"
+#include "Components.hpp"
+#include "Constants.hpp"
+#include "Matrix.hpp"
+#include "Model.hpp"
+#include "ProgressBar.hpp"
+#include "Rng.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +22,7 @@
 #include <new>
 #include <stdexcept>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 // Local ownership also covers exceptions and retries during construction.
@@ -64,6 +64,19 @@ void validate_matrix(const Matrix& matrix) {
 }
 
 } // namespace
+
+SimulationOptions SimulationOptions::standard(unsigned threads, bool blocks, bool reference) {
+    SimulationOptions options;
+    options.maxWorkers = threads;
+    options.parallelBlocks = threads > 1;
+    options.stepThreads = threads;
+    options.retainLineHistories = false;
+    options.referenceMode = reference;
+    options.releaseComponentsAfterPrepare = true;
+    options.domains = !blocks;
+    options.outputSamplesOnly = true;
+    return options;
+}
 
 Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : options_(options) {
     if (options_.autoCoupledReduction && iObj.transSim.tstop() > 0.0
@@ -640,7 +653,7 @@ void Simulation::handle_jj(Matrix& mObj, int64_t& i, double& step, double factor
 void Simulation::handle_vs(Matrix& mObj, const int64_t& i, double& step, double factor) {
     for (const auto& j : mObj.components.vsIndices) {
         auto&              temp = std::get<VoltageSource>(mObj.components.devices.at(j));
-        JoSIM::NodeConfig& nc   = temp.indexInfo.nodeConfig_;
+        josaic::engine::NodeConfig& nc   = temp.indexInfo.nodeConfig_;
         if (atyp_ == AnalysisType::Voltage) {
             // Vn
             b_.at(temp.indexInfo.currentIndex_.value()) = (mObj.sourcegen.at(temp.sourceIndex_).value(step));
@@ -773,7 +786,7 @@ void Simulation::handle_tx(Matrix& mObj, const int64_t& i, double& step, double 
         // Td == k
         int64_t&           k    = temp.timestepDelay_;
         // Shorthands
-        JoSIM::NodeConfig &nc = temp.indexInfo.nodeConfig_, &nc2 = temp.nodeConfig2_;
+        josaic::engine::NodeConfig &nc = temp.indexInfo.nodeConfig_, &nc2 = temp.nodeConfig2_;
         int_o &posInd = temp.indexInfo.posIndex_, &negInd = temp.indexInfo.negIndex_, &posInd2 = temp.posIndex2_,
               &negInd2  = temp.negIndex2_;
         int64_t &curInd = temp.indexInfo.currentIndex_.value(), &curInd2 = temp.currentIndex2_;

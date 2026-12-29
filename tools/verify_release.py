@@ -19,7 +19,7 @@ import zipfile
 from build_release import TARGETS, sha256, source_identity
 
 
-REPOSITORY = os.environ.get("JOSIM_GITHUB_REPOSITORY", "JoeyDelp/JoSIM")
+REPOSITORY = os.environ.get("JOSAIC_GITHUB_REPOSITORY", "JoeyDelp/JoSIM")
 API = "https://api.github.com/repos/" + REPOSITORY
 PUBLIC = "https://github.com/" + REPOSITORY
 
@@ -28,8 +28,8 @@ def api(path):
     headers = {
         "User-Agent": "JoSIM-public-release-qualification",
         "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10"}
-    if os.environ.get("JOSIM_GITHUB_API_TOKEN"):
-        headers["Authorization"] = "Bearer " + os.environ["JOSIM_GITHUB_API_TOKEN"]
+    if os.environ.get("JOSAIC_GITHUB_API_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["JOSAIC_GITHUB_API_TOKEN"]
     request = urllib.request.Request(API + path, headers=headers)
     with urllib.request.urlopen(request, timeout=30) as stream:
         return json.load(stream)

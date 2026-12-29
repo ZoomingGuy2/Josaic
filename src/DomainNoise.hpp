@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_DOMAIN_NOISE_HPP
-#define JOSIM_DOMAIN_NOISE_HPP
+#ifndef JOSAIC_DOMAIN_NOISE_HPP
+#define JOSAIC_DOMAIN_NOISE_HPP
 
 // The random numbers of the coming ticks of the noise clock, prepared ahead of time by several threads.
 //
@@ -13,9 +13,9 @@
 #include "DomainKernels.hpp"
 #include "DomainNetwork.hpp"
 
-#ifdef JOSIM_DOMAIN_ENGINE
-#include "JoSIM/Rng.hpp"
-#include "JoSIM/VectorMath.hpp"
+#ifdef JOSAIC_DOMAIN_ENGINE
+#include "Rng.hpp"
+#include "VectorMath.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -23,7 +23,7 @@
 #include <random>
 #include <vector>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 // Continues the sequence of a std::mt19937_64, several numbers at a time.
 class Twister {
@@ -33,7 +33,7 @@ class Twister {
     static constexpr uint64_t up = 0xFFFFFFFF80000000ull, low = 0x7FFFFFFFull, matrix = 0xB5026F5AA96619E9ull;
     static constexpr uint64_t mask29 = 0x5555555555555555ull, mask17 = 0x71D67FFFEDA60000ull, mask37 = 0xFFF7EEE000000000ull;
     // The number that the generator returns for a word of its state, and the way back.
-    JOSIM_KERNEL void temper() {
+    JOSAIC_KERNEL void temper() {
         for (int k = 0; k < n; ++k) {
             uint64_t z = x[k];
             z ^= (z >> 29) & mask29;
@@ -51,7 +51,7 @@ class Twister {
         for (int k = 0; k < 2; ++k) { y = z ^ ((y >> 29) & mask29); }
         return y;
     }
-    JOSIM_KERNEL void refill() {
+    JOSAIC_KERNEL void refill() {
         for (int k = 0; k < m; ++k) { const uint64_t y = (x[k] & up) | (x[k + 1] & low); x[k] = x[k + m] ^ (y >> 1) ^ ((0 - (y & 1)) & matrix); }
         for (int k = m; k < n - 1; ++k) { const uint64_t y = (x[k] & up) | (x[k + 1] & low); x[k] = x[k - m] ^ (y >> 1) ^ ((0 - (y & 1)) & matrix); }
         const uint64_t y = (x[n - 1] & up) | (x[0] & low);
@@ -231,6 +231,6 @@ class NoiseAhead {
     }
 };
 
-} // namespace JoSIM::domains
-#endif // JOSIM_DOMAIN_ENGINE
-#endif // JOSIM_DOMAIN_NOISE_HPP
+} // namespace josaic::engine::domains
+#endif // JOSAIC_DOMAIN_ENGINE
+#endif // JOSAIC_DOMAIN_NOISE_HPP

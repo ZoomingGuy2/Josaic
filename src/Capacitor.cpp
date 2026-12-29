@@ -1,15 +1,15 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Capacitor.hpp"
+#include "Capacitor.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
 
 #include <utility>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 /*
   Clabel V+ V- C

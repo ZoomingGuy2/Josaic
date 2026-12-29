@@ -1,14 +1,14 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Verbose.hpp"
+#include "Verbose.hpp"
 
-#include "JoSIM/Misc.hpp"
+#include "Misc.hpp"
 
 #include <iomanip>
 #include <iostream>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 void Verbose::handle_verbosity(const int64_t& vl, const Input& iObj, const Matrix& mObj) {
     switch (vl) {

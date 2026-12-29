@@ -1,17 +1,17 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Resistor.hpp"
+#include "Resistor.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Noise.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
+#include "Noise.hpp"
 
 #include <limits>
 #include <utility>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 /*
   Rlabel V+ V- R

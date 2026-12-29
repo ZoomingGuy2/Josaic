@@ -3,9 +3,9 @@
 
 // What to tell somebody whose settings make the noise of a run come out other than they expect.
 
-#include "JoSIM/Components.hpp"
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Noise.hpp"
+#include "Components.hpp"
+#include "Constants.hpp"
+#include "Noise.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,7 @@
 #include <locale>
 #include <sstream>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 
@@ -94,7 +94,7 @@ template <class Test> double round_number_below(double start, double floor, Test
 
 } // namespace
 
-std::string JoSIM::Noise::advice(const Components& c, const Input& iObj) {
+std::string josaic::engine::Noise::advice(const Components& c, const Input& iObj) {
     std::string text;
     const auto say = [&](const std::string& what) { text += (text.empty() ? "" : "\n") + what; };
 

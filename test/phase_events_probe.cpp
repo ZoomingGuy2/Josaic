@@ -1,4 +1,4 @@
-#include "JoSIM/PhaseEvents.hpp"
+#include "PhaseEvents.hpp"
 #include <cstring>
 #include <cstdint>
 #include <iomanip>
@@ -11,7 +11,7 @@ int main() {
         try {
             if(command=='Q') {
                 uint64_t bits;std::cin>>bits;double value;std::memcpy(&value,&bits,8);
-                std::cout<<JoSIM::detail::csv_round(value)<<"\n";
+                std::cout<<josaic::engine::detail::csv_round(value)<<"\n";
             } else {
                 size_t n;double window,momentum,speed,threshold;
                 std::cin>>n>>window>>momentum>>speed>>threshold;
@@ -19,7 +19,7 @@ int main() {
                 for(auto& x:times) { std::cin>>x; }
                 for(auto& x:values) { std::cin>>x; }
                 if(!std::cin) { return 2; }
-                auto events=JoSIM::detail::phase_events(times,values,window,momentum,speed,threshold);
+                auto events=josaic::engine::detail::phase_events(times,values,window,momentum,speed,threshold);
                 for(const auto& group:events) {
                     std::cout<<group.size();for(auto x:group) { std::cout<<" "<<x; }std::cout<<" ";
                 }

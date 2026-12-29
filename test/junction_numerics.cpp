@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include <JoSIM/Constants.hpp>
-#include <JoSIM/Input.hpp>
-#include <JoSIM/JJ.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Simulation.hpp>
+#include "Constants.hpp"
+#include "Input.hpp"
+#include "JJ.hpp"
+#include "Matrix.hpp"
+#include "Simulation.hpp"
 #include "../src/DoubleDouble.hpp"
 
 #include <algorithm>
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 static void require(bool condition, const char* message) {
     if (!condition) { throw std::runtime_error(message); }

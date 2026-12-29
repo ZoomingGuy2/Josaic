@@ -1,11 +1,11 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Errors.hpp"
+#include "Errors.hpp"
 
 #include <iostream>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 void Errors::cli_errors(CLIErrors errorCode, string_o message) {
     std::string formattedMessage = "Command Line Interface\n";
@@ -780,20 +780,19 @@ void Errors::verbosity_errors(VerbosityErrors errorCode, string_o message) {
     }
 }
 
-[[noreturn]] void Errors::oor() {
-    std::cerr << "\nE: Out of range error. This is a bug." << std::endl;
-    std::cerr << "E: Please contact the developer." << std::endl;
-    std::cerr << std::endl;
-    exit(-1);
+namespace {
+thread_local std::vector<std::string>* collected = nullptr;
 }
 
-[[noreturn]] void Errors::error_message(const std::string& formattedMessage) {
-    std::cerr << "\nE: " << formattedMessage << std::endl;
-    std::cerr << std::endl;
-    exit(-1);
-}
+WarningCollector::WarningCollector(std::vector<std::string>& warnings) : previous_(collected) { collected = &warnings; }
+
+WarningCollector::~WarningCollector() { collected = previous_; }
 
 void Errors::warning_message(const std::string& formattedMessage) {
+    if (collected) {
+        collected->push_back(formattedMessage);
+        return;
+    }
     std::cerr << "\nW: " << formattedMessage << std::endl;
     std::cerr << std::endl;
 }

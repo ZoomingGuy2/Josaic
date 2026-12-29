@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/DrivenInductors.hpp"
-#include "JoSIM/Matrix.hpp"
+#include "DrivenInductors.hpp"
+#include "Matrix.hpp"
 #include <algorithm>
 #include <numeric>
 #include <unordered_map>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 void DrivenInductors::build(const Matrix& matrix, const std::vector<size_t>& retained, bool enabled) {
     *this = DrivenInductors{};

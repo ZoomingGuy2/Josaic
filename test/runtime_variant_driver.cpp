@@ -1,24 +1,24 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/AnalysisType.hpp"
-#include "JoSIM/CliOptions.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/IV.hpp"
-#include "JoSIM/Input.hpp"
-#include "JoSIM/Matrix.hpp"
-#include "JoSIM/Model.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Noise.hpp"
-#include "JoSIM/Output.hpp"
-#include "JoSIM/Parameters.hpp"
-#include "JoSIM/Simulation.hpp"
-#include "JoSIM/Transient.hpp"
-#include "JoSIM/Verbose.hpp"
+#include "AnalysisType.hpp"
+#include "CliOptions.hpp"
+#include "Errors.hpp"
+#include "IV.hpp"
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Model.hpp"
+#include "Misc.hpp"
+#include "Noise.hpp"
+#include "Output.hpp"
+#include "Parameters.hpp"
+#include "Simulation.hpp"
+#include "Transient.hpp"
+#include "Verbose.hpp"
 
 #include <iostream>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 int main(int argc, const char** argv) {
     try {
@@ -69,11 +69,8 @@ int main(int argc, const char** argv) {
         Output     oObj(iObj, mObj, sObj);
         // Finish
         return 0;
-    } catch (std::runtime_error& formattedMessage) {
-        // Catch any thrown error messages
-        Errors::error_message(formattedMessage.what());
-    } catch (std::out_of_range&) {
-        // Catch any Out of Range exceptions and print something user readable
-        Errors::oor();
+    } catch (const std::exception& error) {
+        std::cerr << "\nE: " << error.what() << "\n";
+        return 1;
     }
 }

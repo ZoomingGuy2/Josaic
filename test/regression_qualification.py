@@ -55,7 +55,7 @@ class QualificationRegression(unittest.TestCase):
 
             with mock.patch("verify_release.public_release", return_value=release), \
                  mock.patch("verify_release.urllib.request.urlopen", side_effect=receive), \
-                 mock.patch.dict("os.environ", {"JOSIM_GITHUB_API_TOKEN": "fixture-only"}):
+                 mock.patch.dict("os.environ", {"JOSAIC_GITHUB_API_TOKEN": "fixture-only"}):
                 result = prepare(root / "work", tag, revision, target)
             self.assertEqual(result["status"], "prepared")
             self.assertEqual((root / "work/payload/bin/josaic").read_bytes(), content)
@@ -269,7 +269,7 @@ class QualificationRegression(unittest.TestCase):
                        for key in ("lines", "functions", "branches")}
             summary = {"modules": [{"path": "src/Core.cpp", "coverage": copy.deepcopy(metrics)}],
                 "totals": metrics, "first_party_source_sha256": source_digest(source, first_party_files(source)),
-                "scope": ["src/*.cpp", "include/JoSIM/*.hpp"], "mapping_diagnostics": "validated",
+                "scope": ["src/*.cpp", "include/josaic/*.hpp"], "mapping_diagnostics": "validated",
                 "tests": {"status": "passed", "exit": 0, "entries": len(names), "declared": names, "executed": names},
                 "tools": {"clang++": {"version": ["clang version 23.1.4"]}}}
             reference = {key: 100 for key in metrics}

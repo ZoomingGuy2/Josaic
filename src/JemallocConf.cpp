@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "JemallocConf.hpp"
-#if defined(JOSIM_HAS_JEMALLOC)
+#if defined(JOSAIC_HAS_JEMALLOC)
 #ifndef _MSC_VER
 // Read by jemalloc before its first allocation. A short dirty decay returns
 // freed pages promptly instead of retaining them while keeping allocation speed.

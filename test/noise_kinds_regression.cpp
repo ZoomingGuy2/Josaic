@@ -3,11 +3,11 @@
 
 // Thermal, quantum, shot and 1/f noise of whole runs against the formulas they are meant to follow, what .option noise=
 // switches on, and the warnings about settings that make the noise come out wrong.
-#include <JoSIM/Input.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Noise.hpp>
-#include <JoSIM/Simulation.hpp>
-#include <JoSIM/Transient.hpp>
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Noise.hpp"
+#include "Simulation.hpp"
+#include "Transient.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 
@@ -43,7 +43,7 @@ std::string repeat(int count, const std::function<std::string(const std::string&
 
 struct Loaded { Input input{AnalysisType::Phase, 0, true}; Matrix matrix; };
 void load(const std::string& deck, Loaded& l) {
-    static const auto file = (std::filesystem::temp_directory_path() / ("josim-noise-kinds-" + std::to_string(std::random_device{}()) + ".cir")).string();
+    static const auto file = (std::filesystem::temp_directory_path() / ("josaic-noise-kinds-" + std::to_string(std::random_device{}()) + ".cir")).string();
     { std::ofstream(file) << "* noise\n" << deck << ".end\n"; }
     l.input.parse_input(file);
     std::filesystem::remove(file);

@@ -1,18 +1,18 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/JJ.hpp"
+#include "JJ.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Noise.hpp"
-#include "JoSIM/PhaseOffset.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
+#include "Noise.hpp"
+#include "PhaseOffset.hpp"
 
 #include <cmath>
 #include <limits>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 

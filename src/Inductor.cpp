@@ -1,17 +1,17 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Inductor.hpp"
+#include "Inductor.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
 
 #include <algorithm>
 #include <initializer_list>
 #include <utility>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 double scaled_product(std::initializer_list<double> values) {

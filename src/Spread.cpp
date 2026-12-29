@@ -1,15 +1,15 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Spread.hpp"
+#include "Spread.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Parameters.hpp"
-#include "JoSIM/Rng.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
+#include "Parameters.hpp"
+#include "Rng.hpp"
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 void Spread::get_spreads(Input& iObj) {
     gspread_ = lspread_ = rspread_ = cspread_ = bspread_ = 1.0;

@@ -3,15 +3,15 @@
 #include "BlockJunction.hpp"
 #include "CapacitorHistory.hpp"
 #include "StableFactor.hpp"
-#include "JoSIM/Simulation.hpp"
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/NodalReduction.hpp"
-#include "JoSIM/NumericChecks.hpp"
-#include "JoSIM/PhaseOffset.hpp"
-#include "JoSIM/ProgressBar.hpp"
-#include "JoSIM/SymmetricSolve.hpp"
-#include "JoSIM/SymbolicCache.hpp"
-#include "JoSIM/VectorMath.hpp"
+#include "Simulation.hpp"
+#include "Constants.hpp"
+#include "NodalReduction.hpp"
+#include "NumericChecks.hpp"
+#include "PhaseOffset.hpp"
+#include "ProgressBar.hpp"
+#include "SymmetricSolve.hpp"
+#include "SymbolicCache.hpp"
+#include "VectorMath.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cfenv>
@@ -29,12 +29,12 @@
 #endif
 
 #ifdef _MSC_VER
-#define JOSIM_BLOCK_NOINLINE __declspec(noinline)
+#define JOSAIC_BLOCK_NOINLINE __declspec(noinline)
 #else
-#define JOSIM_BLOCK_NOINLINE __attribute__((noinline))
+#define JOSAIC_BLOCK_NOINLINE __attribute__((noinline))
 #endif
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 struct Solver {
@@ -72,7 +72,7 @@ struct Solver {
     }
 };
 struct ResistorState { size_t original; CompactResistor d; };
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
 struct ResistorPacket {
     std::array<int32_t,4> positive,negative,current;
     std::array<double,4> pn2;
@@ -101,7 +101,7 @@ struct CapacitorState {
     size_t device, positive, negative, current;
     double pn1_, pn2_, pn3_, pn4_, pn5_, pn6_, pn7_;
 };
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
 struct CapacitorPacket {
     std::array<int32_t,4> positive,negative,current;
     std::array<double,4> pn2,pn3,pn4;
@@ -335,7 +335,7 @@ struct Voltage {
     size_t device, positive, negative, current, source;
     double pn1, pn2, pn3, pn4, nextPhase=0.0;
 };
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
 struct VoltagePacket {
     std::array<int32_t,4> positive,negative,current,sourceIndex;
     std::array<double,4> pn2,nextPhase;
@@ -362,7 +362,7 @@ struct VoltagePacket {
     }
 };
 #endif
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
 __attribute__((target("avx2")))
 inline void advance_resistor_packets(ResistorPacket* packets,size_t count,const double* x,double* rhs) {
     for(size_t k=0;k<count;++k) { packets[k].stamp(x,rhs); }
@@ -437,7 +437,7 @@ struct Block {
             && std::all_of(phases.begin(),phases.end(),[&](const Phase& d) { return zero({d.pn1,d.pn2}); });
     }
 
-    JOSIM_BLOCK_NOINLINE
+    JOSAIC_BLOCK_NOINLINE
     static bool prepare_junction_scalar(detail::Junction& junction,
                                         const double* x,double* rhs,double* nz,
                                         double advance,bool checkAdvance,bool keepColdHistory,
@@ -630,7 +630,7 @@ struct Block {
 
         bool packetsActive=false;
         std::vector<size_t> scalarJunctions;
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
         std::vector<detail::JunctionPacket> packedJunctions;
         std::vector<detail::JunctionModel> junctionModels;
         std::vector<ResistorPacket> packedResistors;
@@ -815,7 +815,7 @@ struct Block {
             // These older slots are public final-state diagnostics only. Five
             // final updates recover them exactly, including very short runs.
             const bool keepColdHistory=!lean || i>=samples-5;
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
             if (packetsActive && keepColdHistory) {
                 for (size_t packet=0;packet<packedJunctions.size();++packet) {
                     packedJunctions[packet].unpack(junctions.data());
@@ -861,7 +861,7 @@ struct Block {
                 d.vn2=d.vn1;
             };
             if(lean) {
-#if defined(JOSIM_AVX2_DEVICES) && defined(JOSIM_HAVE_VECTOR_SINE)
+#if defined(JOSAIC_AVX2_DEVICES) && defined(JOSAIC_HAVE_VECTOR_SINE)
                 if (packetsActive && !packedJunctions.empty()
                     && !detail::advance_junction_packets(packedJunctions.data(),packedJunctions.size(),
                         x.data(),rhs.data(),nz.data(),advance,checkAdvance,changed,condensed,junctionModels.data())) {
@@ -908,7 +908,7 @@ struct Block {
             while (varyingInjections && time>=sourceEnd[directInjections[varyingInjections-1].source]) {
                 --varyingInjections;
             }
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
             if (packetsActive) {
                 advance_resistor_packets(packedResistors.data(),packedResistors.size(),x.data(),rhs.data());
             }
@@ -926,7 +926,7 @@ struct Block {
                 d.pn2=d.pn1;
             }
             const auto ground=original.size();
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
             if (packetsActive) {
                 advance_capacitor_packets(packedCapacitors.data(),packedCapacitors.size(),x.data(),rhs.data());
             }
@@ -943,7 +943,7 @@ struct Block {
                 }
                 rhs[capacitor.current]=detail::stamp_phase_capacitor(capacitor,phase);
             }
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
             if (packetsActive) {
                 advance_voltage_packets(packedVoltages.data(),packedVoltages.size(),x.data(),sourceValues.data(),rhs.data(),voltageScale);
             }
@@ -1049,7 +1049,7 @@ struct Block {
                 for (const auto& capture : sourceCaptures) { capture.history->push_back(sourceValues[capture.local]); }
             }
         }
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
         if (packetsActive) {
             for (size_t k=0;k<packedResistors.size();++k) {
                 const auto& packet=packedResistors[k];

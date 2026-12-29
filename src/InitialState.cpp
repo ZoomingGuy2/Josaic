@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Simulation.hpp"
-#include "JoSIM/Constants.hpp"
+#include "Simulation.hpp"
+#include "Constants.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +11,7 @@
 #include <map>
 #include <optional>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 [[noreturn]] void initial_error(const std::string& message) {

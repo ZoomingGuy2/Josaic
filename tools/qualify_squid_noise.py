@@ -91,7 +91,7 @@ def main():
               "python": platform.python_version(), "platform": platform.platform(),
               "packages": {name: importlib.metadata.version(name) for name in ("numpy", "scipy", "matplotlib")},
               "source_sha256": {str(p.relative_to(ROOT)): sha256(p)
-                                for pattern in ("src/*.cpp", "include/JoSIM/*.hpp") for p in sorted(ROOT.glob(pattern))},
+                                for pattern in ("src/*.cpp", "include/josaic/*.hpp") for p in sorted(ROOT.glob(pattern))},
               "SI_reference": {"Phi0_Wb": PHI0, "sigma_V_s": SIGMA, "kB_J_K": KB,
                                "effective_Ic_A": IC, "bias_A": IB, "effective_R_ohm": R,
                                "effective_C_F": C, "mean_voltage_V": VMEAN, "fJ_Hz": FJ,

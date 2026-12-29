@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-#ifndef JOSIM_CAPACITORHISTORY_HPP
-#define JOSIM_CAPACITORHISTORY_HPP
+#ifndef JOSAIC_CAPACITORHISTORY_HPP
+#define JOSAIC_CAPACITORHISTORY_HPP
 
-namespace JoSIM::detail {
+namespace josaic::engine::detail {
 
 // Advance the phase-mode BDF history in the same order in both runtimes.
 template<class History>
@@ -19,6 +19,6 @@ double stamp_phase_capacitor(History& history, double phase) {
     return rhs;
 }
 
-} // namespace JoSIM::detail
+} // namespace josaic::engine::detail
 
 #endif

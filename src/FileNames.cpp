@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/FileNames.hpp"
+#include "FileNames.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -19,7 +19,7 @@
 #endif
 #endif
 
-namespace JoSIM::FileNames {
+namespace josaic::engine::FileNames {
 
 #ifdef _WIN32
 namespace {
@@ -72,4 +72,4 @@ std::string text(const std::filesystem::path& path) { return path.string(); }
 std::vector<std::string> arguments(int argc, const char** argv) { return {argv, argv + argc}; }
 #endif
 
-} // namespace JoSIM::FileNames
+} // namespace josaic::engine::FileNames

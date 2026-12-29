@@ -16,7 +16,7 @@
 #include <stdexcept>
 #include <string>
 
-using JoSIM::detail::NumberText;
+using josaic::engine::detail::NumberText;
 
 std::string scientific(double value) {
     char text[NumberText::longest];

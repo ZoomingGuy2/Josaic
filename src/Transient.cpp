@@ -1,16 +1,16 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Transient.hpp"
+#include "Transient.hpp"
 
-#include "JoSIM/Misc.hpp"
+#include "Misc.hpp"
 
 #include <cmath>
 #include <limits>
 #include <string>
 #include <vector>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 int64_t Transient::simsize() const {
     if (!std::isfinite(tstep_) || tstep_ <= 0.0 || !std::isfinite(tstop_) || tstop_ <= 0.0) {
@@ -45,7 +45,7 @@ void Transient::identify_simulation(std::vector<tokens_t>& controls, Transient& 
         if (i.front().find("TRAN") != std::string::npos) {
             // Set the flag as true
             transFound = true;
-            // UIC is retained as a legacy SPICE token; DST controls JoSIM startup.
+            // UIC is retained as a legacy SPICE token; DST controls the startup.
             while (i.size() > 1 && (i.back() == "DST" || i.back() == "UIC")) {
                 if (i.back() == "DST") { tObj.startup(false); }
                 i.pop_back();

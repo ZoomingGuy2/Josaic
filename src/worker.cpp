@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Persistent single-trial JoSIM worker for the local qCS process pool.
+// Persistent single-trial Josaic worker for the local qCS process pool.
 // Only immutable parsed input / symbolic structure survive between requests.
-#include "JoSIM/Input.hpp"
-#include "JoSIM/Matrix.hpp"
-#include "JoSIM/Output.hpp"
-#include "JoSIM/PhaseEvents.hpp"
-#include "JoSIM/Rng.hpp"
-#include "JoSIM/Simulation.hpp"
-#include "JoSIM/SymbolicCache.hpp"
-#include "JoSIM/Transient.hpp"
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Output.hpp"
+#include "PhaseEvents.hpp"
+#include "Rng.hpp"
+#include "Simulation.hpp"
+#include "SymbolicCache.hpp"
+#include "Transient.hpp"
 #include "JemallocConf.hpp"
 #include <algorithm>
 #include <array>
@@ -27,7 +27,7 @@
 #include <fcntl.h>
 #include <io.h>
 #endif
-using namespace JoSIM;
+using namespace josaic::engine;
 namespace {
 constexpr uint64_t limit=16*1024*1024;
 struct ConfigurationError:std::runtime_error { using std::runtime_error::runtime_error; };
@@ -213,14 +213,14 @@ void run() {
 }
 
 int main() {
-#if defined(JOSIM_HAS_JEMALLOC)
+#if defined(JOSAIC_HAS_JEMALLOC)
     tune_jemalloc_for_peak_rss();
 #endif
 #ifdef _WIN32
     // The protocol uses raw bytes, including newline and EOF values in payloads.
     if (_setmode(_fileno(stdin), _O_BINARY) == -1 ||
         _setmode(_fileno(stdout), _O_BINARY) == -1) {
-        std::cerr << "Could not set binary mode for the JoSIM worker pipes.\n";
+        std::cerr << "Could not set binary mode for the Josaic worker pipes.\n";
         return 1;
     }
 #endif

@@ -1,12 +1,12 @@
 // Copyright (c) 2021 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/IV.hpp"
-#include "JoSIM/FileNames.hpp"
+#include "IV.hpp"
+#include "FileNames.hpp"
 
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Parameters.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
+#include "Parameters.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,7 +16,7 @@
 #include <iostream>
 #include <sstream>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 IV::IV(const Input iObj) {
     for (const auto& i : iObj.controls) {
@@ -25,6 +25,12 @@ IV::IV(const Input iObj) {
 }
 
 void IV::setup_iv(const tokens_t& i, const Input& iObj) {
+    std::string file;
+    auto        curve = calculate(i, iObj, &file);
+    write_iv(curve.points, file);
+}
+
+IV::Curve IV::calculate(const tokens_t& i, const Input& iObj, std::string* file) {
     if (i.size() < 4) { Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, Misc::vector_to_string(i)); }
     // Model can be part of a subcircuit so find subcircuit and model name
     tokens_t t     = Misc::tokenize(i.at(1), ".|");
@@ -78,7 +84,10 @@ void IV::setup_iv(const tokens_t& i, const Input& iObj) {
     if (!path.has_parent_path() && iObj.fileParentPath) {
         path = FileNames::path(iObj.fileParentPath.value()) / path;
     }
-    iObj.ensure_safe_output(FileNames::text(path));
+    if (file) {
+        *file = FileNames::text(path);
+        iObj.ensure_safe_output(*file);
+    }
     // Create an input object for this simulation
     Input ivInp = iObj;
     ivInp.controls.clear();
@@ -128,11 +137,9 @@ void IV::setup_iv(const tokens_t& i, const Input& iObj) {
                   << "; stop (s): " << Misc::precise_to_string(tstop)
                   << "; average start (s): " << Misc::precise_to_string(averageStart) << "\n";
     }
-    ivInp.argAnal = JoSIM::AnalysisType::Voltage;
+    ivInp.argAnal = josaic::engine::AnalysisType::Voltage;
     ivInp.argMin  = true;
-    std::vector<std::pair<double, double>> iv_data;
-    iv_data   = generate_iv(maxC, currentIncrement, ivInp);
-    write_iv(iv_data, FileNames::text(path));
+    return {i.at(1), generate_iv(maxC, currentIncrement, ivInp)};
 }
 
 std::vector<std::pair<double, double>> IV::generate_iv(double maxC, double currentIncrement, Input ivInp) {

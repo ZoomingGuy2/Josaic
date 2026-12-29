@@ -10,7 +10,7 @@ Needs Linux and a build directory of the Makefile generator, in which the test
 has been built from the present sources:
 
     cmake -S . -B build/dev -DCMAKE_BUILD_TYPE=Release
-    cmake --build build/dev --target josim-domain-regression --parallel 4
+    cmake --build build/dev --target josaic-domain-regression --parallel 4
     python3 -B test/domain_faults.py build/dev
 
 The faults quote the code. When it changes, adapt those that are reported as
@@ -202,7 +202,7 @@ class Build:
 
     def __init__(self, directory, target):
         self.directory = directory
-        flags = (directory / "CMakeFiles/josim.dir/flags.make").read_text()
+        flags = (directory / "CMakeFiles/josaic-engine.dir/flags.make").read_text()
         words = [re.search(rf"^{name} = ?(.*)$", flags, re.M).group(1) for name in ("CXX_DEFINES", "CXX_INCLUDES", "CXX_FLAGS")]
         compiler = re.search(r"^CMAKE_CXX_COMPILER:\w+=(.*)$", (directory / "CMakeCache.txt").read_text(), re.M).group(1)
         self.compile = [compiler, *shlex.split(" ".join(words)), "-w", f"-I{SOURCES}"]
@@ -242,8 +242,8 @@ def attempt(build, arguments, limit, file, old, new):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("build", type=pathlib.Path, help="build directory")
-    parser.add_argument("--test", default="josim-domain-regression", metavar="COMMAND",
-                        help='target of the test, and its arguments: "josim-domain-fuzz --count 500"')
+    parser.add_argument("--test", default="josaic-domain-regression", metavar="COMMAND",
+                        help='target of the test, and its arguments: "josaic-domain-fuzz --count 500"')
     parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="faults to try at a time")
     parser.add_argument("--only", type=int, nargs="+", metavar="N", help="numbers of the faults to try")
     parser.add_argument("--limit", type=float, default=120, metavar="SECONDS", help="time for a test, after which it counts as failed")

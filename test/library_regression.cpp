@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include <JoSIM/ProgressBar.hpp>
-#include <JoSIM/Constants.hpp>
-#include <JoSIM/IV.hpp>
-#include <JoSIM/Input.hpp>
-#include <JoSIM/Function.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Model.hpp>
-#include <JoSIM/Output.hpp>
-#include <JoSIM/Rng.hpp>
-#include <JoSIM/Simulation.hpp>
+#include "ProgressBar.hpp"
+#include "Constants.hpp"
+#include "IV.hpp"
+#include "Input.hpp"
+#include "Function.hpp"
+#include "Matrix.hpp"
+#include "Model.hpp"
+#include "Output.hpp"
+#include "Rng.hpp"
+#include "Simulation.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -25,8 +25,8 @@
 #include <string>
 
 namespace {
-JoSIM::Input input() {
-    JoSIM::Input result(JoSIM::AnalysisType::Voltage, 0, true);
+josaic::engine::Input input() {
+    josaic::engine::Input result(josaic::engine::AnalysisType::Voltage, 0, true);
     result.transSim.tstep(1e-12);
     result.transSim.tstop(5e-12);
     result.transSim.startup(false);
@@ -47,9 +47,9 @@ void valid_simulation() {
     auto run = input();
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                              {{"R1", "N", "0", "1K"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
-    JoSIM::Simulation simulation(run, matrix);
+    josaic::engine::Simulation simulation(run, matrix);
     const double voltage = simulation.results.xVector.at(matrix.nm.at("N")).value().back();
     if (!std::isfinite(voltage) || std::abs(voltage - 1.0) > 1e-12) {
         throw std::runtime_error("A simulation failed after recovering from an error");
@@ -61,12 +61,12 @@ void incremental_matrix_values() {
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                              {{"L1", "N", "M", "1N", "ALPHA=1E4"}, std::nullopt},
                              {{"R1", "M", "0", "1K"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
     const auto pattern = matrix.ci;
     const auto rows = matrix.rp;
     const auto index = matrix.components.inductorIndices.at(0);
-    auto& inductor = std::get<JoSIM::Inductor>(matrix.components.devices[index]);
+    auto& inductor = std::get<josaic::engine::Inductor>(matrix.components.devices[index]);
     for (double current : {0.0, .01, -.02, .1, 0.0}) {
         inductor.linearize(current, run.transSim.tstep());
         const auto local = inductor.self_coefficient_index();
@@ -96,7 +96,7 @@ void output_flush_failure() {
         int_type overflow(int_type value) override { return traits_type::not_eof(value); }
         int sync() override { return -1; }
     } buffer;
-    JoSIM::Output output;
+    josaic::engine::Output output;
     output.traces.emplace_back("time");
     output.traces.back().data_ = {0.0};
     output.traces.emplace_back("V(N)");
@@ -121,19 +121,19 @@ void nonfinite_derived_output() {
                                  {{"V2", "NN", "0", "DC", "-" + amplitude}, std::nullopt},
                                  {{"R1", "NP", "0", "1K"}, std::nullopt},
                                  {{"R2", "NN", "0", "1K"}, std::nullopt}};
-        JoSIM::Matrix matrix;
+        josaic::engine::Matrix matrix;
         matrix.create_matrix(run);
-        JoSIM::Simulation simulation(run, matrix);
+        josaic::engine::Simulation simulation(run, matrix);
         run.controls = {{"PRINT", phase ? "P(NP)" : "V(NP,NN)"}};
-        JoSIM::find_relevant_traces(run, matrix);
-        JoSIM::Output output;
+        josaic::engine::find_relevant_traces(run, matrix);
+        josaic::engine::Output output;
         must_throw([&] { output.write_output(run, matrix, simulation); }, "Non-finite output sample");
     }
 }
 
 void progress_worker_lifetime() {
     for (bool explicit_stop : {false, true}) {
-        JoSIM::ProgressBar bar;
+        josaic::engine::ProgressBar bar;
         bar.set_total(1);
         bar.set_bar_width(1);
         bar.create_thread();
@@ -148,17 +148,17 @@ void progress_worker_lifetime() {
 }
 
 void inductor_timestep_stamp() {
-    for (auto mode : {JoSIM::AnalysisType::Voltage, JoSIM::AnalysisType::Phase}) {
-        for (auto nodes : {JoSIM::NodeConfig::GND, JoSIM::NodeConfig::POSGND,
-                           JoSIM::NodeConfig::GNDNEG, JoSIM::NodeConfig::POSNEG}) {
+    for (auto mode : {josaic::engine::AnalysisType::Voltage, josaic::engine::AnalysisType::Phase}) {
+        for (auto nodes : {josaic::engine::NodeConfig::GND, josaic::engine::NodeConfig::POSGND,
+                           josaic::engine::NodeConfig::GNDNEG, josaic::engine::NodeConfig::POSNEG}) {
             auto run = input();
             run.argAnal = mode;
-            JoSIM::nodemap map{{"A", 0}, {"B", 1}};
-            JoSIM::nodeconnections connections(2);
+            josaic::engine::nodemap map{{"A", 0}, {"B", 1}};
+            josaic::engine::nodeconnections connections(2);
             std::unordered_set<std::string> labels;
-            JoSIM::Spread spread;
+            josaic::engine::Spread spread;
             int64_t current = 2;
-            JoSIM::Inductor inductor({{"L1", "A", "B", "1N"}, std::nullopt},
+            josaic::engine::Inductor inductor({{"L1", "A", "B", "1N"}, std::nullopt},
                 nodes, map, labels, connections, run, spread, current);
             inductor.add_mutualInductance(2e-10, mode, 1e-12, 3);
             inductor.add_mutualInductance(-3e-10, mode, 1e-12, 4);
@@ -169,9 +169,9 @@ void inductor_timestep_stamp() {
                 double expected = original[k];
                 if (inductor.matrixInfo.columnIndex_.at(k) >= 2) {
                     const double inductance[] = {1e-9, 2e-10, -3e-10};
-                    expected = mode == JoSIM::AnalysisType::Voltage
+                    expected = mode == josaic::engine::AnalysisType::Voltage
                         ? -1.5 * inductance[coefficient] / 5e-13
-                        : -inductance[coefficient] / JoSIM::Constants::SIGMA;
+                        : -inductance[coefficient] / josaic::engine::Constants::SIGMA;
                     ++coefficient;
                 }
                 if (std::abs(inductor.matrixInfo.nonZeros_.at(k) - expected)
@@ -190,32 +190,32 @@ void inductor_timestep_stamp() {
 void missing_model() {
     auto run = input();
     run.controls = {{"IV", "MISSING", "100U", "unused-iv-output.csv"}};
-    must_throw([&] { JoSIM::IV iv(run); }, "requested model was not found");
+    must_throw([&] { josaic::engine::IV iv(run); }, "requested model was not found");
 }
 
 void singular_matrix() {
     auto run = input();
     // A resistor with neither terminal grounded has an undetermined common mode.
     run.netlist.expNetlist = {{{"R1", "A", "B", "1K"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
-    must_throw([&] { JoSIM::Simulation simulation(run, matrix); }, "Matrix is singular");
+    must_throw([&] { josaic::engine::Simulation simulation(run, matrix); }, "Matrix is singular");
 }
 
 void invalid_matrix() {
     auto run = input();
-    JoSIM::Matrix matrix;
-    must_throw([&] { JoSIM::Simulation simulation(run, matrix); }, "Invalid sparse matrix");
+    josaic::engine::Matrix matrix;
+    must_throw([&] { josaic::engine::Simulation simulation(run, matrix); }, "Invalid sparse matrix");
     matrix.rp = {0, 2};
     matrix.ci = {0};
     matrix.nz = {1};
     matrix.branchIndex = 1;
-    must_throw([&] { JoSIM::Simulation simulation(run, matrix); }, "Invalid sparse matrix");
+    must_throw([&] { josaic::engine::Simulation simulation(run, matrix); }, "Invalid sparse matrix");
     for (int corruption = 0; corruption < 6; ++corruption) {
         auto valid = input();
         valid.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                                    {{"R1", "N", "0", "1K"}, std::nullopt}};
-        JoSIM::Matrix damaged;
+        josaic::engine::Matrix damaged;
         damaged.create_matrix(valid);
         switch (corruption) {
             case 0: damaged.rp.at(1) = -1; break;
@@ -225,7 +225,7 @@ void invalid_matrix() {
             case 4: damaged.nz.front() = std::numeric_limits<double>::quiet_NaN(); break;
             case 5: damaged.nz.front() = std::numeric_limits<double>::infinity(); break;
         }
-        must_throw([&] { JoSIM::Simulation simulation(valid, damaged); }, "Invalid sparse matrix");
+        must_throw([&] { josaic::engine::Simulation simulation(valid, damaged); }, "Invalid sparse matrix");
     }
 }
 
@@ -235,17 +235,17 @@ void result_storage_limit() {
     run.transSim.tstop(8e18);
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                              {{"R1", "N", "0", "1K"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
     // N fits int64 but exceeds any supported vector<double>::max_size().
     // This fails before allocation; it does not induce real memory pressure.
-    must_throw([&] { JoSIM::Simulation simulation(run, matrix); }, "Cannot allocate transient result storage");
+    must_throw([&] { josaic::engine::Simulation simulation(run, matrix); }, "Cannot allocate transient result storage");
 }
 
 void cli_values() {
-    const char* argv[] = {"josim", "--minimal=1", "--analysis=0", "--verbose=2", "example.cir"};
-    auto options = JoSIM::CliOptions::parse(5, argv);
-    if (!options.minimal || options.analysis_type != JoSIM::AnalysisType::Voltage || options.verbose != 2
+    const char* argv[] = {"josaic", "--minimal=1", "--analysis=0", "--verbose=2", "example.cir"};
+    auto options = josaic::engine::CliOptions::parse(5, argv);
+    if (!options.minimal || options.analysis_type != josaic::engine::AnalysisType::Voltage || options.verbose != 2
         || options.cir_file_name.value_or("") != "example.cir") {
         throw std::runtime_error("CLI long-option values were lost");
     }
@@ -272,7 +272,7 @@ void invalid_transient() {
     must_throw([&] { run.transSim.validate_output(); }, "Print step");
     run.netlist.expNetlist = {{{"R1", "N", "0", "1K"}, std::nullopt}};
     run.transSim.tstep(0.0);
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     must_throw([&] { matrix.create_matrix(run); }, "Invalid transient analysis");
 }
 
@@ -281,20 +281,20 @@ void capacitor_ic_requires_dst() {
     run.transSim.startup(true);
     run.netlist.expNetlist = {{{"R1", "N", "0", "10"}, std::nullopt},
                              {{"C1", "N", "0", "1P", "IC=1M"}, std::nullopt}};
-    must_throw([&] { JoSIM::Matrix matrix; matrix.create_matrix(run); }, "capacitor IC requires .TRAN ... DST");
+    must_throw([&] { josaic::engine::Matrix matrix; matrix.create_matrix(run); }, "capacitor IC requires .TRAN ... DST");
 }
 
 void invalid_models() {
-    const auto rejects = [](JoSIM::Model model, const std::string& diagnostic, const JoSIM::tokens_t& attributes = {}) {
+    const auto rejects = [](josaic::engine::Model model, const std::string& diagnostic, const josaic::engine::tokens_t& attributes = {}) {
         auto run = input();
         model.modelName("JM");
         run.netlist.models_new.emplace_back(model, std::nullopt);
-        JoSIM::tokens_t junction{"B1", "N", "0", "JM"};
+        josaic::engine::tokens_t junction{"B1", "N", "0", "JM"};
         junction.insert(junction.end(), attributes.begin(), attributes.end());
         run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "0"}, std::nullopt}, {junction, std::nullopt}};
-        must_throw([&] { JoSIM::Matrix matrix; matrix.create_matrix(run); }, diagnostic);
+        must_throw([&] { josaic::engine::Matrix matrix; matrix.create_matrix(run); }, diagnostic);
     };
-    JoSIM::Model model;
+    josaic::engine::Model model;
     model.rtype(3); rejects(model, "RTYPE");
     model = {}; model.d(2); rejects(model, "D must");
     model = {}; model.c(-1e-12); rejects(model, "CAP");
@@ -307,31 +307,31 @@ void invalid_models() {
 
 void beta_c_models() {
     const auto parse = [](const std::string& fields) {
-        JoSIM::vector_pair_t<JoSIM::Model, JoSIM::string_o> models;
-        JoSIM::Model::parse_model({{".MODEL", "JM", "JJ(" + fields + ")"}, std::nullopt}, models, {});
+        josaic::engine::vector_pair_t<josaic::engine::Model, josaic::engine::string_o> models;
+        josaic::engine::Model::parse_model({{".MODEL", "JM", "JJ(" + fields + ")"}, std::nullopt}, models, {});
         return models.front().first;
     };
-    const auto check_resistance = [](const JoSIM::Model& model, double expected) {
+    const auto check_resistance = [](const josaic::engine::Model& model, double expected) {
         if (!std::isfinite(model.rn()) || std::abs(model.rn() / expected - 1) > 1e-12) {
             throw std::runtime_error("BETA_C produced the wrong resistance");
         }
     };
-    const double expected = std::sqrt(JoSIM::Constants::SIGMA / (1e-6 * 1e-13));
+    const double expected = std::sqrt(josaic::engine::Constants::SIGMA / (1e-6 * 1e-13));
     check_resistance(parse("RTYPE=0 IC=1U CAP=0.1P BETA_C=1"), expected);
     check_resistance(parse("beta_c = 1, c = 0.1P, icrit = 1U, rtype = 0"), expected);
     check_resistance(parse("RTYPE=0 BETA_C=1"),
-                     std::sqrt(JoSIM::Constants::SIGMA / (1e-3 * 2.5e-12)));
+                     std::sqrt(josaic::engine::Constants::SIGMA / (1e-3 * 2.5e-12)));
     // A finite result must survive intermediate products outside double range.
     check_resistance(parse("RTYPE=0 BETA_C=1E300 IC=1E150 CAP=1E150"),
-                     std::sqrt(JoSIM::Constants::SIGMA));
+                     std::sqrt(josaic::engine::Constants::SIGMA));
     check_resistance(parse("RTYPE=0 BETA_C=1E-300 IC=1E-150 CAP=1E-150"),
-                     std::sqrt(JoSIM::Constants::SIGMA));
+                     std::sqrt(josaic::engine::Constants::SIGMA));
 
-    JoSIM::param_map params;
-    JoSIM::create_parameter({".PARAM", "BETA=2", "CRIT=1U", "CAPVAL=0.1P"}, params, "CELL");
-    JoSIM::parse_parameters(params);
-    JoSIM::vector_pair_t<JoSIM::Model, JoSIM::string_o> models;
-    JoSIM::Model::parse_model({{".MODEL", "JM", "JJ(RTYPE=0 IC=CRIT CAP=CAPVAL BETA_C={BETA/2})"}, "CELL"},
+    josaic::engine::param_map params;
+    josaic::engine::create_parameter({".PARAM", "BETA=2", "CRIT=1U", "CAPVAL=0.1P"}, params, "CELL");
+    josaic::engine::parse_parameters(params);
+    josaic::engine::vector_pair_t<josaic::engine::Model, josaic::engine::string_o> models;
+    josaic::engine::Model::parse_model({{".MODEL", "JM", "JJ(RTYPE=0 IC=CRIT CAP=CAPVAL BETA_C={BETA/2})"}, "CELL"},
                              models, params);
     check_resistance(models.front().first, expected);
 
@@ -364,9 +364,9 @@ void unrequested_source_history() {
     auto run = input();
     run.netlist.expNetlist = {{{"I1", "0", "N", "NOISE(1P", "0", "1P)"}, std::nullopt},
                              {{"R1", "N", "0", "10"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
-    JoSIM::Simulation simulation(run, matrix);
+    josaic::engine::Simulation simulation(run, matrix);
     if (!simulation.results.sourceCurrents.empty()) {
         throw std::runtime_error("Unrequested source histories were retained");
     }
@@ -377,9 +377,9 @@ void nonlinear_inductor_models() {
                           double flux, double differential) {
         auto run = input();
         run.netlist.expNetlist = {{{"L1", "N", "0", value, "ALPHA=" + alpha}, std::nullopt}};
-        JoSIM::Matrix matrix;
+        josaic::engine::Matrix matrix;
         matrix.create_matrix(run);
-        const auto& device = std::get<JoSIM::Inductor>(matrix.components.devices.front());
+        const auto& device = std::get<josaic::engine::Inductor>(matrix.components.devices.front());
         const double actualFlux = device.flux(current), actualDifferential = device.differential_inductance(current);
         if (!std::isfinite(actualFlux) || !std::isfinite(actualDifferential)
             || std::abs(actualFlux / flux - 1) > 1e-13
@@ -408,12 +408,12 @@ void output_in_another_number_format() {
     auto run = input();
     run.argMin = false;
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "2"}, std::nullopt}, {{"R1", "N", "0", "3"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
     run.controls = {{"PRINT", "V(N)"}, {"PRINT", "I(R1)"}};
-    JoSIM::find_relevant_traces(run, matrix);
+    josaic::engine::find_relevant_traces(run, matrix);
     run.argMin = true;
-    JoSIM::Simulation simulation(run, matrix);
+    josaic::engine::Simulation simulation(run, matrix);
     run.argMin = false;
     const std::locale usual = std::locale::classic(), other(usual, new Point);
     for (const std::string name : {"library-output.csv", "library-output.dat", "library-output.raw", ""}) {
@@ -427,7 +427,7 @@ void output_in_another_number_format() {
                 std::locale::global(changed ? other : usual);
                 std::cout.imbue(changed ? other : usual);
                 std::cout.rdbuf(shown.rdbuf());
-                JoSIM::Output output(run, matrix, simulation);
+                josaic::engine::Output output(run, matrix, simulation);
             }
             std::istringstream printed(shown.str());
             std::ifstream file(name);
@@ -449,16 +449,16 @@ void output_in_another_number_format() {
 
 void default_phase_history_for_postprocessing() {
     auto run = input();
-    run.argAnal = JoSIM::AnalysisType::Phase;
+    run.argAnal = josaic::engine::AnalysisType::Phase;
     run.transSim.startup(true);
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                              {{"R1", "N", "0", "10"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
-    JoSIM::Simulation simulation(run, matrix);
+    josaic::engine::Simulation simulation(run, matrix);
     run.controls = {{"PRINT", "V(N)"}};
-    JoSIM::find_relevant_traces(run, matrix);
-    JoSIM::Output output(run, matrix, simulation);
+    josaic::engine::find_relevant_traces(run, matrix);
+    josaic::engine::Output output(run, matrix, simulation);
     for (double voltage : output.traces.at(1).data_) {
         if (std::abs(voltage - 1.0) > 1e-10) {
             throw std::runtime_error("Default results lost the phase history required for postprocessing");
@@ -471,17 +471,17 @@ void default_voltage_history_for_postprocessing() {
     run.transSim.startup(true);
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                              {{"R1", "N", "0", "10"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
-    JoSIM::Simulation simulation(run, matrix);
+    josaic::engine::Simulation simulation(run, matrix);
     run.controls = {{"PRINT", "P(N)"}};
-    JoSIM::find_relevant_traces(run, matrix);
-    JoSIM::Output output;
+    josaic::engine::find_relevant_traces(run, matrix);
+    josaic::engine::Output output;
     output.write_output(run, matrix, simulation);
-    run.argAnal = JoSIM::AnalysisType::Phase;
-    JoSIM::Matrix phase_matrix;
+    run.argAnal = josaic::engine::AnalysisType::Phase;
+    josaic::engine::Matrix phase_matrix;
     phase_matrix.create_matrix(run);
-    JoSIM::Simulation phase_simulation(run, phase_matrix);
+    josaic::engine::Simulation phase_simulation(run, phase_matrix);
     const auto& reference = *phase_simulation.results.xVector.at(phase_matrix.nm.at("N"));
     if (output.traces.at(1).data_.size() != reference.size()) {
         throw std::runtime_error("Deferred phase output changed its time grid");
@@ -494,10 +494,10 @@ void default_voltage_history_for_postprocessing() {
     auto selected = input();
     selected.netlist.expNetlist = run.netlist.expNetlist;
     selected.controls = {{"PRINT", "V(N)"}};
-    JoSIM::Matrix selected_matrix;
+    josaic::engine::Matrix selected_matrix;
     selected_matrix.create_matrix(selected);
-    JoSIM::find_relevant_traces(selected, selected_matrix);
-    JoSIM::Simulation selected_simulation(selected, selected_matrix);
+    josaic::engine::find_relevant_traces(selected, selected_matrix);
+    josaic::engine::Simulation selected_simulation(selected, selected_matrix);
     if (!selected_simulation.results.phaseBefore.empty()) {
         throw std::runtime_error("Unrequested converted phase history was retained");
     }
@@ -511,21 +511,21 @@ void scoped_and_legacy_expansion() {
         auto& cell = run.netlist.subcircuits["CELL"];
         cell.io = {"IN", "RET"};
         cell.lines = {{{"R1", "IN", "RET", "RES"}, "CELL"}};
-        JoSIM::create_parameter({".PARAM", scoped ? "RES=5" : "RES=12"}, run.parameters, "CELL");
+        josaic::engine::create_parameter({".PARAM", scoped ? "RES=5" : "RES=12"}, run.parameters, "CELL");
         if (scoped) {
-            JoSIM::create_parameter({".PARAM", "RES=6"}, run.parameters);
+            josaic::engine::create_parameter({".PARAM", "RES=6"}, run.parameters);
             run.netlist.maindesign[0].push_back("RES={RES*2}");
             run.netlist.expand_maindesign(run.parameters);
-            JoSIM::update_parameters(run.parameters);
+            josaic::engine::update_parameters(run.parameters);
         }
         else {
-            JoSIM::parse_parameters(run.parameters);
+            josaic::engine::parse_parameters(run.parameters);
             run.netlist.expand_subcircuits();
             run.netlist.expand_maindesign();
         }
-        JoSIM::Matrix matrix;
+        josaic::engine::Matrix matrix;
         matrix.create_matrix(run);
-        JoSIM::Simulation simulation(run, matrix);
+        josaic::engine::Simulation simulation(run, matrix);
         for (double voltage : *simulation.results.xVector.at(matrix.nm.at("N"))) {
             if (std::abs(voltage - 12) > 1e-11) { throw std::runtime_error("Library expansion lost local parameters"); }
         }
@@ -536,27 +536,27 @@ void scoped_and_legacy_expansion() {
     auto& cell = run.netlist.subcircuits["CELL"];
     cell.io = {"IN", "RET"};
     cell.lines = {{{"R1", "IN", "RET", "RES"}, "CELL"}};
-    JoSIM::create_parameter({".PARAM", "RES=UNKNOWN"}, run.parameters, "CELL");
+    josaic::engine::create_parameter({".PARAM", "RES=UNKNOWN"}, run.parameters, "CELL");
     must_throw([&] { run.netlist.expand_maindesign(run.parameters); }, "RES |X1");
 }
 void function_deep_copy() {
     auto run = input();
     run.transSim.tstop(100e-12);
-    JoSIM::Function original;
+    josaic::engine::Function original;
     original.parse_function("PNOISE(1 1 0 1p 100p 8)", run, std::nullopt);
-    JoSIM::Function copied(original);
-    JoSIM::Function assigned;
+    josaic::engine::Function copied(original);
+    josaic::engine::Function assigned;
     assigned = original;
     for (double time : {2e-12, 6e-12}) {
-        JoSIM::Rng::start_run(123);
+        josaic::engine::Rng::start_run(123);
         const double first = copied.value(time);
-        JoSIM::Rng::start_run(123);
+        josaic::engine::Rng::start_run(123);
         const double second = assigned.value(time);
         if (std::abs(first - second) > 1e-12 * (1 + std::abs(first))) {
             throw std::runtime_error("Function copy does not preserve independent PNOISE state");
         }
     }
-    JoSIM::Function direct;
+    josaic::engine::Function direct;
     direct.ampValues({1.0, 2.0});
     if (direct.ampValues().size() != 2 || direct.ampValues().at(1) != 2.0) {
         throw std::runtime_error("Function amplitude setter changed semantics");
@@ -565,15 +565,15 @@ void function_deep_copy() {
 
 void release_output_history() {
     auto run = input();
-    run.argAnal = JoSIM::AnalysisType::Phase;
+    run.argAnal = josaic::engine::AnalysisType::Phase;
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                              {{"R1", "N", "0", "10"}, std::nullopt}};
-    JoSIM::Matrix matrix;
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
-    JoSIM::Simulation simulation(run, matrix);
+    josaic::engine::Simulation simulation(run, matrix);
     run.controls = {{"PRINT", "V(N)"}};
-    JoSIM::find_relevant_traces(run, matrix);
-    JoSIM::Output output;
+    josaic::engine::find_relevant_traces(run, matrix);
+    josaic::engine::Output output;
     output.write_output(run, matrix, simulation, true);
     if (output.traces.size() != 2 || output.traces.at(1).data_.empty()) {
         throw std::runtime_error("Released output history lost its trace");
@@ -587,7 +587,7 @@ void release_output_history() {
 
 int main(int argc, char** argv) {
     try {
-        JoSIM::Rng::start_run(123);
+        josaic::engine::Rng::start_run(123);
         const std::string selected = argc > 1 ? argv[1] : "all";
         if (selected == "all" || selected == "model" || selected == "beta") { beta_c_models(); }
         if (selected == "all" || selected == "nonlinear") { nonlinear_inductor_models(); }

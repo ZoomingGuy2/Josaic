@@ -3,7 +3,7 @@
 
 #include "DomainPlan.hpp"
 
-#include "JoSIM/Constants.hpp"
+#include "Constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +13,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 namespace {
 
 // ---- cutting: merge small parts greedily as long as that makes a step cheaper
@@ -781,4 +781,4 @@ void keep_currents(Plan& plan, int group) {
     g.layout = &layout_of(plan, g.key());
 }
 
-} // namespace JoSIM::domains
+} // namespace josaic::engine::domains

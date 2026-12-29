@@ -175,7 +175,7 @@ def source_identity(source, revision):
 
 def jemalloc_source(source, dependencies):
     registry = (source / "cmake/dependency_sources.cmake").read_text()
-    checksum = re.search(r'set\(JOSIM_JEMALLOC_SHA256 "([0-9a-f]{64})"\)', registry)
+    checksum = re.search(r'set\(JOSAIC_JEMALLOC_SHA256 "([0-9a-f]{64})"\)', registry)
     if not checksum:
         raise RuntimeError("Missing jemalloc source checksum")
     path = dependencies / ("JEMALLOC-" + checksum.group(1))
@@ -187,9 +187,9 @@ def jemalloc_source(source, dependencies):
 def build_jemalloc(source, dependencies, build, target, parallel):
     """Build a self-contained jemalloc and return (link_library, runtime_library, linkage)."""
     if target["system"] == "Windows":
-        supplied = os.environ.get("JOSIM_JEMALLOC_LIBRARY")
+        supplied = os.environ.get("JOSAIC_JEMALLOC_LIBRARY")
         if not supplied:
-            raise RuntimeError("Windows release builds require JOSIM_JEMALLOC_LIBRARY")
+            raise RuntimeError("Windows release builds require JOSAIC_JEMALLOC_LIBRARY")
         library = pathlib.Path(supplied).resolve()
         if not library.is_file():
             raise RuntimeError("JEMALLOC_LIBRARY does not exist: " + str(library))
@@ -323,20 +323,20 @@ def main():
     cmake = shutil.which("cmake")
     if not cmake:
         raise RuntimeError("CMake is required")
-    command([cmake, "-DJOSIM_DEPENDENCY_DIR=" + str(deps), "-P", source / "cmake/prepare_dependencies.cmake"],
+    command([cmake, "-DJOSAIC_DEPENDENCY_DIR=" + str(deps), "-P", source / "cmake/prepare_dependencies.cmake"],
             log=build / "dependencies.log")
     jemalloc_library, jemalloc_runtime, jemalloc_linkage = build_jemalloc(
         source, deps, build, target, args.parallel)
     configure = [cmake, "-S", source, "-B", build, "-C", deps / "sources.cmake",
                  "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF", "-DUSING_OPENMP=OFF", "-DBUILD_TESTING=ON",
                  "-DMAKING_STATIC_BUILD=" + ("OFF" if target["system"] == "Darwin" else "ON"),
-                 "-DJOSIM_SOURCE_REVISION=" + identity["revision"],
-                 "-DJOSIM_USE_JEMALLOC=ON", "-DJEMALLOC_LIBRARY=" + str(jemalloc_library)]
+                 "-DJOSAIC_SOURCE_REVISION=" + identity["revision"],
+                 "-DJOSAIC_USE_JEMALLOC=ON", "-DJEMALLOC_LIBRARY=" + str(jemalloc_library)]
     if jemalloc_runtime is not None:
-        configure += ["-DJOSIM_BUNDLE_JEMALLOC=ON",
-                      "-DJOSIM_JEMALLOC_RUNTIME_LIBRARY=" + str(jemalloc_runtime)]
+        configure += ["-DJOSAIC_BUNDLE_JEMALLOC=ON",
+                      "-DJOSAIC_JEMALLOC_RUNTIME_LIBRARY=" + str(jemalloc_runtime)]
     if release_version is not None:
-        configure += ["-DJOSIM_VERSION_LABEL=" + release_version]
+        configure += ["-DJOSAIC_VERSION_LABEL=" + release_version]
     if args.generator:
         configure += ["-G", args.generator]
     if args.toolset:
@@ -388,8 +388,8 @@ def main():
             label += ".dirty"
     registry = (source / "cmake/dependency_sources.cmake").read_text()
     dependencies = {}
-    for name, url in re.findall(r'set\(JOSIM_(\w+)_URL "([^"]+)"\)', registry):
-        checksum = re.search(r'set\(JOSIM_' + name + r'_SHA256 "([0-9a-f]{64})"\)', registry)
+    for name, url in re.findall(r'set\(JOSAIC_(\w+)_URL "([^"]+)"\)', registry):
+        checksum = re.search(r'set\(JOSAIC_' + name + r'_SHA256 "([0-9a-f]{64})"\)', registry)
         if not checksum:
             raise RuntimeError("Missing dependency checksum: " + name)
         dependencies[name] = {"url": url, "sha256": checksum.group(1)}
