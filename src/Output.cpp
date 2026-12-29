@@ -1,18 +1,18 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Output.hpp"
-#include "JoSIM/FileNames.hpp"
+#include "Output.hpp"
+#include "FileNames.hpp"
 #include "NumberText.hpp"
 #include "OutputSamples.hpp"
 
-#include "JoSIM/AnalysisType.hpp"
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/FileOutputType.hpp"
-#include "JoSIM/Input.hpp"
-#include "JoSIM/ProgressBar.hpp"
-#include "JoSIM/Simulation.hpp"
+#include "AnalysisType.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "FileOutputType.hpp"
+#include "Input.hpp"
+#include "ProgressBar.hpp"
+#include "Simulation.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -26,8 +26,9 @@
 #include <iterator>
 #include <limits>
 #include <locale>
+#include <mutex>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 // Writes numbers with the same characters as a stream in the classic locale, but does not consult the locale for each.
@@ -65,27 +66,17 @@ Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj, bool releaseHistory)
     // Write the output in type agnostic format
     write_output(iObj, mObj, sObj, releaseHistory);
     // Format the output into the relevant type
-    if (iObj.cli_output_file) {
-        if (iObj.cli_output_file.value().type() == FileOutputType::Csv) {
-            format_csv_or_dat(iObj.cli_output_file.value().name(), ',', iObj.argMin);
-        } else if (iObj.cli_output_file.value().type() == FileOutputType::Dat) {
-            format_csv_or_dat(iObj.cli_output_file.value().name(), ' ', iObj.argMin);
-        } else if (iObj.cli_output_file.value().type() == FileOutputType::Raw) {
-            format_raw(iObj.cli_output_file.value().name(), iObj.argMin);
-        }
-    }
-    if (!iObj.output_files.empty()) {
-        for (auto i = 0; i < iObj.output_files.size(); ++i) {
-            if (iObj.output_files.at(i).type() == FileOutputType::Csv) {
-                format_csv_or_dat(iObj.output_files.at(i).name(), ',', iObj.argMin, i);
-            } else if (iObj.output_files.at(i).type() == FileOutputType::Dat) {
-                format_csv_or_dat(iObj.output_files.at(i).name(), ' ', iObj.argMin, i);
-            } else if (iObj.output_files.at(i).type() == FileOutputType::Raw) {
-                format_raw(iObj.output_files.at(i).name(), iObj.argMin, i);
-            }
-        }
-    }
+    if (iObj.cli_output_file) { write_file(iObj.cli_output_file.value(), iObj.argMin); }
+    for (size_t i = 0; i < iObj.output_files.size(); ++i) { write_file(iObj.output_files[i], iObj.argMin, static_cast<int64_t>(i)); }
     if (!iObj.cli_output_file && iObj.output_files.empty()) { format_cout(iObj.argMin); }
+}
+
+void Output::write_file(const OutputFile& file, bool argmin, int64_t fIndex) const {
+    switch (file.type()) {
+        case FileOutputType::Csv: format_csv_or_dat(file.name(), ',', argmin, fIndex); break;
+        case FileOutputType::Dat: format_csv_or_dat(file.name(), ' ', argmin, fIndex); break;
+        case FileOutputType::Raw: format_raw(file.name(), argmin, fIndex); break;
+    }
 }
 
 void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj) {
@@ -460,7 +451,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
     }
 }
 
-void Output::format_csv_or_dat(const std::string& filename, const char& delimiter, bool argmin, int64_t fIndex) {
+void Output::format_csv_or_dat(const std::string& filename, const char& delimiter, bool argmin, int64_t fIndex) const {
     std::vector<int64_t> tIndices = {0};
     for (auto i = 1; i < traces.size(); ++i) {
         if (traces.at(i).fileIndex == fIndex || fIndex == -1) { tIndices.emplace_back(i); }
@@ -512,7 +503,7 @@ void Output::format_csv_or_dat(const std::string& filename, const char& delimite
 }
 
 // Writes the output to a standard spice raw file
-void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex) {
+void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex) const {
     std::vector<int64_t> tIndices = {0};
     for (auto i = 1; i < traces.size(); ++i) {
         if (traces.at(i).fileIndex == fIndex || fIndex == -1) { tIndices.emplace_back(i); }
@@ -529,8 +520,13 @@ void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex
         if (!traces.empty()) {
             // Write the rawfile preamble
             outfile << "Title: " << std::quoted(FileNames::text(FileNames::path(filename).stem())) << "\n";
-            std::time_t result = std::time(nullptr);
-            outfile << "Date: " << std::asctime(std::localtime(&result));
+            {
+                // Both functions keep their result in one place for all threads.
+                static std::mutex guard;
+                const std::lock_guard<std::mutex> lock(guard);
+                std::time_t result = std::time(nullptr);
+                outfile << "Date: " << std::asctime(std::localtime(&result));
+            }
             outfile << "Plotname: Transient Analysis\n";
             outfile << "Flags: real\n";
             outfile << "No. Variables: " << tIndices.size() << "\n";

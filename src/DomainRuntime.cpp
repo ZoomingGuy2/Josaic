@@ -16,10 +16,10 @@
 #include "DomainNoise.hpp"
 #include "DomainPlan.hpp"
 #include "DomainTeam.hpp"
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/ProgressBar.hpp"
-#include "JoSIM/Rng.hpp"
-#include "JoSIM/Simulation.hpp"
+#include "Constants.hpp"
+#include "ProgressBar.hpp"
+#include "Rng.hpp"
+#include "Simulation.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -33,10 +33,10 @@
 #include <numeric>
 #include <tuple>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
-#ifdef JOSIM_DOMAIN_ENGINE
-namespace JoSIM::domains {
+#ifdef JOSAIC_DOMAIN_ENGINE
+namespace josaic::engine::domains {
 namespace {
 
 constexpr size_t padded(size_t count) { return (count + 7) & ~size_t(7); }
@@ -1703,14 +1703,14 @@ class Engine {
 };
 
 } // namespace
-} // namespace JoSIM::domains
-#endif // JOSIM_DOMAIN_ENGINE
+} // namespace josaic::engine::domains
+#endif // JOSAIC_DOMAIN_ENGINE
 
 Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
     statistics_.domains = 0;
     if (!options_.domains || options_.referenceMode || atyp_ != AnalysisType::Phase) { return DomainRun::NotUsed; }
     const auto declined = [&](std::string why) { statistics_.domainsDeclined = std::move(why); return DomainRun::NotUsed; };
-#ifdef JOSIM_DOMAIN_ENGINE
+#ifdef JOSAIC_DOMAIN_ENGINE
     if (!domains::processor_suits()) { return declined("needs a CPU with AVX2 and FMA"); }
     // Voltages follow from differences of phases here, and their rounding errors grow with 1 / step^2.
     if (stepSize_ < 0.999e-15) { return declined("a time step below 1 fs"); }

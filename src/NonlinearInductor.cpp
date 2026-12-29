@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Simulation.hpp"
-#include "JoSIM/Constants.hpp"
+#include "Simulation.hpp"
+#include "Constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 void Matrix::validate_inductor_coupling() const {
     const auto& devices = components.devices;

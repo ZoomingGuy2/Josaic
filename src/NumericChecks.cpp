@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/NumericChecks.hpp"
+#include "NumericChecks.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 #include "CpuFeatures.hpp"
-#if defined(JOSIM_X86) && (defined(__GNUC__) || defined(__clang__))
-#define JOSIM_X86_PACKED_CHECK 1
+#if defined(JOSAIC_X86) && (defined(__GNUC__) || defined(__clang__))
+#define JOSAIC_X86_PACKED_CHECK 1
 #endif
 
 namespace {
@@ -18,7 +18,7 @@ bool bounded_scalar(const double* values, size_t count, double limit) {
     return true;
 }
 
-#ifdef JOSIM_X86_PACKED_CHECK
+#ifdef JOSAIC_X86_PACKED_CHECK
 __attribute__((target("avx")))
 bool bounded_avx(const double* values,size_t count,double limit) {
     const auto sign=_mm256_set1_pd(-0.0);
@@ -41,10 +41,10 @@ bool bounded_avx(const double* values,size_t count,double limit) {
 #endif
 }
 
-bool JoSIM::detail::bounded_values(const double* values,size_t count,double limit) {
+bool josaic::engine::detail::bounded_values(const double* values,size_t count,double limit) {
     if(count==0) { return true; }
     limit = std::min(limit, std::numeric_limits<double>::max());
-#ifdef JOSIM_X86_PACKED_CHECK
+#ifdef JOSAIC_X86_PACKED_CHECK
     if(cpu_has_avx()) { return bounded_avx(values,count,limit); }
 #endif
     return bounded_scalar(values,count,limit);

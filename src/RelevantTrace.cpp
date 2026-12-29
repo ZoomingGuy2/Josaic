@@ -1,14 +1,14 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/RelevantTrace.hpp"
+#include "RelevantTrace.hpp"
 
-#include "JoSIM/Input.hpp"
-#include "JoSIM/Matrix.hpp"
+#include "Input.hpp"
+#include "Matrix.hpp"
 
 #include <filesystem>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 tokens_t trace_operands(const std::string& s) {
@@ -26,7 +26,7 @@ void voltage_or_phase(const std::string& s, bool voltage, Matrix& matrix, int64_
                       const s_map* aliases);
 }
 
-void JoSIM::find_relevant_traces(Input& iObj, Matrix& mObj) {
+void josaic::engine::find_relevant_traces(Input& iObj, Matrix& mObj) {
     const auto node_trace = [&](const std::string& s, bool voltage, Matrix& matrix, int64_t file) {
         voltage_or_phase(s, voltage, matrix, file, &iObj.netlist.nodeAliases);
     };
@@ -189,7 +189,7 @@ void JoSIM::find_relevant_traces(Input& iObj, Matrix& mObj) {
                                mObj.relevantIndices.end());
 }
 
-void JoSIM::handle_current(const std::string& s, Matrix& mObj, int64_t fIndex) {
+void josaic::engine::handle_current(const std::string& s, Matrix& mObj, int64_t fIndex) {
     if (s.empty()) { Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, s); }
     const auto operands = trace_operands(s);
     if (operands.size() == 2) {
@@ -341,6 +341,6 @@ void voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t 
 }
 } // namespace
 
-void JoSIM::handle_voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t fIndex) {
+void josaic::engine::handle_voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t fIndex) {
     voltage_or_phase(s, voltage, mObj, fIndex, nullptr);
 }

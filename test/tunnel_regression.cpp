@@ -3,11 +3,11 @@
 
 // The microscopic tunnel junction model (LEVEL=3): amplitudes against closed formulas, the exponentials against the
 // amplitudes, currents at constant voltage against the theory, and the domain solver against the reference path.
-#include <JoSIM/Input.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Simulation.hpp>
-#include <JoSIM/Transient.hpp>
-#include <JoSIM/Tunnel.hpp>
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Simulation.hpp"
+#include "Transient.hpp"
+#include "Tunnel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 
@@ -40,7 +40,7 @@ void close(double value, double expected, double tolerance, const std::string& w
 
 struct Result { std::map<std::string, std::vector<double>> values; SimulationStatistics statistics; double step = 0; };
 Result run(const std::string& deck, const std::function<void(SimulationOptions&)>& choose) {
-    static const auto file = (std::filesystem::temp_directory_path() / ("josim-tunnel-" + std::to_string(std::random_device{}()) + ".cir")).string();
+    static const auto file = (std::filesystem::temp_directory_path() / ("josaic-tunnel-" + std::to_string(std::random_device{}()) + ".cir")).string();
     { std::ofstream(file) << "* tunnel\n.option seed=5\n" << deck << "\n.end\n"; }
     Input input(AnalysisType::Phase, 0, true);
     input.parse_input(file);

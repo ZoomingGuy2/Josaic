@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include <JoSIM/Input.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Rng.hpp>
-#include <JoSIM/Simulation.hpp>
-#include <JoSIM/Transient.hpp>
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Rng.hpp"
+#include "Simulation.hpp"
+#include "Transient.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -42,19 +42,19 @@ int __wrap_klu_l_rgrowth(SuiteSparse_long* rp, SuiteSparse_long* ci, double* nz,
 }
 }
 
-JoSIM::Results run(const std::string& file, JoSIM::AnalysisType mode, Policy selected) {
+josaic::engine::Results run(const std::string& file, josaic::engine::AnalysisType mode, Policy selected) {
     policy = selected;
     factors = refactors = 0;
     pendingFallback = false;
-    JoSIM::Rng::start_run(123);
-    JoSIM::Input input(mode, 0, true);
+    josaic::engine::Rng::start_run(123);
+    josaic::engine::Input input(mode, 0, true);
     input.parse_input(file);
     input.netlist.expand_maindesign(input.parameters);
-    JoSIM::Transient::identify_simulation(input.controls, input.transSim, input.parameters);
-    JoSIM::Matrix matrix;
+    josaic::engine::Transient::identify_simulation(input.controls, input.transSim, input.parameters);
+    josaic::engine::Matrix matrix;
     matrix.create_matrix(input);
-    JoSIM::find_relevant_traces(input, matrix);
-    JoSIM::Simulation simulation(input, matrix);
+    josaic::engine::find_relevant_traces(input, matrix);
+    josaic::engine::Simulation simulation(input, matrix);
     if (!refactors) { throw std::runtime_error("Fixture did not exercise numeric updates"); }
     if (selected == Policy::Reuse && factors >= refactors + 1) {
         throw std::runtime_error("All refactorizations fell back; reuse was not exercised");
@@ -73,7 +73,7 @@ JoSIM::Results run(const std::string& file, JoSIM::AnalysisType mode, Policy sel
 int main(int argc, char** argv) {
     try {
         for (int fixture = 1; fixture < argc; ++fixture) {
-            for (auto mode : {JoSIM::AnalysisType::Voltage, JoSIM::AnalysisType::Phase}) {
+            for (auto mode : {josaic::engine::AnalysisType::Voltage, josaic::engine::AnalysisType::Phase}) {
                 const auto expected = run(argv[fixture], mode, Policy::Reuse);
                 for (auto selected : {Policy::FailRefactor, Policy::PoorGrowth}) {
                     const auto actual = run(argv[fixture], mode, selected);

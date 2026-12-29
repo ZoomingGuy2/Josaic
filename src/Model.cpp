@@ -1,13 +1,13 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Model.hpp"
+#include "Model.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Tunnel.hpp"
-#include "JoSIM/TypeDefines.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
+#include "Tunnel.hpp"
+#include "TypeDefines.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +15,7 @@
 #include <regex>
 #include <set>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 static inline std::string trim_copy(std::string s) {
     auto is_ws = [](unsigned char c) { return std::isspace(c); };
@@ -110,7 +110,7 @@ static LineModel parse_line_model(const std::vector<std::string>& items, const s
     return m;
 }
 
-void JoSIM::Model::parse_model(const std::pair<tokens_t, string_o>& s,
+void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
                                vector_pair_t<Model, string_o>&      models,
                                const param_map&                     p) {
     if (s.first.size() < 3) {

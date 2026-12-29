@@ -1,17 +1,17 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Rng.hpp"
+#include "Rng.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/VectorMath.hpp"
+#include "Constants.hpp"
+#include "VectorMath.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
 
-namespace JoSIM {
+namespace josaic::engine {
 
 static uint64_t mix_seed_(uint64_t x) {
     // Simple splitmix64-style mixing
@@ -21,9 +21,15 @@ static uint64_t mix_seed_(uint64_t x) {
     return x ^ (x >> 31);
 }
 
+Rng::State& Rng::state_() {
+    static thread_local State state;
+    return state;
+}
+
 void Rng::start_run(uint64_t seed) {
-    seed_   = seed;
-    seeded_ = true;
+    auto& state  = state_();
+    state.seed   = seed;
+    state.seeded = true;
 
     // Derive independent stream seeds from base seed.
     const auto start = [&](std::mt19937_64& engine, uint64_t name, uint32_t tag) {
@@ -34,7 +40,7 @@ void Rng::start_run(uint64_t seed) {
     start(noise(NoiseStream::Thermal), 0x4E4F495345ULL, 0x4E4F4953u);     // "NOISE"
     start(noise(NoiseStream::Shot), 0x53484F54ULL, 0x53484F54u);          // "SHOT"
     start(noise(NoiseStream::Flicker), 0x464C49434B4552ULL, 0x464C494Bu); // "FLICKER"
-    start(spread_, 0x535052454144ULL, 0x53505244u);                       // "SPREAD"
+    start(state.spread, 0x535052454144ULL, 0x53505244u);                       // "SPREAD"
     for (const auto stream : {NoiseStream::Thermal, NoiseStream::Shot, NoiseStream::Flicker}) { noise_state_(stream) = BMState{}; }
 }
 
@@ -46,23 +52,23 @@ void Rng::start_run_auto() {
 }
 
 void Rng::rewind() {
-    if (!seeded_) { start_run_auto(); }
-    start_run(seed_); // re-seed both engines from the same base seed
+    if (!state_().seeded) { start_run_auto(); }
+    start_run(state_().seed); // re-seed both engines from the same base seed
 }
 
 uint64_t Rng::base_seed() {
-    if (!seeded_) { start_run_auto(); }
-    return seed_;
+    if (!state_().seeded) { start_run_auto(); }
+    return state_().seed;
 }
 
 std::mt19937_64& Rng::noise(NoiseStream stream) {
-    if (!seeded_) { start_run_auto(); }
-    return noise_[static_cast<size_t>(stream)];
+    if (!state_().seeded) { start_run_auto(); }
+    return state_().noise[static_cast<size_t>(stream)];
 }
 
 std::mt19937_64& Rng::spread() {
-    if (!seeded_) { start_run_auto(); }
-    return spread_;
+    if (!state_().seeded) { start_run_auto(); }
+    return state_().spread;
 }
 
 // 64 random bits as a number in [0, 1): divided by 2^64 and rounded to nearest, but always below one. The libraries of
@@ -107,8 +113,7 @@ double Rng::normal01_(std::mt19937_64& eng, BMState& st) {
 }
 
 Rng::BMState& Rng::noise_state_(NoiseStream stream) {
-    static thread_local BMState state[3];
-    return state[static_cast<size_t>(stream)];
+    return state_().spare[static_cast<size_t>(stream)];
 }
 
 double Rng::normal01_noise(NoiseStream stream) {
@@ -156,4 +161,4 @@ double Rng::normal_spread(double mean, double sigma) {
     return mean + sigma * normal01_(spread(), st);
 }
 
-} // namespace JoSIM
+} // namespace josaic::engine

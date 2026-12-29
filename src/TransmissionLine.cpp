@@ -1,13 +1,13 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/TransmissionLine.hpp"
+#include "TransmissionLine.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Input.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Noise.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Input.hpp"
+#include "Misc.hpp"
+#include "Noise.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +18,7 @@
 #include <locale>
 #include <string>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 /*
   Tlabel Vi+ Vi- Vo+ Vo- td=value z0=value

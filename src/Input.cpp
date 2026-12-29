@@ -1,11 +1,11 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Input.hpp"
+#include "Input.hpp"
 
-#include "JoSIM/FileNames.hpp"
-#include "JoSIM/ProgressBar.hpp"
-#include "JoSIM/Rng.hpp"
+#include "FileNames.hpp"
+#include "ProgressBar.hpp"
+#include "Rng.hpp"
 
 #include <charconv>
 #include <cctype>
@@ -17,7 +17,7 @@
 #include <iostream>
 #include <thread>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 void normalize_netlist_line(tokens_t& tokens) {
@@ -119,7 +119,8 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
                 if (fileName) {
                     includeFile = FileNames::text(FileNames::path(fileName.value()).parent_path() / FileNames::path(tokens.at(1)));
                 } else {
-                    includeFile = FileNames::text(std::filesystem::current_path() / FileNames::path(tokens.at(1)));
+                    const auto directory = fileParentPath ? FileNames::path(*fileParentPath) : std::filesystem::current_path();
+                    includeFile = FileNames::text(directory / FileNames::path(tokens.at(1)));
                 }
                 // Create a new LineInput variable for the included file
                 FileInput             file(includeFile);
@@ -178,15 +179,8 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
 }
 
 void Input::parse_input(string_o fileName) {
-    // srand(time(NULL));
-    //  Create a seperate thread that will be used for printing creation progress
-    std::thread           printingThread;
     // Variable to store the tokenized input
     std::vector<tokens_t> fileLines;
-    // Create a optional string to store subcircuit names
-    string_o              subckt;
-    // Create boolean to determine if in a control block
-    bool                  control = false;
     // If a file name is provided then input is from file
     if (fileName) {
         // Create a stream input from file
@@ -200,6 +194,19 @@ void Input::parse_input(string_o fileName) {
         // Use stream input to read lines and return tokenized input
         fileLines = Input::read_input(input);
     }
+    parse_lines(std::move(fileLines));
+}
+
+void Input::parse_text(const std::string& netlist) {
+    TextInput input(netlist);
+    parse_lines(read_input(input));
+}
+
+void Input::parse_lines(std::vector<tokens_t> fileLines) {
+    // Create a optional string to store subcircuit names
+    string_o    subckt;
+    // Create boolean to determine if in a control block
+    bool        control = false;
     ProgressBar bar;
     if (!argMin) {
         bar.create_thread();

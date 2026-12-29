@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/Tunnel.hpp"
+#include "Tunnel.hpp"
 
-#include "JoSIM/Constants.hpp"
+#include "Constants.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +11,7 @@
 #include <mutex>
 #include <tuple>
 
-namespace JoSIM {
+namespace josaic::engine {
 namespace {
 
 using complex = std::complex<double>;
@@ -387,4 +387,4 @@ double TunnelState::advance(const TunnelTable& table, double solved, double pred
     return sine * (c + table.cosine0 * (cosine - 1)) + cosine * (s + table.sine0 * sine);
 }
 
-} // namespace JoSIM
+} // namespace josaic::engine

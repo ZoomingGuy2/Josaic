@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include <JoSIM/Input.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Rng.hpp>
-#include <JoSIM/Simulation.hpp>
-#include <JoSIM/Transient.hpp>
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Rng.hpp"
+#include "Simulation.hpp"
+#include "Transient.hpp"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -13,7 +13,7 @@
 #include <numeric>
 #include <stdexcept>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 void close(double a, double b, const std::string& label) {
     if (!std::isfinite(a) || !std::isfinite(b) || std::abs(a-b) > 1e-10 + 1e-8*std::max(std::abs(a),std::abs(b))) {

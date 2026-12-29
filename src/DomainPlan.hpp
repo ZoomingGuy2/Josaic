@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_DOMAIN_PLAN_HPP
-#define JOSIM_DOMAIN_PLAN_HPP
+#ifndef JOSAIC_DOMAIN_PLAN_HPP
+#define JOSAIC_DOMAIN_PLAN_HPP
 
 // How the domain engine divides a circuit. A leaf is a set of pairs together with the vertices nobody else sees; its
 // equations are solved in advance, so that a step only multiplies with two small dense matrices:
@@ -18,7 +18,7 @@
 #include <memory>
 #include <vector>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 // The last three: lines with a delay between two steps, and parts of lines that are shorter than a step.
 enum MemberKind { PlainJunction, PlainCapacitor, PlainResistor, FarLine, ShortLine, OffsetJunction, TunnelJunction, FarBetween, ShortBetween, LineSection, memberKinds };
@@ -91,5 +91,5 @@ Plan make_plan(const Network& net);
 // Let the branches of a group keep their J, for a recorded value. That changes where things are stored, but no result.
 void keep_currents(Plan& plan, int group);
 
-} // namespace JoSIM::domains
-#endif // JOSIM_DOMAIN_PLAN_HPP
+} // namespace josaic::engine::domains
+#endif // JOSAIC_DOMAIN_PLAN_HPP

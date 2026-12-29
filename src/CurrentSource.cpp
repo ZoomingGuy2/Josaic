@@ -1,12 +1,12 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/CurrentSource.hpp"
+#include "CurrentSource.hpp"
 
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 /*
   Ilabel V+ V- sourcetype

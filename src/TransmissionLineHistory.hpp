@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-#ifndef JOSIM_TRANSMISSION_LINE_HISTORY_HPP
-#define JOSIM_TRANSMISSION_LINE_HISTORY_HPP
+#ifndef JOSAIC_TRANSMISSION_LINE_HISTORY_HPP
+#define JOSAIC_TRANSMISSION_LINE_HISTORY_HPP
 
 #include <array>
 #include <cmath>
 #include <cstdint>
 
-namespace JoSIM::detail {
+namespace josaic::engine::detail {
 
 // Both runtimes use the same phase-mode history and RHS arithmetic. The
 // incoming wave depends only on already accepted samples at each port.
@@ -144,6 +144,6 @@ std::array<double, 2> stamp_voltage_line_fractional(History& line, int64_t sampl
     return {impedance * i1 + v1, impedance * i0 + v0};
 }
 
-} // namespace JoSIM::detail
+} // namespace josaic::engine::detail
 
 #endif

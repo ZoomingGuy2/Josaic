@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_BLOCKJUNCTION_HPP
-#define JOSIM_BLOCKJUNCTION_HPP
+#ifndef JOSAIC_BLOCKJUNCTION_HPP
+#define JOSAIC_BLOCKJUNCTION_HPP
 
-#include "JoSIM/CompactDevices.hpp"
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/PhaseOffset.hpp"
+#include "CompactDevices.hpp"
+#include "Constants.hpp"
+#include "PhaseOffset.hpp"
 
 #include <array>
 #include <cmath>
@@ -13,17 +13,17 @@
 #include <cstdint>
 
 #include "CpuFeatures.hpp"
-#if defined(JOSIM_X86) && (defined(__GNUC__) || defined(__clang__))
-#define JOSIM_AVX2_DEVICES 1
+#if defined(JOSAIC_X86) && (defined(__GNUC__) || defined(__clang__))
+#define JOSAIC_AVX2_DEVICES 1
 #endif
 
-namespace JoSIM::detail {
+namespace josaic::engine::detail {
 struct Junction {
     size_t original, coefficient;
     CompactJunction d;
     double cap1=0,cap2=0;
 };
-#ifdef JOSIM_AVX2_DEVICES
+#ifdef JOSAIC_AVX2_DEVICES
 enum class FourLaneRead : uint8_t { gather, broadcast, contiguous };
 
 inline FourLaneRead read_layout(const std::array<int32_t,4>& indices) {
@@ -217,7 +217,7 @@ struct alignas(32) JunctionPacket {
     }
 };
 
-#ifdef JOSIM_HAVE_VECTOR_SINE
+#ifdef JOSAIC_HAVE_VECTOR_SINE
 extern "C" __m256d _ZGVdN4v_sin(__m256d);
 
 // Keep the sine argument and result in registers and finish each packet
@@ -260,6 +260,6 @@ inline bool advance_junction_packets(JunctionPacket* packets,size_t count,const 
 #endif
 #endif
 
-} // namespace JoSIM::detail
+} // namespace josaic::engine::detail
 
 #endif

@@ -1,22 +1,22 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_DOMAIN_LOSSES_HPP
-#define JOSIM_DOMAIN_LOSSES_HPP
+#ifndef JOSAIC_DOMAIN_LOSSES_HPP
+#define JOSAIC_DOMAIN_LOSSES_HPP
 
 // Lines with losses in the domain engine. For the groups they are lines like others: a group writes the wave that leaves
 // into the row `sent` and finds the one that arrives in the row `heard`. In between, once per step and before the groups,
-// each wave waits for its delay and passes the filter of its line, four waves at once. See JoSIM/LineLoss.hpp.
+// each wave waits for its delay and passes the filter of its line, four waves at once. See LineLoss.hpp.
 
 #include "DomainPacket.hpp"
-#include "JoSIM/LineLoss.hpp"
+#include "LineLoss.hpp"
 
-#ifdef JOSIM_DOMAIN_ENGINE
+#ifdef JOSAIC_DOMAIN_ENGINE
 #include <algorithm>
 #include <cstring>
 #include <memory>
 #include <vector>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 struct LossyWave { // one direction of a line
     std::shared_ptr<const LineLoss> loss;
@@ -43,7 +43,7 @@ class LossyLines {
             for (int j = 0; j < 7; ++j) { p[4 * (head + each * k + j) + lane] = values[j]; }
         }
     }
-    JOSIM_INLINE static V pass(double* p, int sections, V input) {
+    JOSAIC_INLINE static V pass(double* p, int sections, V input) {
         const V last = load(p + 8);
         V sum = mla(load(p), input, mul(load(p + 4), last));
         store(p + 8, input);
@@ -90,7 +90,7 @@ class LossyLines {
         }
     }
     // Before a step: takes what left two steps ago. noise(k): value of a noise source in this step.
-    template <class Noise> JOSIM_KERNEL void turn(int from, int to, const Noise& noise) {
+    template <class Noise> JOSAIC_KERNEL void turn(int from, int to, const Noise& noise) {
         alignas(32) double in[4];
         for (int q = from; q < to; ++q) {
             const size_t first = 4 * static_cast<size_t>(q), last = std::min(waves.size(), first + 4);
@@ -115,6 +115,6 @@ class LossyLines {
     }
 };
 
-} // namespace JoSIM::domains
-#endif // JOSIM_DOMAIN_ENGINE
-#endif // JOSIM_DOMAIN_LOSSES_HPP
+} // namespace josaic::engine::domains
+#endif // JOSAIC_DOMAIN_ENGINE
+#endif // JOSAIC_DOMAIN_LOSSES_HPP

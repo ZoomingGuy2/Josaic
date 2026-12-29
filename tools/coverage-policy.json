@@ -2,7 +2,7 @@
   "schema": 1,
   "scope": [
     "src/*.cpp",
-    "include/JoSIM/*.hpp"
+    "include/josaic/*.hpp"
   ],
   "overall_minimum_percent": {
     "lines": 75,

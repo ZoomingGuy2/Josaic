@@ -16,7 +16,7 @@ from ctest_results import verify_ctest
 
 
 def first_party_files(source):
-    return sorted((source / "src").glob("*.cpp")) + sorted((source / "include/JoSIM").glob("*.hpp"))
+    return sorted((source / "src").glob("*.cpp")) + sorted((source / "include/josaic").glob("*.hpp"))
 
 
 def source_digest(source, files):
@@ -108,7 +108,7 @@ def main():
     configure = ["cmake", "-S", source, "-B", build, "-DCMAKE_BUILD_TYPE=Debug",
                  "-DCMAKE_C_COMPILER=" + tools[args.cc]["executable"],
                  "-DCMAKE_CXX_COMPILER=" + tools[args.cxx]["executable"],
-                 "-DJOSIM_COVERAGE=ON", "-DJOSIM_SANITIZERS=OFF", "-DBUILD_TESTING=ON",
+                 "-DJOSAIC_COVERAGE=ON", "-DJOSAIC_SANITIZERS=OFF", "-DBUILD_TESTING=ON",
                  "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
     if args.initial_cache:
         configure += ["-C", args.initial_cache.resolve()]
@@ -132,7 +132,7 @@ def main():
     profile = output / "coverage.profdata"
     run([args.llvm_profdata, "merge", "-sparse", *raw, "-o", profile], "merge.log")
     executable = build / "josaic"
-    regressions = sorted(path for path in (build / "test").glob("josim-*-regression") if path.is_file())
+    regressions = sorted(path for path in (build / "test").glob("josaic-*-regression") if path.is_file())
     options = [executable, *["-object=" + str(path) for path in regressions], "-instr-profile=" + str(profile)]
     run([args.llvm_cov, "export", *options, *files], "coverage.json")
     run([args.llvm_cov, "report", "-dump", *options, *files], "mapping-dump.txt")
@@ -159,8 +159,8 @@ def main():
         "revision": revision, "source_diff_sha256": source_diff, "owners_sha256": owners,
         "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=source, text=True).strip()),
         "first_party_source_sha256": initial_digest, "tools": tools,
-        "scope": ["src/*.cpp", "include/JoSIM/*.hpp"],
-        "exclusions": ["vendored solver sources", "vendored include/spline.h", "generated code", "test implementation"],
+        "scope": ["src/*.cpp", "include/josaic/*.hpp"],
+        "exclusions": ["vendored solver sources", "vendored src/spline.h", "generated code", "test implementation"],
         "limitations": ["LLVM measures compiled functions and branches; declarations, disabled preprocessor paths and uninstantiated templates do not acquire counters.",
                         "Files with no recorded mapping are listed with null coverage; they are not silently treated as covered."],
         "tests": tests, "mapping_diagnostics": mapping["status"],
@@ -169,7 +169,7 @@ def main():
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     text = ["# First-party C++ coverage", "", "Source: `" + summary["revision"] + "`.", "",
-            "Scope: all `src/*.cpp` and `include/JoSIM/*.hpp`; excluded dependencies, vendored spline, generated files and test implementation.",
+            "Scope: all `src/*.cpp` and `include/josaic/*.hpp`; excluded dependencies, vendored spline, generated files and test implementation.",
             "", "| Module | Lines | Functions | Branches |", "|---|---:|---:|---:|"]
     for item in modules:
         measured_summary = item["coverage"]

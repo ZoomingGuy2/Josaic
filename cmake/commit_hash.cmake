@@ -1,9 +1,9 @@
-set(JOSIM_SOURCE_REVISION "" CACHE STRING "Source revision supplied by an archive or release build")
-if(JOSIM_SOURCE_REVISION)
-  string(SUBSTRING "${JOSIM_SOURCE_REVISION}" 0 7 GIT_COMMIT_HASH)
+set(JOSAIC_SOURCE_REVISION "" CACHE STRING "Source revision supplied by an archive or release build")
+if(JOSAIC_SOURCE_REVISION)
+  string(SUBSTRING "${JOSAIC_SOURCE_REVISION}" 0 7 GIT_COMMIT_HASH)
 else()
   execute_process(COMMAND git log -1 --format=%h
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     OUTPUT_VARIABLE GIT_COMMIT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE
     ERROR_QUIET RESULT_VARIABLE git_result)
   if(NOT git_result EQUAL 0)

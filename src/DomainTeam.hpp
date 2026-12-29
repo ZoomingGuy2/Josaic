@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_DOMAIN_TEAM_HPP
-#define JOSIM_DOMAIN_TEAM_HPP
+#ifndef JOSAIC_DOMAIN_TEAM_HPP
+#define JOSAIC_DOMAIN_TEAM_HPP
 
 // Threads that share the work of every single step of one simulation. A step takes a few microseconds, so between two
 // pieces of work they do not go to sleep but watch a counter. Handing work over and collecting it again then costs 0.2
@@ -11,7 +11,7 @@
 
 #include "DomainPacket.hpp"
 
-#ifdef JOSIM_DOMAIN_ENGINE
+#ifdef JOSAIC_DOMAIN_ENGINE
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -23,10 +23,10 @@
 #include <utility>
 #include <vector>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 inline void relax() {
-#ifdef JOSIM_PACKET_AVX2
+#ifdef JOSAIC_PACKET_AVX2
     _mm_pause();
 #elif defined(__GNUC__) || defined(__clang__)
     __asm__ volatile("isb");
@@ -143,6 +143,6 @@ class Team {
     int notes() const { int all = 0; for (int k = 0; k < lanes; ++k) { all |= posts[k].note; } return all; }
 };
 
-} // namespace JoSIM::domains
-#endif // JOSIM_DOMAIN_ENGINE
-#endif // JOSIM_DOMAIN_TEAM_HPP
+} // namespace josaic::engine::domains
+#endif // JOSAIC_DOMAIN_ENGINE
+#endif // JOSAIC_DOMAIN_TEAM_HPP

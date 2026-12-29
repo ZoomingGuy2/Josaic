@@ -3,8 +3,8 @@
 
 #include "DomainNetwork.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Noise.hpp"
+#include "Constants.hpp"
+#include "Noise.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,7 +15,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 using std::fabs; // for every kind of `real`
 
@@ -984,4 +984,4 @@ class Reduction {
 
 Reduced reduce(const Matrix& matrix, double h, bool fromRest, const std::vector<int64_t>& columns) { return Reduction(matrix, h, fromRest, columns).run(); }
 
-} // namespace JoSIM::domains
+} // namespace josaic::engine::domains

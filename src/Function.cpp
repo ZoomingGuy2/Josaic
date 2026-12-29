@@ -1,12 +1,12 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Function.hpp"
-#include "JoSIM/FileNames.hpp"
+#include "Function.hpp"
+#include "FileNames.hpp"
 
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/Noise.hpp"
-#include "JoSIM/Parameters.hpp"
+#include "Misc.hpp"
+#include "Noise.hpp"
+#include "Parameters.hpp"
 #include "spline.h"
 
 #include <algorithm>
@@ -17,7 +17,7 @@
 #include <fstream>
 #include <limits>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 Function::Function(const Function& other)
     : fType_(other.fType_), stream_(other.stream_), timeValues_(other.timeValues_), ampValues_(other.ampValues_),

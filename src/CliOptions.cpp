@@ -1,12 +1,12 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/CliOptions.hpp"
+#include "CliOptions.hpp"
 
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/FileNames.hpp"
-#include "JoSIM/Misc.hpp"
-#include "JoSIM/TypeDefines.hpp"
+#include "Errors.hpp"
+#include "FileNames.hpp"
+#include "Misc.hpp"
+#include "TypeDefines.hpp"
 
 #include <cstring>
 #include <filesystem>
@@ -15,13 +15,13 @@
 #include <string>
 #include <unordered_map>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 tokens_t CliOptions::argv_to_tokens(const int64_t& argc, const char** argv) {
     // Tokens variable of size argc to store arguments
     // If argument count is less or equal to one
     if (argc <= 1) {
-        // Complain that josim was run without arguments
+        // Complain that josaic was run without arguments
         Errors::cli_errors(CLIErrors::TOO_FEW_ARGUMENTS);
     }
     tokens_t tokens(argc - 1);

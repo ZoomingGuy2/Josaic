@@ -1,13 +1,13 @@
-#include "JoSIM/PhaseEvents.hpp"
+#include "PhaseEvents.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
 #include <stdexcept>
-using namespace JoSIM::detail;
+using namespace josaic::engine::detail;
 
-double JoSIM::detail::csv_round(double value) {
+double josaic::engine::detail::csv_round(double value) {
     // Preserve JoSIM CSV's scientific setprecision(6), including time values.
     char text[64];
     std::snprintf(text,sizeof(text),"%.6e",value);
@@ -16,7 +16,7 @@ double JoSIM::detail::csv_round(double value) {
     return rounded;
 }
 
-std::array<std::vector<double>,2> JoSIM::detail::phase_events(const std::vector<double>& times,
+std::array<std::vector<double>,2> josaic::engine::detail::phase_events(const std::vector<double>& times,
     const std::vector<double>& phase,double window,double momentum,double speed,double threshold) {
     const size_t n=phase.size();
     if(n<2 || times.size()!=n) { throw std::runtime_error("Phase detection needs at least two samples"); }

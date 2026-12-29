@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/Function.hpp"
-#include "JoSIM/Misc.hpp"
+#include "Function.hpp"
+#include "Misc.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -10,7 +10,7 @@
 #include <iostream>
 #include <stdexcept>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 static void near(double actual, double expected, const std::string& context, double tolerance = 1e-11) {
     if (!std::isfinite(actual) || std::abs(actual - expected) > tolerance) {

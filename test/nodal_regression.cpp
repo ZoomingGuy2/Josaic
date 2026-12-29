@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include <JoSIM/NodalReduction.hpp>
-#include <JoSIM/SymmetricSolve.hpp>
-#include <JoSIM/VectorMath.hpp>
+#include "NodalReduction.hpp"
+#include "SymmetricSolve.hpp"
+#include "VectorMath.hpp"
 #include <suitesparse/klu.h>
 #include "../src/StableFactor.hpp"
 #include <algorithm>
@@ -13,7 +13,7 @@
 #include <random>
 #include <stdexcept>
 #include <vector>
-using namespace JoSIM::detail;
+using namespace josaic::engine::detail;
 struct Matrix {
     std::vector<int64_t> rp{0},ci;std::vector<double> nz;
     explicit Matrix(const std::vector<std::map<size_t,double>>& rows) {

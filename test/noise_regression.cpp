@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Function.hpp"
-#include "JoSIM/Input.hpp"
-#include "JoSIM/Matrix.hpp"
-#include "JoSIM/Model.hpp"
-#include "JoSIM/Noise.hpp"
-#include "JoSIM/Rng.hpp"
-#include "JoSIM/Simulation.hpp"
-#include "JoSIM/VectorMath.hpp"
+#include "Constants.hpp"
+#include "Function.hpp"
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Model.hpp"
+#include "Noise.hpp"
+#include "Rng.hpp"
+#include "Simulation.hpp"
+#include "VectorMath.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 static void require(bool condition, const std::string& message) {
     if (!condition) { throw std::runtime_error(message); }

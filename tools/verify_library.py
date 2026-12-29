@@ -54,11 +54,11 @@ def main():
     save()
     identity = source_identity(source, args.revision)
     report["source"] = identity
-    run(["cmake", "-DJOSIM_DEPENDENCY_DIR=" + str(deps), "-P", source / "cmake/prepare_dependencies.cmake"], output / "dependencies.log")
+    run(["cmake", "-DJOSAIC_DEPENDENCY_DIR=" + str(deps), "-P", source / "cmake/prepare_dependencies.cmake"], output / "dependencies.log")
     for mode in args.modes:
         build = root / mode
         configure = ["cmake", "-S", source, "-B", build, "-C", deps / "sources.cmake",
-                     "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=ON", "-DJOSIM_COVERAGE=OFF", "-DJOSIM_SANITIZERS=OFF",
+                     "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=ON", "-DJOSAIC_COVERAGE=OFF", "-DJOSAIC_SANITIZERS=OFF",
                      "-DBUILD_SHARED_LIBS=" + ("ON" if mode == "shared" else "OFF"),
                      "-DMAKING_STATIC_BUILD=" + ("ON" if mode == "static" else "OFF")]
         if args.generator:

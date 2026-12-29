@@ -17,7 +17,7 @@ these include version 1.1.0 (ABI 14), versions 0.1.0 and 1.0.0 (ABI 13) and JoSI
 ## Running a circuit
 
 The command-line entry point in
-[src/josim.cpp](https://github.com/ZoomingGuy2/Josaic/blob/master/src/josim.cpp)
+[src/main.cpp](https://github.com/ZoomingGuy2/Josaic/blob/master/src/main.cpp)
 shows the complete sequence: parse input, expand the main design, identify the
 transient settings, create the matrix and run the simulation.
 

@@ -29,9 +29,15 @@ if(EXISTS "${prefix}/docs/context")
   message(FATAL_ERROR "Ignored local project context was installed")
 endif()
 
+# One header and one library are all that an application gets to see.
+file(GLOB_RECURSE installed_headers RELATIVE "${prefix}" "${prefix}/include/*")
+if(NOT installed_headers STREQUAL "include/josaic/josaic.hpp")
+  message(FATAL_ERROR "Unexpected headers were installed: ${installed_headers}")
+endif()
+
 set(configure_args -S "${TEST_SOURCE_DIR}/test/consumer" -B "${consumer_build}"
                    -G "${TEST_GENERATOR}" "-DCMAKE_PREFIX_PATH=${prefix}"
-                   "-Djosim_DIR=${prefix}/share/josim"
+                   "-Djosaic_DIR=${prefix}/share/josaic"
                    -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF
                    -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF
                    "-DCMAKE_CXX_COMPILER=${TEST_CXX_COMPILER}")

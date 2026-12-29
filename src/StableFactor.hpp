@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_STABLEFACTOR_HPP
-#define JOSIM_STABLEFACTOR_HPP
+#ifndef JOSAIC_STABLEFACTOR_HPP
+#define JOSAIC_STABLEFACTOR_HPP
 
 #include <suitesparse/klu.h>
 
 #include <cstdint>
 #include <vector>
 
-namespace JoSIM::detail {
+namespace josaic::engine::detail {
 
 // KLU keeps a pivot on the diagonal unless it is 1000 times smaller than the
 // largest entry of its column. Along a long chain of such pivots the entries
@@ -30,6 +30,6 @@ inline klu_l_numeric* factor_stable(std::vector<int64_t>& rp, std::vector<int64_
     return numeric;
 }
 
-} // namespace JoSIM::detail
+} // namespace josaic::engine::detail
 
-#endif // JOSIM_STABLEFACTOR_HPP
+#endif // JOSAIC_STABLEFACTOR_HPP

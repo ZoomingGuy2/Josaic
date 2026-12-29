@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/SymmetricSolve.hpp"
-#include "JoSIM/NodalReduction.hpp"
-#include "JoSIM/SymbolicCache.hpp"
+#include "SymmetricSolve.hpp"
+#include "NodalReduction.hpp"
+#include "SymbolicCache.hpp"
 #include "SeparatorOrdering.hpp"
 #include <deque>
 #include <suitesparse/amd.h>
@@ -12,11 +12,11 @@
 #include <set>
 #include <limits>
 #include "CpuFeatures.hpp"
-#if defined(JOSIM_X86) && (defined(__GNUC__) || defined(__clang__))
-#define JOSIM_AVX2_SWEEP 1
+#if defined(JOSAIC_X86) && (defined(__GNUC__) || defined(__clang__))
+#define JOSAIC_AVX2_SWEEP 1
 #endif
-using namespace JoSIM::detail;
-#if defined(JOSIM_AVX2_SWEEP)
+using namespace josaic::engine::detail;
+#if defined(JOSAIC_AVX2_SWEEP)
 __attribute__((always_inline,target("avx2")))
 static inline __m256d load_indexed(const double* x,const std::array<int32_t,4>& i) {
     const auto low=_mm_set_pd(x[i[1]],x[i[0]]);
@@ -39,7 +39,7 @@ bool SymmetricSolve::factor_ordered(const std::vector<int64_t>& rp,const std::ve
     const size_t n=rp.size()-1;
     if(!n) { return true; }
     bool canPack=false;
-#ifdef JOSIM_AVX2_SWEEP
+#ifdef JOSAIC_AVX2_SWEEP
     canPack=n>=96 && n<=static_cast<size_t>(std::numeric_limits<int32_t>::max())
         && cpu_has_avx2();
 #endif
@@ -132,7 +132,7 @@ bool SymmetricSolve::factor_ordered(const std::vector<int64_t>& rp,const std::ve
         }
     }
     if(minimum<1e-12*maximum) { return false; }
-#ifdef JOSIM_AVX2_SWEEP
+#ifdef JOSAIC_AVX2_SWEEP
     if (canPack) { make_sweeps(); }
 #endif
     if (reordered && !vectorSweep_) { return false; }
@@ -143,7 +143,7 @@ bool SymmetricSolve::factor_ordered(const std::vector<int64_t>& rp,const std::ve
     return true;
 }
 
-#ifdef JOSIM_AVX2_SWEEP
+#ifdef JOSAIC_AVX2_SWEEP
 void SymmetricSolve::make_sweeps() {
     const size_t n=diagonal_.size();
     const auto make=[&](SweepPlan& plan,bool forward) {
@@ -301,7 +301,7 @@ void SymmetricSolve::pack_projection(NodalReduction& reduction) const {
 const std::vector<double>& SymmetricSolve::solve_projected(const NodalReduction& reduction,
                                                            const std::vector<double>& input) {
     reduction.project_scaled(input,layoutScale_,work_);
-#ifdef JOSIM_AVX2_SWEEP
+#ifdef JOSAIC_AVX2_SWEEP
     if (vectorSweep_) {
         run_sweep<true>(forwardPlan_);
         if (layoutInverse_.size()==work_.size()) {
@@ -318,7 +318,7 @@ const std::vector<double>& SymmetricSolve::solve_projected(const NodalReduction&
 }
 void SymmetricSolve::solve(std::vector<double>& rhs) {
     const size_t n=permutation_.size();
-#ifdef JOSIM_AVX2_SWEEP
+#ifdef JOSAIC_AVX2_SWEEP
     if(vectorSweep_) {
         for(size_t k=0;k<n;++k) { work_[k]=rhs[layoutPermutation_[k]]*layoutScale_[k]; }
         run_sweep<true>(forwardPlan_);

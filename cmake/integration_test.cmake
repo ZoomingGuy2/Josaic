@@ -10,30 +10,30 @@ function(add_integration_test)
 
   set(TEST_BUILD_DIR "${PROJECT_BINARY_DIR}/tests/integration/${TEST_NAME}")
 
-  set(JOSIM_COMMAND josaic)
+  set(JOSAIC_COMMAND josaic-program)
 
-  set(JOSIM_COMMAND ${JOSIM_COMMAND} "-m" "1")
+  set(JOSAIC_COMMAND ${JOSAIC_COMMAND} "-m" "1")
 
   if(DEFINED TEST_OUT)
-    set(JOSIM_COMMAND ${JOSIM_COMMAND} "-o" "${TEST_OUT}")
+    set(JOSAIC_COMMAND ${JOSAIC_COMMAND} "-o" "${TEST_OUT}")
   endif()
 
 
   if(DEFINED TEST_CIR)
     configure_file("${PROJECT_SOURCE_DIR}/test/${TEST_CIR}"
                    "${TEST_BUILD_DIR}/${TEST_CIR}")
-    set(JOSIM_COMMAND ${JOSIM_COMMAND} "${TEST_BUILD_DIR}/${TEST_CIR}")
+    set(JOSAIC_COMMAND ${JOSAIC_COMMAND} "${TEST_BUILD_DIR}/${TEST_CIR}")
   endif()
 
   if(DEFINED TEST_OVERWRITE_ARGS)
-    set(JOSIM_COMMAND JoSIM ${TEST_OVERWRITE_ARGS})
+    set(JOSAIC_COMMAND josaic-program ${TEST_OVERWRITE_ARGS})
   else()
 
   endif()
 
   add_test(NAME "integration::${TEST_NAME}"
            WORKING_DIRECTORY "${TEST_BUILD_DIR}"
-           COMMAND ${JOSIM_COMMAND})
+           COMMAND ${JOSAIC_COMMAND})
 
   if(${TEST_WILL_FAIL})
     set_tests_properties("integration::${TEST_NAME}" PROPERTIES WILL_FAIL TRUE)

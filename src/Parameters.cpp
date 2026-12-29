@@ -1,11 +1,11 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Parameters.hpp"
+#include "Parameters.hpp"
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
+#include "Constants.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,9 +14,9 @@
 #include <iostream>
 #include <limits>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
-size_t JoSIM::parameter_start(const tokens_t& tokens, size_t first) {
+size_t josaic::engine::parameter_start(const tokens_t& tokens, size_t first) {
     for (size_t i = first; i < tokens.size(); ++i) {
         if (tokens[i] == "PARAMS:" || tokens[i].find('=') != std::string::npos
             || (i + 1 < tokens.size() && tokens[i + 1].rfind("=", 0) == 0)) { return i; }
@@ -24,7 +24,7 @@ size_t JoSIM::parameter_start(const tokens_t& tokens, size_t first) {
     return tokens.size();
 }
 
-std::vector<std::pair<std::string, std::string>> JoSIM::parameter_assignments(const tokens_t& tokens, size_t first) {
+std::vector<std::pair<std::string, std::string>> josaic::engine::parameter_assignments(const tokens_t& tokens, size_t first) {
     std::vector<std::pair<std::string, std::string>> result;
     if (first >= tokens.size()) { return result; }
     const auto text = Misc::vector_to_string(tokens_t(tokens.begin() + first, tokens.end()));
@@ -70,7 +70,7 @@ std::vector<std::pair<std::string, std::string>> JoSIM::parameter_assignments(co
     return result;
 }
 
-string_o JoSIM::parent_parameter_scope(const string_o& scope) {
+string_o josaic::engine::parent_parameter_scope(const string_o& scope) {
     if (scope && !scope->empty() && scope->front() == '|') {
         const auto separator = scope->find('|', 1);
         if (separator != std::string::npos) { return scope->substr(separator); }
@@ -78,7 +78,7 @@ string_o JoSIM::parent_parameter_scope(const string_o& scope) {
     return std::nullopt;
 }
 
-void JoSIM::create_parameter(const tokens_t& s, param_map& parameters, string_o subc) {
+void josaic::engine::create_parameter(const tokens_t& s, param_map& parameters, string_o subc) {
     if (s.size() < 2) { Errors::parsing_errors(ParsingErrors::INVALID_DECLARATION, Misc::vector_to_string(s)); }
     for (const auto& assignment : parameter_assignments(s, 1)) {
         Parameter temp;
@@ -110,7 +110,7 @@ const std::vector<std::string> funcs = {"COS",
                                         "SQRT",
                                         "CBRT"};
 
-int64_t                        JoSIM::precedence_lvl(const std::string& op) {
+int64_t                        josaic::engine::precedence_lvl(const std::string& op) {
     switch (op.at(0)) {
             // + and - are lowest level
         case '+':
@@ -129,7 +129,7 @@ int64_t                        JoSIM::precedence_lvl(const std::string& op) {
     return 4;
 }
 
-double JoSIM::parse_param(const std::string& expr, const param_map& params, string_o subc, bool single) {
+double josaic::engine::parse_param(const std::string& expr, const param_map& params, string_o subc, bool single) {
     // Most component values are bare literals with an optional engineering
     // suffix. Avoid the general parameter lookup and RPN machinery for those.
     if (!expr.empty()) {
@@ -336,7 +336,7 @@ double JoSIM::parse_param(const std::string& expr, const param_map& params, stri
 }
 
 
-double JoSIM::parse_operator(const std::string& op, double val1, double val2, int64_t& popCount) {
+double josaic::engine::parse_operator(const std::string& op, double val1, double val2, int64_t& popCount) {
     if (std::find(funcs.begin(), funcs.end(), op) != funcs.end()) {
         popCount = 1;
         if (op == "SIN") {
@@ -387,13 +387,13 @@ double JoSIM::parse_operator(const std::string& op, double val1, double val2, in
     return 0.0;
 }
 
-void JoSIM::parse_parameters(param_map& parameters) {
+void josaic::engine::parse_parameters(param_map& parameters) {
     std::vector<ParameterName> names;
     for (const auto& parameter : parameters) { names.push_back(parameter.first); }
     parse_parameters(parameters, names);
 }
 
-void JoSIM::parse_parameters(param_map& parameters, const std::vector<ParameterName>& names) {
+void josaic::engine::parse_parameters(param_map& parameters, const std::vector<ParameterName>& names) {
     std::vector<ParameterName> pending;
     for (const auto& name : names) {
         if (!parameters.at(name).get_value()) { pending.push_back(name); }
@@ -415,12 +415,12 @@ void JoSIM::parse_parameters(param_map& parameters, const std::vector<ParameterN
     }
 }
 
-void JoSIM::update_parameters(param_map& parameters) {
+void josaic::engine::update_parameters(param_map& parameters) {
     for (auto& parameter : parameters) { parameter.second.reset_value(); }
     parse_parameters(parameters);
 }
 
-void JoSIM::expand_inline_parameters(std::pair<tokens_t, string_o>& s, param_map& parameters) {
+void josaic::engine::expand_inline_parameters(std::pair<tokens_t, string_o>& s, param_map& parameters) {
     int_o oPos, cPos;
     // Loop through all the provided tokens, expanding any parameters
     for (auto i = 0; i < s.first.size(); ++i) {

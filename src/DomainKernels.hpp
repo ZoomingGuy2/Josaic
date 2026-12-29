@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_DOMAIN_KERNELS_HPP
-#define JOSIM_DOMAIN_KERNELS_HPP
+#ifndef JOSAIC_DOMAIN_KERNELS_HPP
+#define JOSAIC_DOMAIN_KERNELS_HPP
 
 // The inner loops of the domain engine (see DomainRuntime.cpp). A packet is four doubles.
 //
@@ -9,12 +9,12 @@
 // (a "stack"). The branches between the terminals hang on the row, and each kind of row has its own function.
 
 #include "DomainPacket.hpp"
-#include "JoSIM/Noise.hpp"
-#include "JoSIM/Tunnel.hpp"
+#include "Noise.hpp"
+#include "Tunnel.hpp"
 #include <cstdint>
 #include <initializer_list>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 // What hangs on a row. A capacitance or resistance in parallel to a junction is part of the junction.
 enum : unsigned {
@@ -24,7 +24,7 @@ enum : unsigned {
     Driven = 64,              // the branch adds its own current: a source, or thermal noise
     Extra = 128,              // more branches for a row that already has some
     Shifted = 256,            // junction with a phase offset
-    Tunnel = 512,             // junction with a microscopic tunnel current, see JoSIM/Tunnel.hpp
+    Tunnel = 512,             // junction with a microscopic tunnel current, see Tunnel.hpp
     Between = 1024,           // line with a delay between two steps: what arrives is interpolated between the waves of both
     Section = 2048            // part of lines that are shorter than a step, see Branch::memory
 };
@@ -84,9 +84,9 @@ struct UnsteadyRow { uint16_t row = 0, state = 0, drive = 0; bool folded = false
     const NoiseCurve* curve[4] = {}; double perPhase[4] = {}; bool curved = false; }; // no data: end of the list
 struct Port { int wave = 0, column = 0, partner = 0; }; // place of a line port in the rings, and of the port at the other end
 
-} // namespace JoSIM::domains
+} // namespace josaic::engine::domains
 
-#ifdef JOSIM_DOMAIN_ENGINE
+#ifdef JOSAIC_DOMAIN_ENGINE
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -95,11 +95,11 @@ struct Port { int wave = 0, column = 0, partner = 0; }; // place of a line port 
 #include <utility>
 #include <vector>
 
-namespace JoSIM::domains {
+namespace josaic::engine::domains {
 
 // sin(x). The nearest multiple of pi is removed in one fused step, which leaves less error than the rounding already
 // present in x; an odd polynomial then covers [-pi/2, pi/2] to 1.6e-16.
-JOSIM_INLINE V sine_near(V t, V r) { // r: x without that multiple, whose number is in t
+JOSAIC_INLINE V sine_near(V t, V r) { // r: x without that multiple, whose number is in t
     const V s = mul(r, r);
     V p = mla(all(-7.373312128139531e-13), s, all(1.6048093034560196e-10));
     p = mla(p, s, all(-2.505188020760467e-08));
@@ -109,21 +109,21 @@ JOSIM_INLINE V sine_near(V t, V r) { // r: x without that multiple, whose number
     p = mla(p, s, all(-0.16666666666666186));
     return flip_if_odd(mla(mul(p, s), r, r), t);
 }
-JOSIM_INLINE V sine(V x) {
+JOSAIC_INLINE V sine(V x) {
     const V magic = all(6755399441055744.0), t = mla(x, all(0.3183098861837907), magic), n = minus(t, magic);
     return sine_near(t, mls(n, all(3.141592653589793), x));
 }
 // sin(x - offset) for a junction with PHI, which begins at the top of its potential if PHI is pi. There two tiny things
 // decide: the double closest to pi is not quite pi, so its sine is 1.2e-16 and not 0; and what rounding takes from a tiny x
 // has to be put back, or nothing pushes the junction further down.
-JOSIM_INLINE V sine(V x, V offset) {
+JOSAIC_INLINE V sine(V x, V offset) {
     const V d = minus(x, offset), lost = minus(x, plus(d, offset));
     const V magic = all(6755399441055744.0), t = mla(d, all(0.3183098861837907), magic), n = minus(t, magic);
     return sine_near(t, plus(mls(n, all(1.2246467991473532e-16), mls(n, all(3.141592653589793), d)), lost));
 }
 
 // Sine and cosine - 1 of x / 2.
-JOSIM_INLINE void half_angle(V x, V& s, V& c) {
+JOSAIC_INLINE void half_angle(V x, V& s, V& c) {
     const V half = mul(all(0.5), x), magic = all(6755399441055744.0), t = mla(half, all(0.3183098861837907), magic), n = minus(t, magic);
     const V r = mls(n, all(3.141592653589793), half), q = mul(r, r);
     V p = mla(all(-7.373312128139531e-13), q, all(1.6048093034560196e-10));
@@ -147,7 +147,7 @@ JOSIM_INLINE void half_angle(V x, V& s, V& c) {
 }
 
 // x * coth(x), see Noise::excess(). With e = exp(-2|x|) - 1 it is -|x| * (2 + e) / e.
-JOSIM_INLINE V excess(V x) {
+JOSAIC_INLINE V excess(V x) {
     const V magic = all(6755399441055744.0 + 1023), a = smaller(larger(magnitude(x), all(1e-30)), all(100.0));
     const V t = mla(a, all(-2.8853900817779268), magic), n = minus(t, magic), r = mls(n, all(0.6931471805599453), mul(a, all(-2.0)));
     V p = mla(all(1.0 / 479001600), r, all(1.0 / 39916800)); // (exp(r) - 1) / r for |r| < 0.35
@@ -170,31 +170,31 @@ JOSIM_INLINE V excess(V x) {
 template <int M> struct Packets {
     Packets<M - 1> rest;
     V top;
-    JOSIM_INLINE void clear() { rest.clear(); top = zero(); }
-    JOSIM_INLINE void get(const double* y) { rest.get(y); top = load(y + 4 * (M - 1)); }
-    JOSIM_INLINE void put(double* y) const { rest.put(y); store(y + 4 * (M - 1), top); }
-    JOSIM_INLINE void add(const Packets& o) { rest.add(o.rest); top = plus(top, o.top); }
-    JOSIM_INLINE void axpy(V x, const double* a, ptrdiff_t stride) { rest.axpy(x, a, stride); top = mla(x, load(a + stride * (M - 1)), top); }
-    JOSIM_INLINE V dot(const double* a, ptrdiff_t stride, V sum) const { return mla(top, load(a + stride * (M - 1)), rest.dot(a, stride, sum)); }
+    JOSAIC_INLINE void clear() { rest.clear(); top = zero(); }
+    JOSAIC_INLINE void get(const double* y) { rest.get(y); top = load(y + 4 * (M - 1)); }
+    JOSAIC_INLINE void put(double* y) const { rest.put(y); store(y + 4 * (M - 1), top); }
+    JOSAIC_INLINE void add(const Packets& o) { rest.add(o.rest); top = plus(top, o.top); }
+    JOSAIC_INLINE void axpy(V x, const double* a, ptrdiff_t stride) { rest.axpy(x, a, stride); top = mla(x, load(a + stride * (M - 1)), top); }
+    JOSAIC_INLINE V dot(const double* a, ptrdiff_t stride, V sum) const { return mla(top, load(a + stride * (M - 1)), rest.dot(a, stride, sum)); }
 };
 template <> struct Packets<0> {
-    JOSIM_INLINE void clear() {}
-    JOSIM_INLINE void get(const double*) {}
-    JOSIM_INLINE void put(double*) const {}
-    JOSIM_INLINE void add(const Packets&) {}
-    JOSIM_INLINE void axpy(V, const double*, ptrdiff_t) {}
-    JOSIM_INLINE V dot(const double*, ptrdiff_t, V sum) const { return sum; }
+    JOSAIC_INLINE void clear() {}
+    JOSAIC_INLINE void get(const double*) {}
+    JOSAIC_INLINE void put(double*) const {}
+    JOSAIC_INLINE void add(const Packets&) {}
+    JOSAIC_INLINE void axpy(V, const double*, ptrdiff_t) {}
+    JOSAIC_INLINE V dot(const double*, ptrdiff_t, V sum) const { return sum; }
 };
-template <int M> JOSIM_INLINE V packet(const Packets<M>& a, int k) { if constexpr (M == 0) { return zero(); } else { return k == M - 1 ? a.top : packet(a.rest, k); } }
-template <int M> JOSIM_INLINE V sums(const Packets<M>& a) { // the horizontal sums of up to four packets
+template <int M> JOSAIC_INLINE V packet(const Packets<M>& a, int k) { if constexpr (M == 0) { return zero(); } else { return k == M - 1 ? a.top : packet(a.rest, k); } }
+template <int M> JOSAIC_INLINE V sums(const Packets<M>& a) { // the horizontal sums of up to four packets
     return sums(packet(a, 0), packet(a, 1), packet(a, 2), packet(a, 3));
 }
 
 // ---- dense operators, stored by column
 // A stack multiplies packet by packet; otherwise one number per column serves all four lanes.
-template <bool Stack> JOSIM_INLINE V operand(const double* x, int j) { if constexpr (Stack) { return load(x + 4 * j); } else { return all(x[j]); } }
+template <bool Stack> JOSAIC_INLINE V operand(const double* x, int j) { if constexpr (Stack) { return load(x + 4 * j); } else { return all(x[j]); } }
 // y = y0 + A x with M packet rows. Short columns are taken two at a time.
-template <int M, bool Stack> JOSIM_INLINE void product(const double* A, ptrdiff_t stride, const double* x, int n, const double* y0, double* y) {
+template <int M, bool Stack> JOSAIC_INLINE void product(const double* A, ptrdiff_t stride, const double* x, int n, const double* y0, double* y) {
     Packets<M> a;
     a.get(y0);
     int j = 0;
@@ -207,20 +207,20 @@ template <int M, bool Stack> JOSIM_INLINE void product(const double* A, ptrdiff_
     } else { for (; j < n; ++j, A += stride) { a.axpy(operand<Stack>(x, j), A, 4); } }
     a.put(y);
 }
-template <bool Stack> JOSIM_INLINE void multiply(const double* A, int M, const double* x, int n, const double* y0, double* y) {
+template <bool Stack> JOSAIC_INLINE void multiply(const double* A, int M, const double* x, int n, const double* y0, double* y) {
     const ptrdiff_t stride = 4 * M;
     int d = 0;
     while (M - d > 12) { product<8, Stack>(A + 4 * d, stride, x, n, y0 + 4 * d, y + 4 * d); d += 8; }
     A += 4 * d; y0 += 4 * d; y += 4 * d;
     switch (M - d) {
-#define JOSIM_CASE(k) case k: product<k, Stack>(A, stride, x, n, y0, y); break;
-        JOSIM_CASE(1) JOSIM_CASE(2) JOSIM_CASE(3) JOSIM_CASE(4) JOSIM_CASE(5) JOSIM_CASE(6)
-        JOSIM_CASE(7) JOSIM_CASE(8) JOSIM_CASE(9) JOSIM_CASE(10) JOSIM_CASE(11) JOSIM_CASE(12)
-#undef JOSIM_CASE
+#define JOSAIC_CASE(k) case k: product<k, Stack>(A, stride, x, n, y0, y); break;
+        JOSAIC_CASE(1) JOSAIC_CASE(2) JOSAIC_CASE(3) JOSAIC_CASE(4) JOSAIC_CASE(5) JOSAIC_CASE(6)
+        JOSAIC_CASE(7) JOSAIC_CASE(8) JOSAIC_CASE(9) JOSAIC_CASE(10) JOSAIC_CASE(11) JOSAIC_CASE(12)
+#undef JOSAIC_CASE
         default: break;
     }
 }
-JOSIM_KERNEL inline void combine(const double* A, int M, const double* x, int n, const double* y0, double* y) { multiply<false>(A, M, x, n, y0, y); }
+JOSAIC_KERNEL inline void combine(const double* A, int M, const double* x, int n, const double* y0, double* y) { multiply<false>(A, M, x, n, y0, y); }
 
 // ---- transmission lines: one ring per distinct delay, each row holding the waves that left in one step
 // If the delays are between two steps, two rows arrive, the second of which may be the one that is just leaving.
@@ -247,24 +247,24 @@ struct Context {
     alignas(64) double z[maxSeparators + 8];       // operand of a separator block
     std::vector<Crossing>* crossings = nullptr;    // found in the step at hand
 };
-JOSIM_INLINE V running(const Context* c) { return load(c->begun); }
-JOSIM_INLINE const double* arriving(const Wave* w, Port p) { return w[p.wave].in + p.partner; } // the wave that left at the other end
-JOSIM_INLINE V arriving(const Wave* w, const Port* p) { return collect(arriving(w, p[0]), arriving(w, p[1]), arriving(w, p[2]), arriving(w, p[3])); }
-JOSIM_INLINE const double* newer(const Wave* w, Port p) { return w[p.wave].newer + p.partner; }
-JOSIM_INLINE V newer(const Wave* w, const Port* p) { return collect(newer(w, p[0]), newer(w, p[1]), newer(w, p[2]), newer(w, p[3])); }
-JOSIM_INLINE double* leaving(const Wave* w, Port p) { return w[p.wave].out + p.column; }
-JOSIM_INLINE void send(const Wave* w, const Port* p, V v) { scatter(v, leaving(w, p[0]), leaving(w, p[1]), leaving(w, p[2]), leaving(w, p[3])); }
+JOSAIC_INLINE V running(const Context* c) { return load(c->begun); }
+JOSAIC_INLINE const double* arriving(const Wave* w, Port p) { return w[p.wave].in + p.partner; } // the wave that left at the other end
+JOSAIC_INLINE V arriving(const Wave* w, const Port* p) { return collect(arriving(w, p[0]), arriving(w, p[1]), arriving(w, p[2]), arriving(w, p[3])); }
+JOSAIC_INLINE const double* newer(const Wave* w, Port p) { return w[p.wave].newer + p.partner; }
+JOSAIC_INLINE V newer(const Wave* w, const Port* p) { return collect(newer(w, p[0]), newer(w, p[1]), newer(w, p[2]), newer(w, p[3])); }
+JOSAIC_INLINE double* leaving(const Wave* w, Port p) { return w[p.wave].out + p.column; }
+JOSAIC_INLINE void send(const Wave* w, const Port* p, V v) { scatter(v, leaving(w, p[0]), leaving(w, p[1]), leaving(w, p[2]), leaving(w, p[3])); }
 
 // ---- rows
 // The sine is taken at a predicted phase: the BDF2 history of the coming step plus an extrapolated voltage.
 constexpr double lead0 = 23.0 / 6.0, lead1 = -17.0 / 3.0, lead2 = 4.0, lead3 = -4.0 / 3.0, lead4 = 1.0 / 6.0;
-JOSIM_INLINE V predicted(V p0, V p1, V p2, V p3, V p4) { return mla(all(lead0), p0, mla(all(lead1), p1, mla(all(lead2), p2, mla(all(lead3), p3, mul(all(lead4), p4))))); }
+JOSAIC_INLINE V predicted(V p0, V p1, V p2, V p3, V p4) { return mla(all(lead0), p0, mla(all(lead1), p1, mla(all(lead2), p2, mla(all(lead3), p3, mul(all(lead4), p4))))); }
 
-template <unsigned K> JOSIM_INLINE V branch_phase(V pair, const double*& q, const double* J) {
+template <unsigned K> JOSAIC_INLINE V branch_phase(V pair, const double*& q, const double* J) {
     if constexpr ((K & Folded) != 0) { const V p = mla(load(q), pair, mul(load(q + 4), load(J))); q += 8; return p; }
     else { return pair; }
 }
-template <unsigned K> JOSIM_INLINE V with_drive(V J, const double* drive, const Context* c) {
+template <unsigned K> JOSAIC_INLINE V with_drive(V J, const double* drive, const Context* c) {
     if constexpr ((K & Driven) != 0) { return plus(J, mla(load(drive + 4), load(c->ramp), load(drive))); } else { return J; }
 }
 
@@ -272,7 +272,7 @@ template <unsigned K> JOSIM_INLINE V with_drive(V J, const double* drive, const 
 // TunnelState::advance(), but each pair of complex sums has the form of a second-order recurrence,
 //     w = u + p w1 + q w2,  contribution = g w + h w1,
 // which takes 4 operations instead of 6 and replaces one number instead of two. Odd: of the step, w1 is in the other place.
-template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const TunnelRow& row, V solved, V x, double* z) {
+template <bool Odd, int Complex, int Real> JOSAIC_INLINE V tunnel_current(const TunnelRow& row, V solved, V x, double* z) {
     // Cosine and sine of the last step belong to its predicted phase. What the solution changed is small enough for a
     // short series, which spares another sine and cosine.
     const V one = all(1.0), half = all(0.5), d = mul(half, minus(solved, load(z))), dd = mul(d, d);
@@ -280,7 +280,7 @@ template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const T
     const V fall = mul(dd, mla(dd, mla(dd, mla(dd, all(1.0 / 40320), all(-1.0 / 720)), all(1.0 / 24)), all(-0.5))); // cos(d) - 1
     const V c1 = load(z + 4), s1 = load(z + 8), C1 = plus(one, c1);
     V cosine1 = mls(turn, s1, mla(fall, C1, c1)), sine1 = mla(turn, C1, mla(fall, s1, s1));
-    if (JOSIM_UNLIKELY(any(above(dd, all(0.0625))))) { // happens in a coarse start-up; the other lanes keep what they have
+    if (JOSAIC_UNLIKELY(any(above(dd, all(0.0625))))) { // happens in a coarse start-up; the other lanes keep what they have
         const V large = above(dd, all(0.0625)), small = not_below(all(0.0625), dd);
         V sine, cosine;
         half_angle(solved, sine, cosine);
@@ -321,10 +321,10 @@ template <bool Odd, int Complex, int Real> JOSIM_INLINE V tunnel_current(const T
     return mla(sine, mla(cosine0, cosine, c), mul(plus(one, cosine), mla(sine0, sine, s)));
 }
 
-using RowFunction = V (JOSIM_PACKET_CALL *)(V, const double*, double*, const double*, double*, int, Context*);
+using RowFunction = V (JOSAIC_PACKET_CALL *)(V, const double*, double*, const double*, double*, int, Context*);
 // Four consecutive steps use four versions of each function, so that past phases can stay where they are: the phase of
 // n steps ago sits at position (Turn - n) & 3 of its row. `motion` sums up squares of how far junction phases move.
-template <unsigned K, int Turn> JOSIM_KERNEL V JOSIM_PACKET_CALL rows_of(V motion, const double* phase, double* current, const double* q, double* z, int rows, Context* c) {
+template <unsigned K, int Turn> JOSAIC_KERNEL V JOSAIC_PACKET_CALL rows_of(V motion, const double* phase, double* current, const double* q, double* z, int rows, Context* c) {
     constexpr bool folded = K & Folded, driven = K & Driven, extra = K & Extra, shifted = K & Shifted, tunnel = K & Tunnel;
     constexpr int n1 = 4 * ((Turn + 3) & 3), n2 = 4 * ((Turn + 2) & 3), n3 = 4 * ((Turn + 1) & 3), n4 = 4 * (Turn & 3);
     constexpr ptrdiff_t leadAt = (tunnel ? (extra ? 5 : 4) : shifted ? 3 : extra ? 2 : 1) * 4 * maxRows;
@@ -441,7 +441,7 @@ struct alignas(64) Group {
 
 enum : int { StepTooLarge = 1, LeftSubgap = 2, NotFinite = 4 };
 // Which limit a group exceeded; needed only when the combined test on the squared motion trips.
-JOSIM_KERNEL JOSIM_COLD inline int exact_limits(Context& c, const Group& g, int turn) {
+JOSAIC_KERNEL JOSAIC_COLD inline int exact_limits(Context& c, const Group& g, int turn) {
     int r = 0;
     const double* q = g.limits;
     for (int k = 0; k < g.checks; ++k, q += 8) {
@@ -461,20 +461,20 @@ JOSIM_KERNEL JOSIM_COLD inline int exact_limits(Context& c, const Group& g, int 
 }
 
 // phase += N X: completes the previous solution once the boundary values are known.
-template <bool Stack> JOSIM_INLINE V boundary_value(const double* X, const int* b, int k) {
+template <bool Stack> JOSAIC_INLINE V boundary_value(const double* X, const int* b, int k) {
     if constexpr (Stack) { b += 4 * k; return collect(X + b[0], X + b[1], X + b[2], X + b[3]); } else { return all(X[b[k]]); }
 }
-template <bool Stack, int M> JOSIM_INLINE void boundary_values(Packets<M>& x, const double* X, const int* b, int k) {
+template <bool Stack, int M> JOSAIC_INLINE void boundary_values(Packets<M>& x, const double* X, const int* b, int k) {
     if constexpr (M > 0) { boundary_values<Stack>(x.rest, X, b, k); x.top = boundary_value<Stack>(X, b, k + M - 1); }
 }
-template <bool Stack, int M> JOSIM_INLINE void add_columns(const double* X, const int* b, int k, const double* N, double* y, int R) {
+template <bool Stack, int M> JOSAIC_INLINE void add_columns(const double* X, const int* b, int k, const double* N, double* y, int R) {
     Packets<M> x;
     boundary_values<Stack>(x, X, b, k);
     const ptrdiff_t stride = 4 * R;
     const double* end = y + stride;
     do { store(y, x.dot(N, stride, load(y))); y += 4; N += 4; } while (y != end);
 }
-template <bool Stack, int K> JOSIM_KERNEL void finish_group(const double* X, const Group& g) {
+template <bool Stack, int K> JOSAIC_KERNEL void finish_group(const double* X, const Group& g) {
     [[maybe_unused]] const double* N = g.N;
     [[maybe_unused]] const int R = g.R;
     if constexpr (K == 0) { return; }
@@ -498,7 +498,7 @@ inline auto finish_function(int s, bool stack) {
 }
 
 // The part of the next solution that does not depend on the boundary: phase = source + F J, slots = source + N' J.
-template <bool Stack, int K> JOSIM_INLINE void slot_rows(const double* N, int R, const double* J, const double* source, double* slot) {
+template <bool Stack, int K> JOSAIC_INLINE void slot_rows(const double* N, int R, const double* J, const double* source, double* slot) {
     Packets<K> a;
     if constexpr (Stack) { a.get(source); } else { a.clear(); }
     const ptrdiff_t stride = 4 * R;
@@ -506,7 +506,7 @@ template <bool Stack, int K> JOSIM_INLINE void slot_rows(const double* N, int R,
     do { a.axpy(load(J), N, stride); J += 4; N += 4; } while (J != end);
     if constexpr (Stack) { a.put(slot); } else { store(slot, plus(load(source), sums(a))); }
 }
-template <int M, bool Stack> JOSIM_KERNEL void solve_group(const Group& g, const double* J) {
+template <int M, bool Stack> JOSAIC_KERNEL void solve_group(const Group& g, const double* J) {
     const int R = M ? M : g.R;
     if constexpr (M > 0) { product<M, Stack>(g.F, 4 * M, J, g.n, g.source, g.phase); } else { multiply<Stack>(g.F, R, J, g.n, g.source, g.phase); }
     const double *N = g.N, *source = g.source + 4 * R;
@@ -522,17 +522,17 @@ template <int M, bool Stack> JOSIM_KERNEL void solve_group(const Group& g, const
     }
 }
 inline auto solve_function(int R, bool stack) {
-#define JOSIM_PAIR(k) {solve_group<k, false>, solve_group<k, true>}
+#define JOSAIC_PAIR(k) {solve_group<k, false>, solve_group<k, true>}
     static constexpr void (*table[13][2])(const Group&, const double*) = {
-        JOSIM_PAIR(0), JOSIM_PAIR(1), JOSIM_PAIR(2), JOSIM_PAIR(3), JOSIM_PAIR(4), JOSIM_PAIR(5), JOSIM_PAIR(6),
-        JOSIM_PAIR(7), JOSIM_PAIR(8), JOSIM_PAIR(9), JOSIM_PAIR(10), JOSIM_PAIR(11), JOSIM_PAIR(12)};
-#undef JOSIM_PAIR
+        JOSAIC_PAIR(0), JOSAIC_PAIR(1), JOSAIC_PAIR(2), JOSAIC_PAIR(3), JOSAIC_PAIR(4), JOSAIC_PAIR(5), JOSAIC_PAIR(6),
+        JOSAIC_PAIR(7), JOSAIC_PAIR(8), JOSAIC_PAIR(9), JOSAIC_PAIR(10), JOSAIC_PAIR(11), JOSAIC_PAIR(12)};
+#undef JOSAIC_PAIR
     return table[R <= 12 ? R : 0][stack];
 }
 
 // Noise that depends on the phase of a junction. It is evaluated before the rows are, at the phase they will use, and
 // reaches them as part of the current that drives the branch.
-JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int turn) {
+JOSAIC_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int turn) {
     for (const UnsteadyRow* r = g.unsteady; r->data; ++r) {
         const double* z = g.state + 4 * r->state;
         double* const d = r->data;
@@ -550,7 +550,7 @@ JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int tu
             } else {
                 const V voltage = minus(x, mla(minus(p0, p1), all(1.0 / 3.0), p0));
                 V power = excess(mul(load(at(Heat)), voltage));
-                if (JOSIM_UNLIKELY(r->curved)) {
+                if (JOSAIC_UNLIKELY(r->curved)) {
                     alignas(32) double v[4], factor[4];
                     store(v, voltage);
                     for (int lane = 0; lane < 4; ++lane) { factor[lane] = r->curve[lane] ? r->curve[lane]->at(v[lane] * r->perPhase[lane]) : 1; }
@@ -570,7 +570,7 @@ JOSIM_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int tu
 // The next numbers of the consecutive noise sources first ... last - 1, through the second-order stages of a filter that
 // shapes their spectrum. Sixteen sources pass all stages before the next ones do, and have their states next to each other.
 // Several threads may share the sources in any way: each source is rounded in the same way, alone or in a packet.
-JOSIM_KERNEL inline void shape(const NoiseStage* stages, size_t stageCount, double* x, double* states, size_t first, size_t last) {
+JOSAIC_KERNEL inline void shape(const NoiseStage* stages, size_t stageCount, double* x, double* states, size_t first, size_t last) {
     for (size_t k = first; k < last;) {
         const size_t lane = k % shapedAtOnce, here = std::min(last - k, shapedAtOnce - lane);
         double* state = states + 2 * (k - lane) * stageCount;
@@ -599,7 +599,7 @@ JOSIM_KERNEL inline void shape(const NoiseStage* stages, size_t stageCount, doub
     }
 }
 // The same through one stage of the filter that makes them quantum noise.
-JOSIM_KERNEL inline void filter(const NoiseStage& s, double* x, double* state, size_t count) {
+JOSAIC_KERNEL inline void filter(const NoiseStage& s, double* x, double* state, size_t count) {
     const double gain = s.gain, zero = s.zero, pole = s.pole; // copies, so that compilers see that they do not change
     // Rounded in the same way for every k, whether compilers put it into a packet or not.
     for (size_t k = 0; k < count; ++k) {
@@ -610,18 +610,18 @@ JOSIM_KERNEL inline void filter(const NoiseStage& s, double* x, double* state, s
 }
 
 // One step of a group whose previous solution is complete.
-JOSIM_INLINE int advance(Context& c, Group& g, const RowFunction* rows, int turn) {
+JOSAIC_INLINE int advance(Context& c, Group& g, const RowFunction* rows, int turn) {
     V motion = zero();
-    if (JOSIM_UNLIKELY(g.unsteady != nullptr)) { unsteady_noise(c, g, turn); }
+    if (JOSAIC_UNLIKELY(g.unsteady != nullptr)) { unsteady_noise(c, g, turn); }
     c.port = g.port;
     for (const Run* r = g.run; r->rows; ++r) { motion = rows[r->kind](motion, g.phase + 4 * r->row, c.current + 4 * r->row, g.coef + 4 * r->coef, g.state + 4 * r->state, r->rows, &c); }
-    const int limits = JOSIM_UNLIKELY(any(above(motion, all(g.alarm)))) ? exact_limits(c, g, turn) : 0;
+    const int limits = JOSAIC_UNLIKELY(any(above(motion, all(g.alarm)))) ? exact_limits(c, g, turn) : 0;
     g.solve(g, c.current);
     return limits;
 }
-JOSIM_KERNEL inline int step_group(Context& c, Group& g, const RowFunction* rows, int turn) { return advance(c, g, rows, turn); }
+JOSAIC_KERNEL inline int step_group(Context& c, Group& g, const RowFunction* rows, int turn) { return advance(c, g, rows, turn); }
 // Groups that are all awake and have nothing to record, one after the other.
-template <bool Finish> JOSIM_KERNEL inline int step_groups(Context& c, Group* g, const Group* end, const RowFunction* rows, int turn) {
+template <bool Finish> JOSAIC_KERNEL inline int step_groups(Context& c, Group* g, const Group* end, const RowFunction* rows, int turn) {
     int limits = 0;
     for (; g != end; ++g) {
         if constexpr (Finish) { g->finish(c.X, *g); }
@@ -629,7 +629,7 @@ template <bool Finish> JOSIM_KERNEL inline int step_groups(Context& c, Group* g,
     }
     return limits;
 }
-JOSIM_KERNEL inline void send_near(const Context& c, const Group& g, const NearRow* r, size_t count) {
+JOSAIC_KERNEL inline void send_near(const Context& c, const Group& g, const NearRow* r, size_t count) {
     for (; count--; ++r) {
         const double *z = g.state + 4 * r->state, *q = g.coef + 4 * r->coef;
         V p = load(g.phase + 4 * r->row);
@@ -640,18 +640,18 @@ JOSIM_KERNEL inline void send_near(const Context& c, const Group& g, const NearR
 }
 
 // ---- rest
-JOSIM_INLINE double largest(V v) { alignas(32) double w[4]; store(w, v); return std::max({w[0], w[1], w[2], w[3]}); }
+JOSAIC_INLINE double largest(V v) { alignas(32) double w[4]; store(w, v); return std::max({w[0], w[1], w[2], w[3]}); }
 // Largest change since the last call, and the largest phase.
 struct Motion { double change, size; };
-JOSIM_KERNEL inline Motion moved(const double* phase, double* before, int R) {
+JOSAIC_KERNEL inline Motion moved(const double* phase, double* before, int R) {
     V widest = zero(), size = zero();
     for (int r = 0; r < 4 * R; r += 4) { const V p = load(phase + r); widest = larger(widest, magnitude(minus(p, load(before + r)))); size = larger(size, magnitude(p)); store(before + r, p); }
     return {largest(widest), largest(size)};
 }
 // Whether a step has left the state of a group as it was. That is the only sure sign of rest: phases that are the same
 // after many steps may have gone through a whole number of oscillations.
-JOSIM_KERNEL inline void note_state(const double* state, const int* past, size_t count, double* before) { for (; count--; ++past, before += 4) { store(before, load(state + 4 * *past)); } }
-JOSIM_KERNEL inline bool repeats(const double* state, const int* rings, size_t ringCount, const int* past, size_t count, const double* before, double tolerance) {
+JOSAIC_KERNEL inline void note_state(const double* state, const int* past, size_t count, double* before) { for (; count--; ++past, before += 4) { store(before, load(state + 4 * *past)); } }
+JOSAIC_KERNEL inline bool repeats(const double* state, const int* rings, size_t ringCount, const int* past, size_t count, const double* before, double tolerance) {
     V widest = zero();
     for (; ringCount--; ++rings) {
         const double* z = state + 4 * *rings;
@@ -662,25 +662,25 @@ JOSIM_KERNEL inline bool repeats(const double* state, const int* rings, size_t r
     return !any(above(widest, all(tolerance)));
 }
 // What is at rest keeps the separator values it has seen last, and stirs when one of them moves away from that.
-JOSIM_KERNEL inline double hold_boundary(const double* X, const int* b, int n, double* held) { // returns the largest one
+JOSAIC_KERNEL inline double hold_boundary(const double* X, const int* b, int n, double* held) { // returns the largest one
     double size = 0;
     for (int k = 0; k < n; ++k) { held[k] = X[b[k]]; size = std::max(size, std::fabs(held[k])); }
     return size;
 }
-JOSIM_KERNEL inline bool boundary_stirs(const double* X, const int* b, int n, const double* held, double tolerance) {
+JOSAIC_KERNEL inline bool boundary_stirs(const double* X, const int* b, int n, const double* held, double tolerance) {
     double widest = 0;
     for (int k = 0; k < n; ++k) { widest = std::max(widest, std::fabs(X[b[k]] - held[k])); }
     return widest > tolerance;
 }
 // A group with line ports that goes to rest notes its last waves and the last ones it heard ...
-JOSIM_KERNEL inline void note_waves(const Context& c, const Port* p, int rows, double* held) {
+JOSAIC_KERNEL inline void note_waves(const Context& c, const Port* p, int rows, double* held) {
     for (; rows--; p += 4, held += 8) {
         for (int q = 0; q < 4; ++q) { held[q] = c.waves[p[q].wave].out[p[q].column]; }
         store(held + 4, arriving(c.waves, p));
     }
 }
 // ... and repeats them while it rests; true if something new arrives.
-template <bool Interpolated> JOSIM_KERNEL bool repeat_waves(const Context& c, const Port* p, int rows, const double* held, double tolerance) {
+template <bool Interpolated> JOSAIC_KERNEL bool repeat_waves(const Context& c, const Port* p, int rows, const double* held, double tolerance) {
     V stir = zero();
     for (; rows--; p += 4, held += 8) {
         send(c.waves, p, load(held));
@@ -693,21 +693,21 @@ template <bool Interpolated> JOSIM_KERNEL bool repeat_waves(const Context& c, co
 
 // ---- separator equations: small dense blocks, solved up and down a tree
 struct Upper { const double *F, *N; double* result; const int *boundary, *first, *slot; int n, R, S, s, at; }; // slot[first[v]..]: contributions to unknown v; at: place of its unknowns in X
-JOSIM_INLINE double gather(const double* arena, const int* slot, int n) {
+JOSAIC_INLINE double gather(const double* arena, const int* slot, int n) {
     double a = 0, b = 0, c = 0, d = 0;
     int k = 0;
     for (; k + 4 <= n; k += 4) { a += arena[slot[k]]; b += arena[slot[k + 1]]; c += arena[slot[k + 2]]; d += arena[slot[k + 3]]; }
     for (; k < n; ++k) { a += arena[slot[k]]; }
     return (a + b) + (c + d);
 }
-JOSIM_KERNEL inline void gather_slots(const double* arena, const Upper& u, double* sum) { for (int v = 0; v < u.n; ++v) { sum[v] = gather(arena, u.slot + u.first[v], u.first[v + 1] - u.first[v]); } }
-JOSIM_KERNEL inline void solve_upper(Context& c, const Upper& u) {
+JOSAIC_KERNEL inline void gather_slots(const double* arena, const Upper& u, double* sum) { for (int v = 0; v < u.n; ++v) { sum[v] = gather(arena, u.slot + u.first[v], u.first[v + 1] - u.first[v]); } }
+JOSAIC_KERNEL inline void solve_upper(Context& c, const Upper& u) {
     double* x = c.X + u.at;
     if (!u.s) { std::memcpy(x, u.result, 32 * u.R); return; }
     for (int b = 0; b < u.s; ++b) { c.z[b] = c.X[u.boundary[b]]; }
     multiply<false>(u.N, u.R, c.z, u.s, u.result, x);
 }
 
-} // namespace JoSIM::domains
-#endif // JOSIM_DOMAIN_ENGINE
-#endif // JOSIM_DOMAIN_KERNELS_HPP
+} // namespace josaic::engine::domains
+#endif // JOSAIC_DOMAIN_ENGINE
+#endif // JOSAIC_DOMAIN_KERNELS_HPP

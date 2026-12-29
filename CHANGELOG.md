@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.1
+
+- The C++ library is called `josaic` and has a new, small interface: one header, `josaic/josaic.hpp`, with the classes `Circuit` and `Result`. Programs that
+  were built with the old library `josim` need changes in their source.
+- One call runs a circuit, with the same defaults and results as the program. Values of `.param` can be changed between runs.
+- Several simulations can run at the same time in one process, on different threads.
+- The library prints nothing, writes no file unasked and never ends the process. Warnings are part of the result, and errors have their own types.
+- The installation contains one library file, with the solver inside, and no longer the headers of the engine and of KLU.
+- The helper `josim-worker` is called `josaic-worker`. Its protocol is the same.
+- CMake options that began with `JOSIM_` begin with `JOSAIC_`, for example `JOSAIC_USE_JEMALLOC`.
+- Netlists, options of the program and results do not change.
+
 ## 1.2.0
 
 - New [transmission lines with losses](docs/lossy_lines.md): `.model name ptl(...)`, and the name on the line, `T1 a 0 b 0 name Z0=5 TD=100p`.

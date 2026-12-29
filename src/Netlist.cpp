@@ -1,16 +1,16 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
 
-#include "JoSIM/Netlist.hpp"
+#include "Netlist.hpp"
 
-#include "JoSIM/AnalysisType.hpp"
-#include "JoSIM/Components.hpp"
-#include "JoSIM/Errors.hpp"
-#include "JoSIM/Misc.hpp"
+#include "AnalysisType.hpp"
+#include "Components.hpp"
+#include "Errors.hpp"
+#include "Misc.hpp"
 
 #include <algorithm>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 void Netlist::id_io_subc_label(const tokens_t&                                    lineTokens,
                                tokens_t&                                          io,

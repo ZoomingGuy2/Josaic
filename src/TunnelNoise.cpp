@@ -3,8 +3,8 @@
 
 // Fluctuations of the tunnel current of a microscopic junction (LEVEL=3), see Tunnel.hpp and docs/tunnel_junctions.md.
 
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Tunnel.hpp"
+#include "Constants.hpp"
+#include "Tunnel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +12,7 @@
 #include <mutex>
 #include <tuple>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 
@@ -124,7 +124,7 @@ class ConductanceFilter {
 
 } // namespace
 
-std::shared_ptr<const TunnelNoise> JoSIM::tunnel_noise(const TunnelFluctuations& f, double interval) {
+std::shared_ptr<const TunnelNoise> josaic::engine::tunnel_noise(const TunnelFluctuations& f, double interval) {
     static std::mutex guard;
     static std::map<std::tuple<double, double, double, double, double, double>, std::shared_ptr<const TunnelNoise>> known;
     const std::lock_guard<std::mutex> lock(guard);
@@ -153,7 +153,7 @@ std::shared_ptr<const TunnelNoise> JoSIM::tunnel_noise(const TunnelFluctuations&
     return entry;
 }
 
-std::shared_ptr<const NoiseCurve> JoSIM::noise_curve(const TunnelFluctuations& f) {
+std::shared_ptr<const NoiseCurve> josaic::engine::noise_curve(const TunnelFluctuations& f) {
     static std::mutex guard;
     static std::map<std::tuple<double, double, double, double, double>, std::shared_ptr<const NoiseCurve>> known;
     const std::lock_guard<std::mutex> lock(guard);

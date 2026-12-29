@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#include "JoSIM/Simulation.hpp"
-#include "JoSIM/Constants.hpp"
-#include "JoSIM/Noise.hpp"
-#include "JoSIM/PhaseOffset.hpp"
+#include "Simulation.hpp"
+#include "Constants.hpp"
+#include "Noise.hpp"
+#include "PhaseOffset.hpp"
 #include <cmath>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 void Simulation::prepare_compact(Matrix& matrix, bool thermal) {
     compactJunctions_.clear(); compactResistors_.clear();

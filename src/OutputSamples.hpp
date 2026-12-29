@@ -1,13 +1,13 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-#ifndef JOSIM_OUTPUT_SAMPLES_HPP
-#define JOSIM_OUTPUT_SAMPLES_HPP
+#ifndef JOSAIC_OUTPUT_SAMPLES_HPP
+#define JOSAIC_OUTPUT_SAMPLES_HPP
 
 // Which simulated steps the output files are made of. The simulation uses this to keep only those, and the output
 // writer to find them again, so both must agree on every step.
 
-#include "JoSIM/RelevantTrace.hpp"
-#include "JoSIM/Transient.hpp"
+#include "RelevantTrace.hpp"
+#include "Transient.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +15,7 @@
 #include <limits>
 #include <vector>
 
-namespace JoSIM::detail {
+namespace josaic::engine::detail {
 
 // Steps on either side of a row that the output filter covers; 0 without a filter.
 inline int64_t half_filter(const Transient& tran) {
@@ -73,5 +73,5 @@ inline std::vector<int64_t> output_steps(const Transient& tran, int64_t steps, c
     return needed;
 }
 
-} // namespace JoSIM::detail
-#endif // JOSIM_OUTPUT_SAMPLES_HPP
+} // namespace josaic::engine::detail
+#endif // JOSAIC_OUTPUT_SAMPLES_HPP

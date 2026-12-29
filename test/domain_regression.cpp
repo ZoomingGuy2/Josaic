@@ -4,11 +4,11 @@
 // The domain solver against the reference path: small circuits that reach each of its parts, then random ones.
 #include "../src/DomainTeam.hpp"
 
-#include <JoSIM/Input.hpp>
-#include <JoSIM/Matrix.hpp>
-#include <JoSIM/Output.hpp>
-#include <JoSIM/Simulation.hpp>
-#include <JoSIM/Transient.hpp>
+#include "Input.hpp"
+#include "Matrix.hpp"
+#include "Output.hpp"
+#include "Simulation.hpp"
+#include "Transient.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-using namespace JoSIM;
+using namespace josaic::engine;
 
 namespace {
 
@@ -53,7 +53,7 @@ struct Run {
     std::string output;
 };
 
-const std::filesystem::path scratch = std::filesystem::temp_directory_path() / ("josim-domains-" + std::to_string(std::random_device{}()));
+const std::filesystem::path scratch = std::filesystem::temp_directory_path() / ("josaic-domains-" + std::to_string(std::random_device{}()));
 
 bool exactDelays = false; // as with -A
 Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& choose, bool write = false) {
@@ -694,11 +694,11 @@ void steps() {
 
 // ---- the output is the same if only the steps it needs are kept
 void team() {
-#ifdef JOSIM_DOMAIN_ENGINE
+#ifdef JOSAIC_DOMAIN_ENGINE
     // Nobody passes a meeting before all others have come. An error in one thread reaches the caller, and nobody waits
     // for that thread forever.
     constexpr int size = 4, meetings = 3;
-    JoSIM::domains::Team team(size);
+    josaic::engine::domains::Team team(size);
     require(team.size() == size, "Too few threads");
     std::mt19937_64 random(1);
     const auto below = [&](int n) { return static_cast<int>(random() % static_cast<uint64_t>(n)); };
