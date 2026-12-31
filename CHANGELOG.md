@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.2.2
 
+- Removed `josaic-worker` and its binary protocol. For repeated simulations, use the
+  [C++ library](docs/API.md#repeated-trials). The `josaic` command line is unchanged.
 - Added `SimulationSession` for sequential margin scans. Sessions retain compatible solver
   plans and workspace. The example measures phase, voltage and current pulses with
   configurable thresholds and skew relative to a target time or a reference edge.
@@ -16,8 +18,7 @@
   simulation storage. The fast solvers skip reservations for unrequested line histories.
 - Independent transmission-line fits can run concurrently. The CLI avoids copying the netlist for IV analysis.
 - Node voltage and phase requests skip device scans when the label table rules out a device.
-- Removed `josaic-worker` and its binary protocol. For repeated simulations, use the
-  [C++ library](docs/API.md#repeated-trials). The `josaic` command line is unchanged.
+- The shared-library ABI is still version 16. Programs built with 1.2.1 work without a change.
 
 ## 1.2.1
 

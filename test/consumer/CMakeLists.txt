@@ -3,7 +3,7 @@ if(POLICY CMP0091)
   cmake_policy(SET CMP0091 NEW)
 endif()
 project(JosaicInstalledConsumer LANGUAGES CXX)
-find_package(josaic 1.2.1 CONFIG REQUIRED)
+find_package(josaic 1.2.2 CONFIG REQUIRED)
 find_package(Threads REQUIRED) # for the test, not for the library
 add_executable(consumer ../interface_regression.cpp)
 target_link_libraries(consumer PRIVATE josaic::josaic Threads::Threads)

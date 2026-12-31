@@ -1,10 +1,15 @@
 # Updating
 
-## After 1.2.1
+## From 1.2.1 to 1.2.2
 
 The separate `josaic-worker` executable and its binary protocol have been removed. Applications that
 used the helper can [call the C++ library directly](API.md#repeated-trials). Scripts that invoke
 `josaic` and read CSV files can continue to do so. The CLI still supports `--threads`.
+
+Programs that use the C++ library keep working without a change, and the ABI is still version 16. Those that use
+the new classes ask for version 1.2.2 in `find_package`.
+
+Netlists run as before. In a large circuit the last digits of a result can change, because the fast solver may divide it in another way.
 
 ## From 1.2.0 to 1.2.1
 

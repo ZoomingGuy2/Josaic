@@ -5,7 +5,7 @@ if(POLICY CMP0091)
   set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 endif()
 
-project(Josaic VERSION 1.2.1 LANGUAGES C CXX)
+project(Josaic VERSION 1.2.2 LANGUAGES C CXX)
 
 # In another project, by add_subdirectory or FetchContent, only the library is built.
 option(JOSAIC_BUILD_PROGRAMS "Build the josaic command-line program" ${PROJECT_IS_TOP_LEVEL})

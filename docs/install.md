@@ -62,7 +62,7 @@ Open PowerShell (Start menu, type `powershell`) and run this, with the version t
 
 ```powershell
 cd ~
-Expand-Archive Downloads\Josaic-v1.2.1-windows-x64.zip -DestinationPath josaic
+Expand-Archive Downloads\Josaic-v1.2.2-windows-x64.zip -DestinationPath josaic
 josaic\bin\josaic.exe --version
 ```
 

@@ -10,14 +10,14 @@ directory when configuring your application. Save the following as `CMakeLists.t
 ```cmake
 cmake_minimum_required(VERSION 3.21)
 project(BiasSweep LANGUAGES CXX)
-find_package(josaic 1.2.1 CONFIG REQUIRED)
+find_package(josaic 1.2.2 CONFIG REQUIRED)
 add_executable(sweep main.cpp)
 target_link_libraries(sweep PRIVATE josaic::josaic)
 ```
 
 ## Repeated trials
 
-This example uses `run_with()`, added after 1.2.1. Build and install the library from this source tree first.
+This example uses `run_with()`, which needs version 1.2.2.
 It changes the bias current of a shunted junction. It prints the final phase in radians for
 each current in amperes. Save it as `main.cpp` alongside `CMakeLists.txt`.
 
