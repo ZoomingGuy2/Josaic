@@ -279,7 +279,7 @@ if(BUILD_TESTING)
     # The test is in another directory than josaic.dll. Only it needs the path.
     set(josaic_test_path "$<TARGET_FILE_DIR:josaic>;$ENV{PATH}")
     string(REPLACE ";" "\\;" josaic_test_path "${josaic_test_path}")
-    set_tests_properties(regression::interface regression::interface_output PROPERTIES ENVIRONMENT "PATH=${josaic_test_path}")
+    set_tests_properties(regression::interface regression::interface_output regression::optimizer_example PROPERTIES ENVIRONMENT "PATH=${josaic_test_path}")
   endif()
   add_test(NAME regression::qualification
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_qualification.py)
