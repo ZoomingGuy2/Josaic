@@ -8,6 +8,7 @@
 #include "Misc.hpp"
 #include "Parameters.hpp"
 #include "Rng.hpp"
+#include <cmath>
 
 using namespace josaic::engine;
 

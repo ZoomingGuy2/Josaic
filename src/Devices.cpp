@@ -20,6 +20,7 @@
 #include <sstream>
 #include <string_view>
 #include <unordered_map>
+#include <tuple>
 
 using namespace josaic::engine;
 
