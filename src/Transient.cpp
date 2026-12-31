@@ -14,12 +14,12 @@ using namespace josaic::engine;
 
 int64_t Transient::simsize() const {
     if (!std::isfinite(tstep_) || tstep_ <= 0.0 || !std::isfinite(tstop_) || tstop_ <= 0.0) {
-        Errors::control_errors(ControlErrors::TRANS_ERROR, "Step and stop time must be finite and positive");
+        fail::transient("Step and stop time must be finite and positive");
     }
     const double points = tstop_ / tstep_;
     if (!std::isfinite(points) || points < 1.0
         || points >= static_cast<double>(std::numeric_limits<int64_t>::max())) {
-        Errors::control_errors(ControlErrors::TRANS_ERROR, "Simulation point count is outside the supported range");
+        fail::transient("Simulation point count is outside the supported range");
     }
     return static_cast<int64_t>(points);
 }
@@ -28,11 +28,10 @@ void Transient::validate_output() const {
     const auto points = simsize();
     if (!std::isfinite(prstep_) || prstep_ <= 0.0 || !std::isfinite(prstart_) || prstart_ < 0.0
         || !std::isfinite(prfirwindow_) || prfirwindow_ < 0.0) {
-        Errors::control_errors(ControlErrors::TRANS_ERROR,
-                               "Print step must be finite and positive; start and FIR window finite and non-negative");
+        fail::transient("Print step must be finite and positive; start and FIR window finite and non-negative");
     }
     if (prstart_ > static_cast<double>(points - 1) * tstep_) {
-        Errors::control_errors(ControlErrors::TRANS_ERROR, "Print start is after the last simulation sample");
+        fail::transient("Print start is after the last simulation sample");
     }
 }
 
@@ -59,7 +58,7 @@ void Transient::identify_simulation(std::vector<tokens_t>& controls, Transient& 
             // If there are less than 3 tokens (documentation requires both Tstart and Tstop parameters)
             if (i.size() < 3 || i.size() > 6) {
                 // Complain of invalid transient analysis specification
-                Errors::control_errors(ControlErrors::TRANS_ERROR, "Expected TSTEP TSTOP [PRSTART [PRSTEP [FIRWINDOW]]]: " + Misc::vector_to_string(i));
+                fail::transient("Expected TSTEP TSTOP [PRSTART [PRSTEP [FIRWINDOW]]]: " + Misc::vector_to_string(i));
             }
             // Interpret all given parameters
             if (i.size() >= 2) {
@@ -95,6 +94,6 @@ void Transient::identify_simulation(std::vector<tokens_t>& controls, Transient& 
     // If no transient was found in the controls
     if (!transFound) {
         // Complain and exit as no simulation will take place
-        Errors::control_errors(ControlErrors::NO_SIM);
+        fail::with("Controls", "No simulation type specified. Nothing will be simulated.");
     }
 }

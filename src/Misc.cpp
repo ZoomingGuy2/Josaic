@@ -157,13 +157,13 @@ double Misc::modifier(const std::string& value) {
     try {
         number = std::stod(value, &sz);
     } catch (const std::invalid_argument&) {
-        Errors::misc_errors(MiscErrors::STOD_ERROR, value);
-    } catch (std::exception&) { Errors::misc_errors(MiscErrors::STOD_ERROR, value); }
+        fail::number(value);
+    } catch (std::exception&) { fail::number(value); }
     std::string suffix = value.substr(sz);
     std::transform(suffix.begin(), suffix.end(), suffix.begin(), [](unsigned char c) { return std::toupper(c); });
     if (std::any_of(suffix.begin(), suffix.end(), [](unsigned char c) { return !std::isalpha(c); })
         || (!suffix.empty() && suffix[0] == 'E')) {
-        Errors::misc_errors(MiscErrors::STOD_ERROR, value);
+        fail::number(value);
     }
     switch (suffix.empty() ? '\0' : suffix[0]) {
             /* mega */

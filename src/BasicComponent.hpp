@@ -100,7 +100,7 @@ class BasicComponent {
     void sanity_check() {
         for (auto& i : matrixInfo.nonZeros_) {
             if (i == 0 || std::isinf(i) || std::isnan(i)) {
-                Errors::matrix_errors(MatrixErrors::SANITY_ERROR, netlistInfo.label_);
+                fail::with("Matrix", "Component " + netlistInfo.label_ + " created a value in the non-zero matrix that is either 0, inf or NaN.\nThis is an internal error and the developer should be contacted.");
             }
         }
     }

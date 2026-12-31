@@ -23,7 +23,7 @@
 using namespace josaic::engine;
 
 namespace {
-int fail(const std::string& message) {
+int report(const std::string& message) {
     std::cerr << "\nE: " << message << std::endl;
     std::cerr << std::endl;
     return -1;
@@ -115,13 +115,13 @@ int main(int argc, const char** argv) {
         return 0;
     } catch (std::runtime_error& formattedMessage) {
         // Catch any thrown error messages
-        return fail(formattedMessage.what());
+        return report(formattedMessage.what());
     } catch (std::out_of_range&) {
         // Catch any Out of Range exceptions and print something user readable
-        return fail("Out of range error. This is a bug.\nE: Please contact the developer.");
+        return report("Out of range error. This is a bug.\nE: Please contact the developer.");
     } catch (const std::bad_alloc&) {
-        return fail("Not enough memory for this simulation.");
+        return report("Not enough memory for this simulation.");
     } catch (const std::exception& error) {
-        return fail(error.what());
+        return report(error.what());
     }
 }

@@ -71,7 +71,7 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
         const auto path = std::filesystem::weakly_canonical(FileNames::path(fileName.value()));
         for (const auto& ancestor : activeIncludes_) {
             if (!ancestor.empty() && std::filesystem::equivalent(path, FileNames::path(ancestor))) {
-                Errors::input_errors(InputErrors::CYCLIC_INCLUDE, FileNames::text(path));
+                fail::with("Input", "Cyclic include: " + FileNames::text(path) + ".\nThis file is already active in the include chain.");
             }
         }
         if (activeIncludes_.empty()) { fileParentPath = FileNames::text(path.parent_path()); }
@@ -111,7 +111,7 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
             // If the line contains a "INCLUDE" statement
             if (tokens.at(0) == ".INCLUDE" || tokens.at(0) == "INCLUDE") {
                 if (tokens.size() != 2) {
-                    Errors::input_errors(InputErrors::INVALID_INCLUDE, line);
+                    fail::with("Input", "Include requires exactly one filename: " + line);
                 }
                 // Variable to store path to file to include
                 std::string includeFile;
@@ -132,7 +132,7 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
             } else if (tokens.at(0) == ".FILE" || tokens.at(0) == "FILE") {
                 // Ensure there is a second token
                 if (tokens.size() < 2) {
-                    Errors::control_errors(ControlErrors::INVALID_FILE_COMMAND, line);
+                    fail::with("Controls", "Invalid request for file output found.\n" + line + "\nPlease correct the control command.");
                 } else {
                     // Sanity check, if parent path of output file is empty then
                     // change path to input file path, otherwise file is written
@@ -151,7 +151,7 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
             } else {
                 // If the line starts with a '+' append it to the previous line.
                 if (tokens.at(0).at(0) == '+') {
-                    if (fileLines.empty()) { Errors::input_errors(InputErrors::INVALID_CONTINUATION, line); }
+                    if (fileLines.empty()) { fail::with("Input", "Continuation has no preceding line: " + line); }
                     // Remove the '+'
                     tokens.at(0) = tokens.at(0).substr(1);
                     if (tokens.at(0).empty()) {
@@ -168,7 +168,7 @@ std::vector<tokens_t> Input::read_input(LineInput& input, string_o fileName) {
     }
     // If the file was read in but has no contents report an error
     if (fileLines.empty()) {
-        Errors::input_errors(InputErrors::EMPTY_FILE, fileName);
+        fail::with("Input", "The file \"" + fileName.value_or("") + "\" contains no lines.\nPlease check the input file and ensure that the file is not empty.");
         // Return the read in file lines.
     } else {
         for (auto& logical_line : fileLines) { normalize_netlist_line(logical_line); }
@@ -238,7 +238,7 @@ void Input::parse_lines(std::vector<tokens_t> fileLines) {
                         // Set the subcircuit name the second token
                         subckt = fileLines.at(i).at(1);
                         if (netlist.subcircuits.count(subckt.value()) != 0) {
-                            Errors::input_errors(InputErrors::DUPLICATE_SUBCIRCUIT, subckt.value());
+                            warn::with("Input", "Subcircuit " + subckt.value() + " already exists.\nOverwriting the existing definition.\nPlease avoid subcircuit redefinitions.");
                             netlist.subcircuits[subckt.value()].io.clear();
                             netlist.subcircuits[subckt.value()].lines.clear();
                         }
@@ -247,7 +247,7 @@ void Input::parse_lines(std::vector<tokens_t> fileLines) {
                         for (size_t j = 2; j < firstParameter; ++j) {
                             netlist.subcircuits[subckt.value()].io.push_back(fileLines.at(i).at(j));
                         }
-                        if (firstParameter == 2) { Errors::input_errors(InputErrors::MISSING_SUBCKT_IO); }
+                        if (firstParameter == 2) { fail::subcircuit_nodes(); }
                         if (firstParameter < fileLines.at(i).size()) {
                             tokens_t declaration{".PARAM"};
                             declaration.insert(declaration.end(), fileLines.at(i).begin() + firstParameter, fileLines.at(i).end());
@@ -255,11 +255,11 @@ void Input::parse_lines(std::vector<tokens_t> fileLines) {
                         }
                         // Complain if no IO is found
                     } else {
-                        Errors::input_errors(InputErrors::MISSING_SUBCKT_IO);
+                        fail::subcircuit_nodes();
                     }
                     // Complain if no subcircuit name is found
                 } else {
-                    Errors::input_errors(InputErrors::MISSING_SUBCKT_NAME);
+                    fail::with("Input", "Missing subcircuit name.\nPlease recheck the netlist and try again.");
                 }
                 // If parameter, create a parameter
             } else if (::strcmp(fileLines.at(i).front().c_str(), ".PARAM") == 0) {
@@ -286,7 +286,7 @@ void Input::parse_lines(std::vector<tokens_t> fileLines) {
                     controls.push_back(fileLines.at(i));
                     // Complain that controls exist in subcircuit
                 } else {
-                    Errors::input_errors(InputErrors::SUBCKT_CONTROLS, subckt.value());
+                    warn::subcircuit_controls(subckt.value());
                 }
             }
             // If control section flag set
@@ -302,7 +302,7 @@ void Input::parse_lines(std::vector<tokens_t> fileLines) {
                 if (!subckt) {
                     controls.push_back(fileLines.at(i));
                 } else {
-                    Errors::input_errors(InputErrors::SUBCKT_CONTROLS, subckt.value());
+                    warn::subcircuit_controls(subckt.value());
                 }
             }
             // If not a control, normal device line
@@ -331,7 +331,7 @@ void Input::parse_lines(std::vector<tokens_t> fileLines) {
     }
     if (argVerb) { std::cout << "RNG seed: " << Rng::base_seed() << "\n"; }
     // If main is empty, complain
-    if (netlist.maindesign.empty()) { Errors::input_errors(InputErrors::MISSING_MAIN); }
+    if (netlist.maindesign.empty()) { fail::with("Input", "Missing main design in netlist.\nThis design will not simulate without a main design."); }
     if (cli_output_file) { ensure_safe_output(cli_output_file.value().name()); }
     for (auto& output : output_files) { ensure_safe_output(output.name()); }
 }
@@ -343,7 +343,7 @@ void Input::ensure_safe_output(const std::string& filename) const {
         std::error_code error;
         const bool equivalent = std::filesystem::equivalent(output, source, error);
         if (output == source || (!error && equivalent)) {
-            Errors::cli_errors(CLIErrors::INPUT_SAME_OUTPUT, filename);
+            fail::overwrite(filename);
         }
     }
 }
@@ -354,7 +354,7 @@ void Input::syntax_check_controls(std::vector<tokens_t>& controls) {
             = {"PRINT", "TRAN", "SAVE", "PLOT", "END", "TEMP", "NEB", "SPREAD", "FILE", "IV", "OPTION"};
     for (auto i : controls) {
         if (std::find(v.begin(), v.end(), i.at(0)) == v.end()) {
-            Errors::input_errors(InputErrors::UNKNOWN_CONTROL, i.at(0));
+            fail::control(i.at(0));
         }
     }
 }
@@ -389,12 +389,12 @@ std::optional<uint64_t> Input::find_seed_option() const {
             // Fallback: expression -> double (but then RANGE CHECK!)
             double dv = parse_param(tok, parameters);
             if (!std::isfinite(dv) || dv < 0.0 || dv >= std::ldexp(1.0, 64)) {
-                Errors::input_errors(InputErrors::UNKNOWN_CONTROL, "OPTION SEED");
+                fail::control("OPTION SEED");
             }
 
             // If you want only integral seeds:
             double iv = std::floor(dv);
-            if (iv != dv) { Errors::input_errors(InputErrors::UNKNOWN_CONTROL, "OPTION SEED"); }
+            if (iv != dv) { fail::control("OPTION SEED"); }
 
             return static_cast<uint64_t>(iv);
         }

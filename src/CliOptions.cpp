@@ -22,7 +22,7 @@ tokens_t CliOptions::argv_to_tokens(const int64_t& argc, const char** argv) {
     // If argument count is less or equal to one
     if (argc <= 1) {
         // Complain that josaic was run without arguments
-        Errors::cli_errors(CLIErrors::TOO_FEW_ARGUMENTS);
+        fail::usage("Missing input arguments");
     }
     tokens_t tokens(argc - 1);
     // Loop through arguments, starting at 1 (0 is josaic)
@@ -48,7 +48,7 @@ vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& token
     bool positional = false;
     for (size_t i = 0; i < tokens.size(); ++i) {
         const auto& token = tokens[i];
-        if (token.empty()) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT, "Empty argument"); }
+        if (token.empty()) { fail::argument("Empty argument"); }
         if (!positional && token == "--") {
             positional = true;
             continue;
@@ -60,13 +60,13 @@ vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& token
         const auto equal = token.find('=');
         const auto name = token.substr(0, equal);
         const auto found = switches.find(name);
-        if (found == switches.end()) { Errors::cli_errors(CLIErrors::UNKNOWN_SWITCH, name); }
+        if (found == switches.end()) { fail::unknown_option(name); }
         const char option = found->second;
         string_o value;
         const bool flag = option == 'h' || option == 'i' || option == 'v' || option == 'p' || option == 'c'
                        || option == 'r' || option == 'A' || option == 'b';
         if (equal != std::string::npos) {
-            if (flag) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT, name + " takes no value"); }
+            if (flag) { fail::argument(name + " takes no value"); }
             value = token.substr(equal + 1);
         } else if (!flag && i + 1 < tokens.size()) {
             const auto& next = tokens[i + 1];
@@ -95,7 +95,7 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
         // If the argument is not accompanied by any switch
         if (!i.first) {
             // This argument is the file name
-            if (out.cir_file_name) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT, "Multiple input files"); }
+            if (out.cir_file_name) { fail::argument("Multiple input files"); }
             out.cir_file_name = i.second;
             // Else if the switch is not empty
         } else {
@@ -104,13 +104,13 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                     // Set analysis type
                 case 'a':
                     if (!i.second) {
-                        Errors::cli_errors(CLIErrors::NO_ANALYSIS);
+                        fail::with("Command Line Interface", "No analysis value specified. Use -a 0 (voltage) or -a 1 (phase).\nPlease refer to the help menu (-h) or manual for further information.");
                     } else if (i.second.value() == "0") {
                         out.analysis_type = AnalysisType::Voltage;
                     } else if (i.second.value() == "1") {
                         out.analysis_type = AnalysisType::Phase;
                     } else {
-                        Errors::cli_errors(CLIErrors::INVALID_ANALYSIS);
+                        fail::usage("Invalid analysis type specified. 0 - Voltage, 1 - Phase.");
                     }
                     break;
                     // Show help menu
@@ -126,7 +126,7 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                 case 'm':
                     if (i.second.value_or("1") == "1") { out.minimal = true; }
                     else if (i.second == "0") { out.minimal = false; }
-                    else { Errors::cli_errors(CLIErrors::INVALID_MINIMAL); }
+                    else { fail::usage("Invalid minimal output specified. 0 - Off, 1 - On."); }
                     break;
                     // Set output file
                 case 'o':
@@ -142,16 +142,16 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                 case 'j': {
                     unsigned count=0;
                     const auto value=i.second.value_or("");
-                    if(value.empty()) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT,"Thread count must be an integer from 1 to 1024"); }
+                    if(value.empty()) { fail::argument("Thread count must be an integer from 1 to 1024"); }
                     for(char digit:value) {
-                        if(digit<'0' || digit>'9' || count>1024) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT,"Thread count must be an integer from 1 to 1024"); }
+                        if(digit<'0' || digit>'9' || count>1024) { fail::argument("Thread count must be an integer from 1 to 1024"); }
                         count=count*10+unsigned(digit-'0');
                     }
-                    if(count<1 || count>1024) { Errors::cli_errors(CLIErrors::INVALID_ARGUMENT,"Thread count must be an integer from 1 to 1024"); }
+                    if(count<1 || count>1024) { fail::argument("Thread count must be an integer from 1 to 1024"); }
                     out.threads=count;break;
                 }
                 case 'p':
-                    Errors::cli_errors(CLIErrors::UNSUPPORTED_PARALLEL);
+                    fail::with("Command Line Interface", "Parallel simulation is unsupported. Use separate processes for independent runs.");
                     break;
                 case 'c':
                     out.coupledReduction = true;
@@ -166,7 +166,7 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                     out.blocks = true;
                     break;
                 case 'x':
-                    Errors::cli_errors(CLIErrors::INVALID_SOLVER);
+                    fail::usage("Solver selection has been retired. KLU is the supported solver.");
                     break;
                     // Sanity check input circuit netlist
                 case 's':
@@ -181,7 +181,7 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                 case 'V': {
                     const auto value = i.second.value_or("1");
                     if (value.size() != 1 || value[0] < '0' || value[0] > '3') {
-                        Errors::cli_errors(CLIErrors::INVALID_ARGUMENT, "Verbose level must be 0, 1, 2 or 3");
+                        fail::argument("Verbose level must be 0, 1, 2 or 3");
                     }
                     out.verbose = value[0] - '0';
                     break;
@@ -191,7 +191,7 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
                     exit(0);
                     break;
                     // Unknown switch was specified
-                default: Errors::cli_errors(CLIErrors::UNKNOWN_SWITCH, std::string(1, i.first.value()));
+                default: fail::unknown_option(std::string(1, i.first.value()));
             }
         }
     }
@@ -201,14 +201,14 @@ CliOptions CliOptions::parse(int64_t argc, const char** argv) {
     if (!out.cir_file_name && !(out.minimal && explicit_stdin_input)) {
         // Complain and assume standard input
         // Suppress warning if -i AND -m options were given
-        Errors::cli_errors(CLIErrors::NO_INPUT);
+        warn::with("Command Line Interface", "No input file was specified.\nContinuing by reading from standard input.");
     }
     // If an output file and an input file name were specified
     if (out.output_file && out.cir_file_name) {
         // But they match each other
         if (out.output_file.value().name() == out.cir_file_name.value()) {
             // Complain and exit since continuing will overwrite input file
-            Errors::cli_errors(CLIErrors::INPUT_SAME_OUTPUT);
+            fail::overwrite("");
         }
     }
     // If minimal flag is not specified

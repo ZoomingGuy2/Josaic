@@ -41,7 +41,7 @@ Function& Function::operator=(const Function& other) {
 
 static int noise_process_count(double value) {
     if (!std::isfinite(value) || std::floor(value) != value || value < 4.0 || value > 512.0) {
-        Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "N must be an integer from 4 to 512");
+        fail::noise("N must be an integer from 4 to 512");
     }
     return static_cast<int>(value);
 }
@@ -51,8 +51,7 @@ static void validate_colored_noise(const PNoiseState& state) {
         || state.alpha < 0.0 || state.alpha > 2.0 || !std::isfinite(state.td) || state.td < 0.0
         || !std::isfinite(state.dt) || state.dt <= 0.0 || !std::isfinite(state.tcorr) || state.tcorr <= 0.0
         || !(state.td + state.dt > state.td)) {
-        Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS,
-                                "ASD and delay must be non-negative; alpha must be in [0,2]; timing must be finite and positive");
+        fail::noise("ASD and delay must be non-negative; alpha must be in [0,2]; timing must be finite and positive");
     }
 }
 
@@ -132,26 +131,24 @@ SourceDefinition::SourceDefinition(const std::string& definition) {
 void Function::parse_function(const std::string& definition, const Input& iObj, const string_o& subckt, const std::string& line) {
     segment_ = 0;
     const SourceDefinition source(definition);
-    const auto             fail = [&](FunctionErrors error, const std::string& reason) {
-        Errors::function_errors(error, reason + "\nLine: " + trim_copy(line.empty() ? definition : line));
-    };
+    const auto explained = [&](const std::string& reason) { return reason + "\nLine: " + trim_copy(line.empty() ? definition : line); };
     if (source.name.empty()) {
-        if (source.values.empty()) { fail(FunctionErrors::UNKNOWN_FUNCTION, "The source has no value."); }
+        if (source.values.empty()) { fail::source(explained("The source has no value.")); }
         const auto word = upper_copy(source.values);
         if (waveform_type(word) && !source.unused.empty()) {
-            fail(FunctionErrors::UNKNOWN_FUNCTION, "The values of " + word + " have to be in parentheses.");
+            fail::source(explained("The values of " + word + " have to be in parentheses."));
         }
         const double value = parse_param(source.values, iObj.parameters, subckt);
-        if (std::isnan(value)) { fail(FunctionErrors::UNKNOWN_FUNCTION, source.values + " is not a value."); }
+        if (std::isnan(value)) { fail::source(explained(source.values + " is not a value.")); }
         fType_ = FunctionType::DC;
         ampValues_.emplace_back(value);
         return;
     }
     const auto type = waveform_type(source.name);
-    if (!type) { fail(FunctionErrors::UNKNOWN_FUNCTION, "There is no waveform called " + source.name + "."); }
+    if (!type) { fail::source(explained("There is no waveform called " + source.name + ".")); }
     const tokens_t t = Misc::tokenize(source.values, " ,");
     if (!source.closed || t.empty()) {
-        fail(FunctionErrors::PARENTHESIS, "The parentheses of " + source.name + (source.closed ? " are empty." : " are not closed."));
+        fail::with("Function", explained("The parentheses of " + source.name + (source.closed ? " are empty." : " are not closed.")));
     }
     fType_ = *type;
     switch (fType_) {
@@ -177,8 +174,7 @@ void Function::parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s
 
     // Must have pairs
     if (t.size() < 2 || (t.size() % 2) != 0) {
-        Errors::function_errors(FunctionErrors::TOO_FEW_VALUES,
-                                std::to_string(t.size()) + (t.size() == 1 ? " number" : " numbers"));
+        fail::with("Function", "Total values specified do not match the timesteps specified.\n" + std::to_string(t.size()) + (t.size() == 1 ? " number" : " numbers") + " specified.\nPlease refer to the PWL definition:\nPWL(0 V0 T1 V1 T2 V2 ... Tn Vn)");
         timeValues_.clear();
         ampValues_.clear();
         return;
@@ -188,13 +184,12 @@ void Function::parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s
     double t0 = parse_param(t.at(0), iObj.parameters, s);
     double v0 = parse_param(t.at(1), iObj.parameters, s);
     if (!std::isfinite(t0) || t0 < 0.0 || !std::isfinite(v0)) {
-        Errors::function_errors(FunctionErrors::INVALID_PWL_PARAMETERS,
-                                "First time must be finite and non-negative; amplitudes must be finite");
+        fail::piecewise("First time must be finite and non-negative; amplitudes must be finite");
     }
 
     // If first time isn't 0, prepend (0, v0) instead of (0,0)
     if (t0 != 0.0) {
-        Errors::function_errors(FunctionErrors::INITIAL_VALUES, t.at(0));
+        warn::with("Function", "The first time of a PWL or PWS source is " + t.at(0) + " instead of 0.\nUntil then the source has its first value.");
         timesteps.push_back(0.0);
         values.push_back(v0);
     }
@@ -208,13 +203,12 @@ void Function::parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s
         double ti = parse_param(t.at(i), iObj.parameters, s);
         double vi = parse_param(t.at(i + 1), iObj.parameters, s);
         if (!std::isfinite(ti) || !std::isfinite(vi)) {
-            Errors::function_errors(FunctionErrors::INVALID_PWL_PARAMETERS, "Time/value pairs must be finite");
+            fail::piecewise("Time/value pairs must be finite");
         }
 
         // The same time twice is a jump: from that time on the later value holds.
         if (ti < timesteps.back()) {
-            Errors::function_errors(FunctionErrors::INVALID_PWL_PARAMETERS,
-                                    "Times must not decrease, but " + t.at(i) + " comes after " + t.at(i - 2));
+            fail::piecewise("Times must not decrease, but " + t.at(i) + " comes after " + t.at(i - 2));
             // You can choose to return/throw; returning prevents undefined behavior later
             timeValues_.clear();
             ampValues_.clear();
@@ -227,9 +221,8 @@ void Function::parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s
 
     // Final sanity (should always match now)
     if (timesteps.size() != values.size()) {
-        Errors::function_errors(FunctionErrors::TOO_FEW_VALUES,
-                                std::to_string(timesteps.size()) + " timesteps & " + std::to_string(values.size())
-                                        + " values");
+        fail::with("Function", "Total values specified do not match the timesteps specified.\n" + std::to_string(timesteps.size()) + " timesteps & " + std::to_string(values.size())
+                                        + " values" + " specified.\nPlease refer to the PWL definition:\nPWL(0 V0 T1 V1 T2 V2 ... Tn Vn)");
     }
 
     timeValues_ = std::move(timesteps);
@@ -238,8 +231,8 @@ void Function::parse_pwl(const tokens_t& t, const Input& iObj, const string_o& s
 
 void Function::parse_pulse(const tokens_t& t, const Input& iObj, const string_o& s) {
     /* PULSE(A1 A2 TD[0.0] TR[TSTEP] TF[TSTEP] PW[TSTOP] PER[TSTOP])*/
-    if (t.size() < 2) { Errors::function_errors(FunctionErrors::PULSE_TOO_FEW_ARGUMENTS, std::to_string(t.size())); }
-    if (t.size() > 7) { Errors::function_errors(FunctionErrors::INVALID_PULSE_PARAMETERS, "Expected at most 7 arguments"); }
+    if (t.size() < 2) { fail::argument_count("PULSE", "PULSE(V1 V2 [TD [TR [TF [PW [PER]]]]])", std::to_string(t.size())); }
+    if (t.size() > 7) { fail::pulse("Expected at most 7 arguments"); }
     // Step and stop time shorthand
     const double& tstop = iObj.transSim.tstop();
     const double& tstep = iObj.transSim.tstep();
@@ -263,8 +256,7 @@ void Function::parse_pulse(const tokens_t& t, const Input& iObj, const string_o&
     if (!std::isfinite(ampValues_.at(0)) || !std::isfinite(ampValues_.at(1))
         || std::any_of(timeValues_.begin(), timeValues_.end(), [](double time) { return !std::isfinite(time) || time < 0; })
         || timeValues_.at(4) == 0) {
-        Errors::function_errors(FunctionErrors::INVALID_PULSE_PARAMETERS,
-                                "Amplitudes must be finite; TD/TR/TF/PW must be finite and nonnegative; PER must be finite and positive");
+        fail::pulse("Amplitudes must be finite; TD/TR/TF/PW must be finite and nonnegative; PER must be finite and positive");
     }
     // Store the stop time
     timeValues_.emplace_back(tstop);
@@ -274,11 +266,11 @@ void Function::parse_sin(const tokens_t& t, const Input& iObj, const string_o& s
     /* SIN(VO VA FREQ[1/TSTOP] TD[0.0] THETA[0.0] PHASE[0.0deg] NCYCLES[0]) */
 
     if (t.size() < 2) {
-        Errors::function_errors(FunctionErrors::SIN_TOO_FEW_ARGUMENTS, std::to_string(t.size()));
+        fail::argument_count("SIN", "SIN(VO VA [FREQ [TD [THETA [PHASE_DEG [NCYCLES]]]]])", std::to_string(t.size()));
         return;
     }
     if (t.size() > 7) {
-        Errors::function_errors(FunctionErrors::SIN_TOO_MANY_ARGUMENTS, std::to_string(t.size()));
+        fail::argument_count("SIN", "SIN(VO VA [FREQ [TD [THETA [PHASE_DEG [NCYCLES]]]]])", std::to_string(t.size()));
     }
 
     const double tstop = iObj.transSim.tstop();
@@ -290,7 +282,7 @@ void Function::parse_sin(const tokens_t& t, const Input& iObj, const string_o& s
     ampValues_.emplace_back(parse_param(t.at(0), iObj.parameters, s)); // VO
     ampValues_.emplace_back(parse_param(t.at(1), iObj.parameters, s)); // VA
 
-    if (iObj.argVerb && ampValues_.at(1) == 0.0) { Errors::function_errors(FunctionErrors::SIN_VA_ZERO, t.at(1)); }
+    if (iObj.argVerb && ampValues_.at(1) == 0.0) { warn::no_effect("SIN", "amplitude"); }
 
     // timeValues_ layout:
     // [0]=FREQ (Hz), [1]=TD (s), [2]=THETA (1/s), [3]=PHASE (rad), [4]=NCYCLES
@@ -317,14 +309,14 @@ void Function::parse_sin(const tokens_t& t, const Input& iObj, const string_o& s
 
     // Basic sanity (avoid div-by-zero when using NCYCLES)
     if (timeValues_.at(4) > 0.0 && timeValues_.at(0) <= 0.0) {
-        Errors::function_errors(FunctionErrors::SIN_TOO_FEW_ARGUMENTS, "NCYCLES requires positive FREQ");
+        fail::argument_count("SIN", "SIN(VO VA [FREQ [TD [THETA [PHASE_DEG [NCYCLES]]]]])", "NCYCLES requires positive FREQ");
     }
 }
 
 void Function::parse_cus(const tokens_t& t, const Input& iObj, const string_o& s) {
     /* CUS(WaveFile.dat TS SF[1.0] IM[1] TD[0.0] PER[0]) */
-    if (t.size() < 2) { Errors::function_errors(FunctionErrors::CUS_TOO_FEW_ARGUMENTS, std::to_string(t.size())); }
-    if (t.size() > 6) { Errors::function_errors(FunctionErrors::CUS_TOO_MANY_ARGUMENTS, std::to_string(t.size())); }
+    if (t.size() < 2) { fail::argument_count("CUS", "CUS(WaveFile.dat TS [SF [IM [TD [PER]]]])", std::to_string(t.size())); }
+    if (t.size() > 6) { fail::argument_count("CUS", "CUS(WaveFile.dat TS [SF [IM [TD [PER]]]])", std::to_string(t.size())); }
     timeValues_.clear();
     ampValues_.clear();
     miscValues_.clear();
@@ -339,8 +331,7 @@ void Function::parse_cus(const tokens_t& t, const Input& iObj, const string_o& s
         std::transform(stem.begin(), stem.end(), stem.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         WFline = pp / FileNames::path(stem);
         if (!std::filesystem::exists(WFline)) {
-            Errors::function_errors(FunctionErrors::CUS_WF_NOT_FOUND,
-                                    FileNames::text(WFline) + " (requested " + t.at(0) + ")");
+            fail::custom_file(FileNames::text(WFline) + " (requested " + t.at(0) + ")");
         }
     }
     // Default values for the arguments
@@ -359,33 +350,31 @@ void Function::parse_cus(const tokens_t& t, const Input& iObj, const string_o& s
     const double method = miscValues_.at(2), delay = miscValues_.at(3), periodic = miscValues_.at(4);
     if (!std::isfinite(ts) || ts <= 0.0 || !std::isfinite(scale) || !std::isfinite(delay) || delay < 0.0
         || !(delay + ts > delay) || !std::isfinite(periodic) || (periodic != 0.0 && periodic != 1.0)) {
-        Errors::function_errors(FunctionErrors::INVALID_CUS_PARAMETERS,
-                                "TS must be finite and positive, SF finite, TD finite and non-negative, and PER either 0 or 1");
+        fail::custom("TS must be finite and positive, SF finite, TD finite and non-negative, and PER either 0 or 1");
     }
     if (!std::isfinite(method) || std::floor(method) != method || method > 2.0 || method < 0.0) {
-        Errors::function_errors(FunctionErrors::CUS_UNKNOWN_IM, Misc::vector_to_string(t));
+        fail::with("Function", "CUS waveform has unknown interpolation method.\n" + Misc::vector_to_string(t) + " specified.\nProgram will terminate.");
     }
-    if (iObj.argVerb && scale == 0.0) { Errors::function_errors(FunctionErrors::CUS_SF_ZERO, "0"); }
+    if (iObj.argVerb && scale == 0.0) { warn::no_effect("CUS", "scale factor"); }
     std::ifstream wffile(std::filesystem::absolute(WFline));
     std::string   line;
     if (wffile.good()) {
         getline(wffile, line);
     } else {
-        Errors::function_errors(FunctionErrors::CUS_WF_NOT_FOUND, line);
+        fail::custom_file(line);
     }
     const auto values = Misc::tokenize(line, " ,;\t\r\n");
     if (values.empty() || (method == 2.0 && values.size() < 3)) {
-        Errors::function_errors(FunctionErrors::INVALID_CUS_PARAMETERS,
-                                "Waveform " + t.at(0) + " needs at least one sample, or three samples for cubic interpolation");
+        fail::custom("Waveform " + t.at(0) + " needs at least one sample, or three samples for cubic interpolation");
     }
     const double duration = values.size() * ts;
     if (!std::isfinite(duration) || !std::isfinite(delay + duration)) {
-        Errors::function_errors(FunctionErrors::INVALID_CUS_PARAMETERS, "Waveform duration is not finite: " + t.at(0));
+        fail::custom("Waveform duration is not finite: " + t.at(0));
     }
     for (size_t i = 0; i < values.size(); ++i) {
         const double value = Misc::modifier(values.at(i)) * scale;
         if (!std::isfinite(value)) {
-            Errors::function_errors(FunctionErrors::INVALID_CUS_PARAMETERS, "Waveform samples must be finite: " + t.at(0));
+            fail::custom("Waveform samples must be finite: " + t.at(0));
         }
         ampValues_.emplace_back(value);
         timeValues_.emplace_back(i * ts);
@@ -395,8 +384,8 @@ void Function::parse_cus(const tokens_t& t, const Input& iObj, const string_o& s
 void Function::parse_noise(const tokens_t& t, const Input& iObj, const string_o& s) {
     /* NOISE(VA TD[0.0] TSTEP[1/(3*NEB) or sim tstep]) */
 
-    if (t.size() > 3) { Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "NOISE accepts at most 3 arguments"); }
-    if (t.size() < 1) { Errors::function_errors(FunctionErrors::NOISE_TOO_FEW_ARGUMENTS, std::to_string(t.size())); }
+    if (t.size() > 3) { fail::noise("NOISE accepts at most 3 arguments"); }
+    if (t.size() < 1) { fail::argument_count("NOISE", "NOISE(VA [TD [TSTEP]])", std::to_string(t.size())); }
 
     const double tstep_sim = iObj.transSim.tstep();
 
@@ -414,8 +403,7 @@ void Function::parse_noise(const tokens_t& t, const Input& iObj, const string_o&
 
     if (!std::isfinite(VA) || VA < 0.0 || !std::isfinite(td) || td < 0.0
         || !std::isfinite(tstep_noise) || tstep_noise <= 0.0 || !(td + tstep_noise > td)) {
-        Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS,
-                                "ASD and delay must be non-negative; TSTEP must be finite and positive");
+        fail::noise("ASD and delay must be non-negative; TSTEP must be finite and positive");
     }
 
     // You cannot realize bandwidth above Nyquist of the simulation step; clamp.
@@ -441,7 +429,7 @@ void Function::parse_noise(const tokens_t& t, const Input& iObj, const string_o&
     miscValues_.emplace_back(denominator);
 
     if (iObj.argVerb) {
-        if (VA == 0.0) { Errors::function_errors(FunctionErrors::NOISE_VA_ZERO, t.at(0)); }
+        if (VA == 0.0) { warn::no_effect("NOISE", "amplitude"); }
     }
 }
 
@@ -492,8 +480,7 @@ void Function::initialize_pnoise(PNoiseState& st) {
     st.fH = 0.5 / st.dt;
     if (!std::isfinite(st.fL) || !std::isfinite(st.fH) || !(st.fL > 0) || !(st.fH > st.fL)
         || !std::isfinite(st.td + st.dt) || !(st.td + st.dt > st.td)) {
-        Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS,
-                                "Colored noise requires finite positive band edges with TCORR>2*TSTEP");
+        fail::noise("Colored noise requires finite positive band edges with TCORR>2*TSTEP");
     }
     st.tau.resize(st.N);
     st.a.resize(st.N);
@@ -518,7 +505,7 @@ void Function::initialize_pnoise(PNoiseState& st) {
         const double logTau = logFast + (k + .5) * logStep;
         const double tau = std::exp(logTau);
         if (!std::isfinite(tau) || tau <= 0) {
-            Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "Colored relaxation time is not representable");
+            fail::noise("Colored relaxation time is not representable");
         }
         st.tau[k] = tau;
         const double ratio = st.dt / tau;
@@ -544,7 +531,7 @@ void Function::initialize_pnoise(PNoiseState& st) {
             }
         }
         if (!std::isfinite(variance)) {
-            Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "Colored variance is not representable");
+            fail::noise("Colored variance is not representable");
         }
         st.var[k] = variance;
         st.a[k] = std::exp(-ratio);
@@ -575,14 +562,14 @@ void Function::parse_pnoise(const tokens_t& t, const Input& iObj, const string_o
     // TCORR: correlation time (fL ~= 1/TCORR)
     // N: number of OU processes (log-spaced)
 
-    if (t.size() > 6) { Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "PNOISE/ICNOISE accepts at most 6 arguments"); }
+    if (t.size() > 6) { fail::noise("PNOISE/ICNOISE accepts at most 6 arguments"); }
     ampValues_.clear();
     timeValues_.clear();
     miscValues_.clear();
     pnoise_.reset();
 
     if (t.size() < 2) {
-        Errors::function_errors(FunctionErrors::NOISE_TOO_FEW_ARGUMENTS, std::to_string(t.size()));
+        fail::argument_count("NOISE", "NOISE(VA [TD [TSTEP]])", std::to_string(t.size()));
         return;
     }
 
@@ -630,14 +617,14 @@ void Function::parse_fnoise(const tokens_t& t, const Input& iObj, const string_o
     // PHIDC : DC flux bias in Phi0
     // returns phase in radians: phi(t) = 2*pi*(PHIDC + dPhi(t))  with dPhi shaped as 1/f^alpha in-band
 
-    if (t.size() > 7) { Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "FNOISE accepts at most 7 arguments"); }
+    if (t.size() > 7) { fail::noise("FNOISE accepts at most 7 arguments"); }
     ampValues_.clear();
     timeValues_.clear();
     miscValues_.clear();
     pnoise_.reset();
 
     if (t.size() < 2) {
-        Errors::function_errors(FunctionErrors::NOISE_TOO_FEW_ARGUMENTS, std::to_string(t.size()));
+        fail::argument_count("NOISE", "NOISE(VA [TD [TSTEP]])", std::to_string(t.size()));
         return;
     }
 
@@ -675,7 +662,7 @@ void Function::parse_fnoise(const tokens_t& t, const Input& iObj, const string_o
     if (st.tcorr == 0.0) { st.tcorr = iObj.transSim.tstop(); }
     validate_colored_noise(st);
     if (!std::isfinite(PHIDC)) {
-        Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "PHIDC must be finite");
+        fail::noise("PHIDC must be finite");
     }
 
     // The simulation sampling interval bounds the generated bandwidth.
@@ -702,7 +689,7 @@ void Function::parse_icnoise(const tokens_t& t, const Input& iObj, const string_
 
 void Function::parse_exp(const tokens_t& t, const Input& iObj, const string_o& s) {
     /* EXP(V1 V2 TD1[0.0] TAU1[TSTEP] TD2[TSTEP] TAU2[TSTEP]) */
-    if (t.size() < 2) { Errors::function_errors(FunctionErrors::EXP_TOO_FEW_ARGUMENTS, std::to_string(t.size())); }
+    if (t.size() < 2) { fail::argument_count("EXP", "EXP(V1 V2 [TD1 [TAU1 [TD2 [TAU2]]]])", std::to_string(t.size())); }
     const double& tstep = iObj.transSim.tstep();
     // Set amplitudes
     ampValues_.emplace_back(parse_param(t.at(0), iObj.parameters, s));

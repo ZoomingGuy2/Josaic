@@ -45,8 +45,7 @@ Capacitor::Capacitor(const std::pair<tokens_t, string_o>& s,
         if (attribute.first == "IC") {
             const double voltage = parse_param(attribute.second, iObj.parameters, s.second);
             if (!std::isfinite(voltage)) {
-                Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                    s.first.front() + ": capacitor IC must be finite");
+                fail::component(s.first.front() + ": capacitor IC must be finite");
             }
             initialVoltage_ = voltage;
         } else if (attribute.first == "SPREAD") {
@@ -55,14 +54,13 @@ Capacitor::Capacitor(const std::pair<tokens_t, string_o>& s,
     }
     if (initialVoltage_) {
         if (iObj.transSim.startup()) {
-            Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                s.first.front() + ": capacitor IC requires .TRAN ... DST");
+            fail::component(s.first.front() + ": capacitor IC requires .TRAN ... DST");
         }
     }
     at_ = iObj.argAnal;
     // Check if the label has already been defined
     if (lm.count(s.first.at(0)) != 0) {
-        Errors::invalid_component_errors(ComponentErrors::DUPLICATE_LABEL, s.first.at(0));
+        fail::duplicate_label(s.first.at(0));
     }
     // Set the label
     netlistInfo.label_ = s.first.at(0);
@@ -71,8 +69,7 @@ Capacitor::Capacitor(const std::pair<tokens_t, string_o>& s,
     // Set the value (Capacitance), this should be the 4th token
     netlistInfo.value_ = spread.spread_value(parse_param(s.first.at(3), iObj.parameters, s.second), Spread::CAP, spr);
     if (initialVoltage_ && (!std::isfinite(netlistInfo.value_) || netlistInfo.value_ <= 0)) {
-        Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-            s.first.front() + ": capacitor IC requires finite positive capacitance");
+        fail::component(s.first.front() + ": capacitor IC requires finite positive capacitance");
     }
     // Set the node configuration type
     indexInfo.nodeConfig_   = ncon;

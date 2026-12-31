@@ -28,7 +28,7 @@ std::vector<std::pair<std::string, std::string>> josaic::engine::parameter_assig
     std::vector<std::pair<std::string, std::string>> result;
     if (first >= tokens.size()) { return result; }
     const auto text = Misc::vector_to_string(tokens_t(tokens.begin() + first, tokens.end()));
-    auto fail = [&] { Errors::parsing_errors(ParsingErrors::INVALID_DECLARATION, text); };
+    auto fail = [&] { fail::declaration(text); };
     auto space = [](unsigned char c) { return std::isspace(c) || c == ','; };
     auto name_char = [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '|' || c == '.'; };
     size_t pos = 0;
@@ -79,13 +79,13 @@ string_o josaic::engine::parent_parameter_scope(const string_o& scope) {
 }
 
 void josaic::engine::create_parameter(const tokens_t& s, param_map& parameters, string_o subc) {
-    if (s.size() < 2) { Errors::parsing_errors(ParsingErrors::INVALID_DECLARATION, Misc::vector_to_string(s)); }
+    if (s.size() < 2) { fail::declaration(Misc::vector_to_string(s)); }
     for (const auto& assignment : parameter_assignments(s, 1)) {
         Parameter temp;
         temp.set_expression(assignment.second);
         const ParameterName name(assignment.first, subc);
         if (parameters.count(name)) {
-            Errors::parsing_errors(ParsingErrors::EXPRESSION_ARLEADY_DEFINED, Misc::vector_to_string(s));
+            warn::with("Parsing", "Expression duplication: " + Misc::vector_to_string(s) + "\nReplacing.");
         }
         parameters[name] = temp;
     }
@@ -177,7 +177,7 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
     }
     std::string text = expr;
     text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char c) { return std::isspace(c); }), text.end());
-    if (text.empty()) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+    if (text.empty()) { fail::expression(expr); }
     auto uppercase = [](std::string name) {
         std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::toupper(c); });
         return name;
@@ -195,9 +195,9 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
     auto resolved = [&](const Parameter& value) {
         if (!value.get_value()) {
             if (!single) { return std::numeric_limits<double>::quiet_NaN(); }
-            Errors::parsing_errors(ParsingErrors::UNIDENTIFIED_PART, expr);
+            fail::unknown_variables(expr);
         }
-        if (!std::isfinite(value.get_value().value())) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+        if (!std::isfinite(value.get_value().value())) { fail::expression(expr); }
         return value.get_value().value();
     };
     // Preserve exact whole-parameter lookup, including names supplied directly
@@ -222,10 +222,10 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
         const char c = text[position];
         if (std::isdigit(static_cast<unsigned char>(c))
             || (c == '.' && position + 1 < text.size() && std::isdigit(static_cast<unsigned char>(text[position + 1])))) {
-            if (!operand) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+            if (!operand) { fail::expression(expr); }
             size_t numeric = 0;
             try { std::stod(text.substr(position), &numeric); }
-            catch (const std::exception&) { Errors::misc_errors(MiscErrors::STOD_ERROR, text.substr(position)); }
+            catch (const std::exception&) { fail::number(text.substr(position)); }
             // std::stod identifies exponent signs as part of the number. Only
             // subsequent operators delimit its optional engineering/unit suffix.
             size_t end = text.find_first_of(delimiters, position + numeric);
@@ -234,27 +234,27 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
             const auto suffix = literal.substr(numeric);
             if ((!suffix.empty() && (suffix.front() == 'E' || suffix.front() == 'e'))
                 || std::any_of(suffix.begin(), suffix.end(), [](unsigned char ch) { return !std::isalpha(ch); })) {
-                Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr);
+                fail::expression(expr);
             }
             const double value = Misc::modifier(literal);
-            if (!std::isfinite(value)) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+            if (!std::isfinite(value)) { fail::expression(expr); }
             output.push_back({"", value});
             position = end;
             operand = false;
             continue;
         }
         if (c == '(' || c == '[' || c == '{') {
-            if (!operand) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+            if (!operand) { fail::expression(expr); }
             operators.emplace_back(1, c);
             ++position;
             continue;
         }
         if (c == ')' || c == ']' || c == '}') {
-            if (operand) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+            if (operand) { fail::expression(expr); }
             while (!operators.empty() && !opening(operators.back())) { emit(); }
             if (operators.empty()
                 || std::string("([{").find(operators.back()[0]) != std::string(")]}").find(c)) {
-                Errors::parsing_errors(ParsingErrors::MISMATCHED_PARENTHESIS, expr);
+                fail::parenthesis(expr);
             }
             operators.pop_back();
             if (!operators.empty() && function(operators.back())) { emit(); }
@@ -264,7 +264,7 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
         }
         if (std::string("+-*/^").find(c) != std::string::npos) {
             if (operand) {
-                if (c != '+' && c != '-') { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+                if (c != '+' && c != '-') { fail::expression(expr); }
                 // Unary signs bind after exponentiation but before products;
                 // pushing them directly also permits a signed exponent.
                 operators.push_back(c == '-' ? "U-" : "U+");
@@ -279,7 +279,7 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
             ++position;
             continue;
         }
-        if (!operand) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+        if (!operand) { fail::expression(expr); }
         size_t end = text.find_first_of(delimiters, position);
         if (end == std::string::npos) { end = text.size(); }
         const auto name = text.substr(position, end - position);
@@ -293,7 +293,7 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
             const auto canonical = uppercase(name);
             if (function(canonical)) {
                 if (end == text.size() || std::string("([{").find(text[end]) == std::string::npos) {
-                    Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr);
+                    fail::expression(expr);
                 }
                 operators.push_back(canonical);
             } else if (Misc::string_constant(canonical) != 0.0) {
@@ -301,14 +301,14 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
                 operand = false;
             } else {
                 if (!single) { return std::numeric_limits<double>::quiet_NaN(); }
-                Errors::parsing_errors(ParsingErrors::UNIDENTIFIED_PART, expr);
+                fail::unknown_variables(expr);
             }
         }
         position = end;
     }
-    if (operand) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+    if (operand) { fail::expression(expr); }
     while (!operators.empty()) {
-        if (opening(operators.back())) { Errors::parsing_errors(ParsingErrors::MISMATCHED_PARENTHESIS, expr); }
+        if (opening(operators.back())) { fail::parenthesis(expr); }
         emit();
     }
     std::vector<double> values;
@@ -316,7 +316,7 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
         if (token.op.empty()) { values.push_back(token.value); continue; }
         const bool sign = token.op == "U-" || token.op == "U+";
         const int64_t arity = sign || function(token.op) ? 1 : 2;
-        if (values.size() < static_cast<size_t>(arity)) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+        if (values.size() < static_cast<size_t>(arity)) { fail::expression(expr); }
         const double right = values.back();
         values.pop_back();
         double result;
@@ -326,12 +326,12 @@ double josaic::engine::parse_param(const std::string& expr, const param_map& par
             if (arity == 2) { left = values.back(); values.pop_back(); }
             int64_t consumed = 0;
             result = parse_operator(token.op, left, right, consumed);
-            if (consumed != arity) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+            if (consumed != arity) { fail::expression(expr); }
         }
-        if (!std::isfinite(result)) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+        if (!std::isfinite(result)) { fail::expression(expr); }
         values.push_back(result);
     }
-    if (values.size() != 1) { Errors::parsing_errors(ParsingErrors::INVALID_RPN, expr); }
+    if (values.size() != 1) { fail::expression(expr); }
     return values.back();
 }
 
@@ -410,7 +410,7 @@ void josaic::engine::parse_parameters(param_map& parameters, const std::vector<P
         if (pending.size() == previous) {
             std::string unknown;
             for (const auto& name : pending) { unknown += name.name() + " " + name.subcircuit().value_or("") + "\n"; }
-            Errors::parsing_errors(ParsingErrors::UNIDENTIFIED_PART, unknown);
+            fail::unknown_variables(unknown);
         }
     }
 }
@@ -434,7 +434,7 @@ void josaic::engine::expand_inline_parameters(std::pair<tokens_t, string_o>& s, 
         //  Then a closing brace must exist
         if (!cPos) {
             // Complain if it doesn't
-            Errors::parsing_errors(ParsingErrors::INVALID_DECLARATION, Misc::vector_to_string(s.first));
+            fail::declaration(Misc::vector_to_string(s.first));
         }
         if (cPos.value() != oPos.value()) {
             s.first.at(oPos.value()) = Misc::vector_to_string(
@@ -446,7 +446,7 @@ void josaic::engine::expand_inline_parameters(std::pair<tokens_t, string_o>& s, 
         // If the returned value is not NaN
         if (std::isnan(value)) {
             // Complain of invalid parameter expression
-            Errors::parsing_errors(ParsingErrors::UNIDENTIFIED_PART, Misc::vector_to_string(s.first));
+            fail::unknown_variables(Misc::vector_to_string(s.first));
         }
         // Erase the expression part of the tokens
         s.first.erase(s.first.begin() + oPos.value(), s.first.begin() + oPos.value() + 1);
@@ -463,7 +463,7 @@ void josaic::engine::expand_inline_parameters(std::pair<tokens_t, string_o>& s, 
         //  Then a opening brace must exist
         if (!oPos) {
             // Complain if it doesn't
-            Errors::parsing_errors(ParsingErrors::INVALID_DECLARATION, Misc::vector_to_string(s.first));
+            fail::declaration(Misc::vector_to_string(s.first));
         }
     }
 }

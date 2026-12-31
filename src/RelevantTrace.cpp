@@ -17,7 +17,7 @@ tokens_t trace_operands(const std::string& s) {
     if (operands.empty() || operands.size() > 2
         || (comma != std::string::npos && (s.find(',', comma + 1) != std::string::npos
             || Misc::tokenize(s.substr(0, comma)).empty() || Misc::tokenize(s.substr(comma + 1)).empty()))) {
-        Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, s);
+        fail::output_request(s);
     }
     return operands;
 }
@@ -41,7 +41,7 @@ void josaic::engine::find_relevant_traces(Input& iObj, Matrix& mObj) {
             tokens_t t = c.at(i);
             // Ensure that the store command conforms to syntax
             if (t.size() < 2 && t.at(0) != "SAVE") {
-                Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, Misc::vector_to_string(t));
+                fail::output_request(Misc::vector_to_string(t));
             }
             // Fix any naming issues, '.' should be '|'
             for (auto& l : t) {
@@ -50,25 +50,25 @@ void josaic::engine::find_relevant_traces(Input& iObj, Matrix& mObj) {
             // TRAN is an optional analysis selector directly after PRINT/PLOT.
             if (t.size() > 1 && t[1] == "TRAN") { t.erase(t.begin() + 1); }
             if (t.size() < 2 && t.front() != "SAVE") {
-                Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, Misc::vector_to_string(t));
+                fail::output_request(Misc::vector_to_string(t));
             }
             // Determine the type of plot
             for (size_t j = 1; j < t.size(); ++j) {
-                if (t[j].empty()) { Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND); }
+                if (t[j].empty()) { fail::output_request(""); }
                 const auto suffix = t[j].back();
                 if (suffix == ')' && (t[j].size() < 4 || t[j][1] != '(')) {
-                    Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, t[j]);
+                    fail::output_request(t[j]);
                 }
                 if (suffix != ')' && suffix != ']' && suffix != 'H') {
                     const auto& command = t[j];
                     if (command != "DEVV" && command != "NODEV" && command != "DEVI"
                         && command != "PHASE" && command != "NODEP" && command != "DEVP") {
-                        Errors::control_errors(ControlErrors::UNKNOWN_PLOT, command);
+                        fail::plot(command);
                     }
-                    if (j + 1 >= t.size()) { Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, command); }
+                    if (j + 1 >= t.size()) { fail::output_request(command); }
                     const auto operands = t.size() - j - 1;
                     if (operands > 2 || ((command == "DEVI" || command == "PHASE") && operands > 1)) {
-                        Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, Misc::vector_to_string(t));
+                        fail::output_request(Misc::vector_to_string(t));
                     }
                 }
                 switch (t.at(j).back()) {
@@ -90,7 +90,7 @@ void josaic::engine::find_relevant_traces(Input& iObj, Matrix& mObj) {
                                 t.at(j).erase(t.at(j).size() - 1, t.at(j).size());
                                 node_trace(t.at(j), false, mObj, fIndex);
                                 break;
-                            default: Errors::control_errors(ControlErrors::UNKNOWN_PLOT, t[j]);
+                            default: fail::plot(t[j]);
                         }
                         break;
                     case 'V':
@@ -123,8 +123,7 @@ void josaic::engine::find_relevant_traces(Input& iObj, Matrix& mObj) {
                             handle_current(t.at(j), mObj, fIndex);
                             break;
                         } else {
-                            Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND,
-                                                   t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
+                            fail::output_request(t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
                             break;
                         }
                     case ']':
@@ -145,17 +144,15 @@ void josaic::engine::find_relevant_traces(Input& iObj, Matrix& mObj) {
                                     t.at(j).erase(t.at(j).size() - 3, t.at(j).size());
                                     node_trace(t.at(j), false, mObj, fIndex);
                                     break;
-                                default: Errors::control_errors(ControlErrors::UNKNOWN_PLOT, t[j]);
+                                default: fail::plot(t[j]);
                             }
                             break;
                         } else {
-                            Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND,
-                                                   t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
+                            fail::output_request(t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
                             break;
                         }
                     default:
-                        Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND,
-                                               t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
+                        fail::output_request(t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
                         break;
                 }
                 if (t.at(1) == "NODE") { break; }
@@ -190,7 +187,7 @@ void josaic::engine::find_relevant_traces(Input& iObj, Matrix& mObj) {
 }
 
 void josaic::engine::handle_current(const std::string& s, Matrix& mObj, int64_t fIndex) {
-    if (s.empty()) { Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, s); }
+    if (s.empty()) { fail::output_request(s); }
     const auto operands = trace_operands(s);
     if (operands.size() == 2) {
         const auto start = mObj.relevantTraces.size();
@@ -224,7 +221,7 @@ void josaic::engine::handle_current(const std::string& s, Matrix& mObj, int64_t 
                 break;
             }
         }
-        if (!temp.deviceLabel) { Errors::control_errors(ControlErrors::NODECURRENT, s); }
+        if (!temp.deviceLabel) { fail::with("Controls", "Request for current of " + s + " is invalid.\nCannot find device or cannot store current of a node."); }
     } else {
         for (auto i = 0; i < mObj.components.currentsources.size(); ++i) {
             if (s == mObj.components.currentsources.at(i).netlistInfo.label_) {
@@ -236,7 +233,7 @@ void josaic::engine::handle_current(const std::string& s, Matrix& mObj, int64_t 
             }
         }
     }
-    if (!temp.deviceLabel) { Errors::control_errors(ControlErrors::UNKNOWN_DEVICE, s); }
+    if (!temp.deviceLabel) { fail::trace(s); }
 }
 
 namespace {
@@ -269,7 +266,7 @@ void voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t 
 
         if (l == tokens.at(0) && tokens.size() == 1) {
             if (tokens.size() < 1) {
-                Errors::control_errors(ControlErrors::MATHOPS, s);
+                fail::with("Controls", "Mathematical operations on output vectors are not yet supported.\nInvalid output expression: " + s);
             } else {
                 if (s.at(0) != 'B') {
                     if (voltage) {
@@ -322,7 +319,7 @@ void voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t 
     }
     if (!temp.deviceLabel) {
         if (tokens.empty() || tokens.size() > 2) {
-            Errors::control_errors(ControlErrors::INVALID_OUTPUT_COMMAND, s);
+            fail::output_request(s);
         }
         const auto node_index = [&](std::string node) -> int_o {
             if (aliases) {
@@ -331,7 +328,7 @@ void voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t 
             }
             if (node == "0" || node == "GND") { return std::nullopt; }
             const auto found = mObj.nm.find(node);
-            if (found == mObj.nm.end()) { Errors::control_errors(ControlErrors::UNKNOWN_DEVICE, node); }
+            if (found == mObj.nm.end()) { fail::trace(node); }
             return found->second;
         };
         temp.index1 = node_index(tokens[0]);

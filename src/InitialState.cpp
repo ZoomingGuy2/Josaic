@@ -15,7 +15,7 @@ using namespace josaic::engine;
 
 namespace {
 [[noreturn]] void initial_error(const std::string& message) {
-    Errors::simulation_errors(SimulationErrors::INVALID_MATRIX, "Capacitor IC: " + message);
+    fail::matrix("Capacitor IC: " + message);
 }
 
 // Initial voltages are algebraic unknowns; h*dV/dt supplies capacitor currents.

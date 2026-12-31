@@ -46,7 +46,7 @@ void Matrix::create_matrix(Input& iObj) {
     if (!warnedAboutNoise_) {
         const std::string advice = Noise::advice(components, iObj);
         warnedAboutNoise_ = !advice.empty();
-        if (warnedAboutNoise_) { Errors::warning_message(advice); }
+        if (warnedAboutNoise_) { warn::message(advice); }
     }
     // Handle mutual inductances
     handle_mutual_inductance(iObj);
@@ -111,7 +111,7 @@ void Matrix::warn_about_rounded_lines(const Input& iObj) {
     }
     const auto ps = [](double seconds) { std::ostringstream text; text.imbue(std::locale::classic()); text << std::setprecision(4) << seconds * 1e12 << " ps"; return text.str(); };
     const std::string exact = "the option -A, which uses the exact delays at any timestep";
-    Errors::warning_message("Delays are rounded to whole timesteps of " + ps(step) + ". That makes " + std::to_string(count) + " of " + std::to_string(components.txIndices.size())
+    warn::message("Delays are rounded to whole timesteps of " + ps(step) + ". That makes " + std::to_string(count) + " of " + std::to_string(components.txIndices.size())
         + " transmission lines more than 10% too long or too short, by " + ps(total) + " in total.\nFor example, " + worst->netlistInfo.label_ + " takes "
         + ps(static_cast<double>(worst->timestepDelay_) * step) + " instead of " + ps(worst->timeDelay_) + ". Along lines in series such errors add up.\n"
         + (better > 0 ? "A timestep of " + ps(better) + " (first value of .tran) keeps every line within 1%. So does " + exact + "." : "This does not happen with " + exact + "."));
@@ -135,7 +135,7 @@ void Matrix::warn_about_short_lossy_lines(const Input& iObj) {
     text.imbue(std::locale::classic());
     text << "Lines shorter than 2.5 timesteps have no losses. That leaves out those of " << count << " of " << components.txIndices.size() << " transmission lines.\nThe shortest one, "
          << label << ", takes " << std::setprecision(4) << shortest * 1e12 << " ps, at a timestep of " << iObj.transSim.tstep() * 1e12 << " ps. The losses of such a line are small, but they add up if many are in series.";
-    Errors::warning_message(text.str());
+    warn::message(text.str());
 }
 
 // An element reads its nodes, a value and a few attributes. Whatever else its line contains has no effect, although
@@ -194,7 +194,7 @@ void Matrix::warn_about_unused_words(const Input& iObj) {
     }
     if (lines.empty()) { return; }
     warnedAboutWords_ = true;
-    Errors::warning_message("Components\nThese words in the netlist have no effect:" + examples
+    warn::message("Components\nThese words in the netlist have no effect:" + examples
         + (lines.size() > 5 ? "\nand " + std::to_string(lines.size() - 5) + " more lines like these" : "")
         + "\nExpressions with spaces need braces, {2 * RX}. Attributes have no spaces, TEMP=4.2. Comments need a line of their own.");
 }
@@ -224,8 +224,7 @@ void Matrix::setup(Input& iObj) {
             // All devices should atleast have 4 parts
             if (i.first.size() < 4) {
                 // Complain if it doesnt
-                Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                                                 Misc::vector_to_string(i.first));
+                fail::component(Misc::vector_to_string(i.first));
             }
             // Create a node map that maps the node names to numbers
             if (i.first.at(1) != "GND" && i.first.at(1) != "0") {
@@ -247,8 +246,7 @@ void Matrix::setup(Input& iObj) {
                 // Ensure the device has at least 6 parts
                 if (i.first.size() < 6) {
                     // Complain if it isnt
-                    Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                                                     Misc::vector_to_string(i.first));
+                    fail::component(Misc::vector_to_string(i.first));
                 }
                 if (i.first.at(3) != "GND" && i.first.at(3) != "0") {
                     // Add the third node to the map if not ground
@@ -524,7 +522,7 @@ void Matrix::create_components(Input& iObj) {
                 components.ccvsIndices.emplace_back(components.devices.size() - 1);
                 break;
                 // This is an error. This means that the component was unidentified.
-            default: Errors::invalid_component_errors(ComponentErrors::UNKNOWN_DEVICE_TYPE, i.first.front());
+            default: fail::with("Components", "Unknown device type " + i.first.front() + "\nPlease refer to the syntax guide for a list of device types.");
         }
         // Increment the component counter
         ++cc;
@@ -565,12 +563,12 @@ void Matrix::handle_mutual_inductance(Input& iObj) {
         // If the mutual inductance line has less than 4 tokens
         if (s.first.size() < 4) {
             // Complain
-            Errors::invalid_component_errors(ComponentErrors::MUT_ERROR, Misc::vector_to_string(s.first));
+            fail::coupling(Misc::vector_to_string(s.first));
         }
         const auto first = inductors.find(s.first[1]);
         const auto second = inductors.find(s.first[2]);
-        if (first == inductors.end()) { Errors::invalid_component_errors(ComponentErrors::MISSING_INDUCTOR, s.first[1]); }
-        if (second == inductors.end()) { Errors::invalid_component_errors(ComponentErrors::MISSING_INDUCTOR, s.first[2]); }
+        if (first == inductors.end()) { fail::missing_inductor(s.first[1]); }
+        if (second == inductors.end()) { fail::missing_inductor(s.first[2]); }
         const auto ind1Index = first->second;
         const auto ind2Index = second->second;
         // Fetch the relevant inductors in the component list given the indices
@@ -583,7 +581,7 @@ void Matrix::handle_mutual_inductance(Input& iObj) {
             std::ostringstream factor;
             factor.imbue(std::locale::classic());
             factor << cf;
-            Errors::invalid_component_errors(ComponentErrors::MUT_ERROR, Misc::vector_to_string(s.first)
+            fail::coupling(Misc::vector_to_string(s.first)
                 + "\nThe coupling factor must lie between -1 and 1. Here it is " + factor.str() + ".");
         }
         // Calculate the mutual inductance for this pair
@@ -703,7 +701,7 @@ void Matrix::create_nz() {
 
 void Matrix::update_coefficient(size_t device, size_t localIndex, double value) {
     if (!std::isfinite(value)) {
-        Errors::simulation_errors(SimulationErrors::INVALID_MATRIX, "Non-finite coefficient.");
+        fail::matrix("Non-finite coefficient.");
     }
     const auto begin = deviceOffsets_.at(device);
     const auto end = device + 1 < deviceOffsets_.size() ? deviceOffsets_[device + 1] : nz.size();

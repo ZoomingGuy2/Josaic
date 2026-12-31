@@ -45,7 +45,7 @@ class OutputFile {
         } else if (ext == ".RAW") {
             type_ = FileOutputType::Raw;
         } else {
-            Errors::cli_errors(CLIErrors::UNKNOWN_OUTPUT_TYPE, ext);
+            fail::with("Command Line Interface", "Unknown output type " + ext + ". Use CSV, DAT or RAW.");
         }
     }
 };

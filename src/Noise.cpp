@@ -28,15 +28,14 @@ void josaic::engine::Noise::determine_noise_kinds(Input& iObj) {
             while (k + 1 < line.size() && (list.empty() || list == "=" || list.back() == ',' || line[k + 1].front() == ',')) { list += line[++k]; }
             if (!list.empty() && list.front() == '=') { list.erase(0, 1); }
             const auto names = Misc::tokenize(list, ",");
-            if (names.empty()) { Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "OPTION NOISE needs a kind of noise"); }
+            if (names.empty()) { fail::noise("OPTION NOISE needs a kind of noise"); }
             for (const auto& name : names) {
                 const bool all = name == "ALL";
                 if (all || name == "QUANTUM") { kinds.quantum = true; }
                 if (all || name == "SHOT") { kinds.shot = true; }
                 if (all || name == "FLICKER" || name == "1/F") { kinds.flicker = true; }
                 if (!all && name != "THERMAL" && name != "QUANTUM" && name != "SHOT" && name != "FLICKER" && name != "1/F") {
-                    Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS,
-                                            "unknown kind of noise " + name + " in OPTION NOISE; there are THERMAL, QUANTUM, SHOT, FLICKER and ALL");
+                    fail::noise("unknown kind of noise " + name + " in OPTION NOISE; there are THERMAL, QUANTUM, SHOT, FLICKER and ALL");
                 }
             }
         }
@@ -49,7 +48,7 @@ void josaic::engine::Noise::determine_global_temperature(Input& iObj) {
         if (i.front() == "TEMP") {
             iObj.globalTemp = parse_param(i.back(), iObj.parameters);
             if (!std::isfinite(*iObj.globalTemp) || *iObj.globalTemp < 0) {
-                Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "TEMP must be finite and non-negative");
+                fail::noise("TEMP must be finite and non-negative");
             }
         }
     }
@@ -62,7 +61,7 @@ void josaic::engine::Noise::determine_noise_effective_bandwidth(Input& iObj) {
         if (i.front() == "NEB") {
             iObj.neB = parse_param(i.back(), iObj.parameters);
             if (!std::isfinite(iObj.neB) || iObj.neB <= 0) {
-                Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "NEB must be finite and positive");
+                fail::noise("NEB must be finite and positive");
             }
         }
     }
@@ -70,8 +69,7 @@ void josaic::engine::Noise::determine_noise_effective_bandwidth(Input& iObj) {
 
 double josaic::engine::Noise::determine_sampling_interval(const double& bandwidth, const double& simulation_step, bool wholeSteps) {
     if (!std::isfinite(bandwidth) || bandwidth <= 0 || !std::isfinite(simulation_step) || simulation_step <= 0) {
-        Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS,
-                                "NEB and simulation timestep must be finite and positive");
+        fail::noise("NEB and simulation timestep must be finite and positive");
     }
     // The integral of one-sided ASD^2*sinc(f*dt)^4 is ASD^2/(3*dt).
     // Retain the documented simulation-step floor.
@@ -81,15 +79,14 @@ double josaic::engine::Noise::determine_sampling_interval(const double& bandwidt
     // matter; quantum noise is not, so there all frequencies that fold back to zero have to be such multiples.
     if (wholeSteps) { interval = simulation_step * std::floor(interval / simulation_step * (1 + 1e-9)); }
     if (!std::isfinite(interval)) {
-        Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS, "NEB update interval is not representable");
+        fail::noise("NEB update interval is not representable");
     }
     return interval;
 }
 
 double josaic::engine::Noise::determine_spectral_amplitude(const double& R, const double& T) {
     if (!std::isfinite(T) || T < 0 || std::isnan(R) || (T > 0 && R <= 0)) {
-        Errors::function_errors(FunctionErrors::INVALID_NOISE_PARAMETERS,
-                                "Thermal noise requires non-negative finite TEMP and positive resistance when TEMP>0");
+        fail::noise("Thermal noise requires non-negative finite TEMP and positive resistance when TEMP>0");
     }
     if (T == 0) { return 0; }
     // Equivalent to sqrt(4*kB*T/R), without overflowing intermediate power.

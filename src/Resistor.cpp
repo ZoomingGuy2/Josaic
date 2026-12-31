@@ -54,7 +54,7 @@ Resistor::Resistor(const std::pair<tokens_t, string_o>& s,
     at_ = iObj.argAnal;
     // Check if the label has already been defined
     if (lm.count(s.first.at(0)) != 0) {
-        Errors::invalid_component_errors(ComponentErrors::DUPLICATE_LABEL, s.first.at(0));
+        fail::duplicate_label(s.first.at(0));
     }
     // Set the label
     netlistInfo.label_ = s.first.at(0);

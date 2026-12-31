@@ -27,7 +27,7 @@ void Netlist::id_io_subc_label(const tokens_t&                                  
     size_t type = firstParameter;
     if (firstParameter > 1 && subcircuits.count(lineTokens[1])) { type = 1; }
     else if (firstParameter > 1 && subcircuits.count(lineTokens[firstParameter - 1])) { type = firstParameter - 1; }
-    if (type == firstParameter) { Errors::input_errors(InputErrors::UNKNOWN_SUBCKT, Misc::vector_to_string(lineTokens)); }
+    if (type == firstParameter) { fail::with("Input", "The subcircuit in the following line was not found:\n" + Misc::vector_to_string(lineTokens) + "\nPlease ensure all subcircuits exist and are correctly named."); }
     subcktName = lineTokens[type];
     for (size_t i = 1; i < firstParameter; ++i) {
         if (i != type) { io.push_back(lineTokens[i]); }
@@ -52,7 +52,7 @@ void Netlist::expand_line(tokens_t& tokens, const tokens_t& formal, const tokens
         if (model && model->gateWidthSpecified()) { nodeCount = 3; }
     }
     if (tokens.size() <= nodeCount) {
-        Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION, Misc::vector_to_string(tokens));
+        fail::component(Misc::vector_to_string(tokens));
     }
     for (size_t n = 1; n <= nodeCount; ++n) { tokens[n] = map_node(tokens[n]); }
     for (auto& token : tokens) {
@@ -107,7 +107,7 @@ void Netlist::expand_subcircuits() {
             s_map parameters;
             std::string type, label;
             id_io_subc_label(line.first, io, parameters, type, label, subcircuits);
-            if (io.size() != subcircuits.at(type).io.size()) { Errors::input_errors(InputErrors::IO_MISMATCH, label); }
+            if (io.size() != subcircuits.at(type).io.size()) { fail::subcircuit_mismatch(label); }
             required.insert(type);
             if (sanityCheck && sanityCheckSubckts.count(entry.first)) {
                 for (const auto& node : io) { increment_subcircuit_node_count(entry.first, node); }
@@ -122,7 +122,7 @@ void Netlist::expand_subcircuits() {
         if (ready.empty()) {
             tokens_t unresolved;
             for (const auto& entry : dependencies) { unresolved.push_back(entry.first); }
-            Errors::netlist_errors(NetlistErrors::RECURSIVE_SUBCIRCUIT, Misc::vector_to_string(unresolved));
+            fail::with("Netlist", "Recursive subcircuit dependency detected.\nUnresolved subcircuits: " + Misc::vector_to_string(unresolved));
         }
         for (const auto& type : ready) { dependencies.erase(type); }
         for (auto& entry : dependencies) {
@@ -207,7 +207,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped, const Netlist& s
         std::string type, label;
         id_io_subc_label(tokens, io, assignments, type, label, source.subcircuits);
         const auto& definition = source.subcircuits.at(type);
-        if (io.size() != definition.io.size()) { Errors::input_errors(InputErrors::IO_MISMATCH, tokens.front()); }
+        if (io.size() != definition.io.size()) { fail::subcircuit_mismatch(tokens.front()); }
         if (sanityCheck && !frame.definition) {
             for (const auto& node : io) { increment_maindesign_node_count(node); }
         }

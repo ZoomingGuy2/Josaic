@@ -38,8 +38,7 @@ void Matrix::validate_inductor_coupling() const {
             continue;
         }
         const auto fail = [&] {
-            Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                std::get<Inductor>(devices[start]).netlistInfo.label_
+            fail::component(std::get<Inductor>(devices[start]).netlistInfo.label_
                 + ": nonlinear coupling requires a finite positive-definite base inductance matrix without self-coupling");
         };
         std::sort(group.begin(), group.end());
@@ -82,13 +81,13 @@ bool Simulation::solve_step(Matrix& matrix) {
             solution.back() = 0.0;
             driven_.project(b_, solution);
             if (!klu_l_tsolve(Symbolic_, Numeric_, driven_.rp.size() - 1, 1, driven_.rhs.data(), &Common_)) {
-                Errors::simulation_errors(SimulationErrors::MATRIX_SINGULAR);
+                fail::singular();
             }
             driven_.expand(b_, solution);
         } else {
             solution.assign(b_.begin(), b_.end());
             if (!klu_l_tsolve(Symbolic_, Numeric_, matrix.rp.size() - 1, 1, solution.data(), &Common_)) {
-                Errors::simulation_errors(SimulationErrors::MATRIX_SINGULAR);
+                fail::singular();
             }
         }
     };
@@ -96,8 +95,7 @@ bool Simulation::solve_step(Matrix& matrix) {
     solve(trial);
     if (nonlinearInductors_.empty()) {
         if (!std::all_of(trial.begin(), trial.end(), [](double x) { return std::isfinite(x); })) {
-            Errors::simulation_errors(SimulationErrors::SOLVER_FAILURE,
-                "Non-finite solution; model or numerical range exceeded");
+            fail::solver("Non-finite solution; model or numerical range exceeded");
         }
         x_.swap(trial);
         return true;

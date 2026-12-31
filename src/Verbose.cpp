@@ -23,7 +23,7 @@ void Verbose::handle_verbosity(const int64_t& vl, const Input& iObj, const Matri
             print_parameters(iObj);
             print_circuit_stats(iObj, mObj);
             break;
-        default: Errors::verbosity_errors(VerbosityErrors::NO_SUCH_LEVEL, std::to_string(vl)); break;
+        default: warn::with("Verbosity", "No such verbosity level: " + std::to_string(vl) + "\nContinuing with maximum verbosity."); break;
     }
 }
 

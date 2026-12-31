@@ -31,7 +31,7 @@ void IV::setup_iv(const tokens_t& i, const Input& iObj) {
 }
 
 IV::Curve IV::calculate(const tokens_t& i, const Input& iObj, std::string* file) {
-    if (i.size() < 4) { Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, Misc::vector_to_string(i)); }
+    if (i.size() < 4) { fail::iv(Misc::vector_to_string(i)); }
     // Model can be part of a subcircuit so find subcircuit and model name
     tokens_t t     = Misc::tokenize(i.at(1), ".|");
     auto&    model = t.at(0);
@@ -39,12 +39,12 @@ IV::Curve IV::calculate(const tokens_t& i, const Input& iObj, std::string* file)
     if (t.size() > 1) { subc = t.at(1); }
     // Check to see if model exists
     if (iObj.netlist.models.count(std::make_pair(model, subc)) == 0) {
-        Errors::control_errors(ControlErrors::IV_MODEL_NOT_FOUND, model + ((subc) ? "|" + subc.value() : ""));
+        fail::with("Controls", "The requested model was not found.\n" + (model + ((subc) ? "|" + subc.value() : "")) + "\nPlease ensure the model exists in the netlist.\n");
     }
     // Determine the maximum current to which to draw the IV curve
     double maxC = parse_param(i.at(2), iObj.parameters);
     if (!std::isfinite(maxC) || maxC <= 0.0) {
-        Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, "IV Imax must be > 0: " + Misc::vector_to_string(i));
+        fail::iv("IV Imax must be > 0: " + Misc::vector_to_string(i));
     }
     std::optional<double> gtjj;
     std::optional<double> step;
@@ -68,16 +68,16 @@ IV::Curve IV::calculate(const tokens_t& i, const Input& iObj, std::string* file)
         } else if (opt.rfind("TSTART=", 0) == 0) {
             tstart = parse_param(opt.substr(7), iObj.parameters);
         } else {
-            Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, "Unknown IV option: " + opt);
+            fail::iv("Unknown IV option: " + opt);
         }
     }
 
     if (gtjj && !std::isfinite(gtjj.value())) {
-        Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, "GTJJ must be a finite voltage");
+        fail::iv("GTJJ must be a finite voltage");
     }
     double currentIncrement = step.value_or(25E-7); // default 2.5e-6 A
     if (!std::isfinite(currentIncrement) || currentIncrement <= 0.0) {
-        Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, "IV STEP must be > 0: " + Misc::vector_to_string(i));
+        fail::iv("IV STEP must be > 0: " + Misc::vector_to_string(i));
     }
     // Bare IV output names are relative to the main input file.
     auto path = FileNames::path(i.at(3));
@@ -123,8 +123,7 @@ IV::Curve IV::calculate(const tokens_t& i, const Input& iObj, std::string* file)
     const double averageStart = tstart.value_or(tstop / 2);
     if (!std::isfinite(tstep) || tstep <= 0 || !std::isfinite(tstop)
         || !std::isfinite(averageStart) || averageStart < 50E-12 || averageStart >= tstop) {
-        Errors::control_errors(ControlErrors::INVALID_IV_COMMAND,
-                               "IV timing requires finite TSTEP > 0 and TSTOP > TSTART >= 50ps");
+        fail::iv("IV timing requires finite TSTEP > 0 and TSTOP > TSTART >= 50ps");
     }
     ivInp.transSim.tstep(tstep);
     ivInp.transSim.tstop(tstop);
@@ -193,7 +192,7 @@ std::pair<double, double> IV::do_simulate(Input& ivInp, Matrix& ivMat) {
     auto&        voltVect = ivSim.results.xVector.front().value();
     const double averageStart = ivInp.transSim.prstart();
     if (!std::isfinite(averageStart) || averageStart < 0) {
-        Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, "Invalid IV average start");
+        fail::iv("Invalid IV average start");
     }
     // Direct legacy callers with prstart=0 retain the latter-half convention.
     const size_t start = averageStart == 0 ? voltVect.size() / 2
@@ -202,7 +201,7 @@ std::pair<double, double> IV::do_simulate(Input& ivInp, Matrix& ivMat) {
     const size_t count    = voltVect.size() - start;
     double       voltage  = 0;
     if (count < 2) {
-        Errors::control_errors(ControlErrors::INVALID_IV_COMMAND, "IV requires at least two averaging samples");
+        fail::iv("IV requires at least two averaging samples");
     }
     for (size_t idx = start; idx < voltVect.size(); ++idx) { voltage += voltVect.at(idx); }
     voltage /= static_cast<double>(count);
@@ -222,8 +221,8 @@ void IV::write_iv(std::vector<std::pair<double, double>>& iv_data, const std::st
         outfile << "V,I\n";
         for (auto i : iv_data) { outfile << i.first << "," << i.second << "\n"; }
         outfile.close();
-        if (!outfile) { Errors::output_errors(OutputErrors::WRITE_FAILED, output_path); }
+        if (!outfile) { fail::write(output_path); }
     } else {
-        Errors::output_errors(OutputErrors::CANNOT_OPEN_FILE, output_path);
+        fail::open(output_path);
     }
 }

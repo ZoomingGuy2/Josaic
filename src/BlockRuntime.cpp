@@ -50,9 +50,8 @@ struct Solver {
     Solver(const Solver&) = delete;
     Solver& operator=(const Solver&) = delete;
     [[noreturn]] void fail() const {
-        Errors::simulation_errors(common.status == KLU_SINGULAR ? SimulationErrors::MATRIX_SINGULAR
-                                                                : SimulationErrors::SOLVER_FAILURE,
-                                  "Block solver status " + std::to_string(common.status));
+        if (common.status == KLU_SINGULAR) { fail::singular(); }
+        fail::solver("Block solver status " + std::to_string(common.status));
     }
     void factor(std::vector<int64_t>& rp, std::vector<int64_t>& ci, std::vector<double>& nz) {
         if(patternRows!=rp || patternColumns!=ci) {
@@ -1037,7 +1036,7 @@ struct Block {
             ++solves;
             if (!condensed) { x.swap(rhs); }
             if (!finiteSolution && !detail::bounded_values(x.data(),x.size())) {
-                Errors::simulation_errors(SimulationErrors::SOLVER_FAILURE, "Non-finite solution; model or numerical range exceeded");
+                fail::solver("Non-finite solution; model or numerical range exceeded");
             }
             if (i < 0) {
                 for (auto& capture : before) {

@@ -122,15 +122,13 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
     bool gateGiven = false;
     auto set_gate = [&](const std::string& node) {
         if (gateGiven) {
-            Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                                             s.first.front() + ": duplicate gate control");
+            fail::component(s.first.front() + ": duplicate gate control");
         }
         gateGiven = true;
         if (node == "0" || node == "GND") { return; }
         auto found = nm.find(node);
         if (found == nm.end()) {
-            Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                                             s.first.front() + ": unknown gate node " + node);
+            fail::component(s.first.front() + ": unknown gate node " + node);
         }
         gateIndex_ = found->second;
     };
@@ -172,7 +170,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
             std::string expr;
             size_t      j = i;
             if (!collect_kv_function_expr(s.first, j, "ICNOISE=", expr)) {
-                Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION);
+                fail::component("");
             } else {
                 Function f;
                 f.parse_function(expr, iObj, s.second, Misc::vector_to_string(s.first));
@@ -194,7 +192,7 @@ JJ::JJ(const std::pair<tokens_t,string_o>& s,const NodeConfig& ncon,const nodema
     state_ = 0;
     // Check if the label has already been defined
     if (lm.count(s.first.at(0)) != 0) {
-        Errors::invalid_component_errors(ComponentErrors::DUPLICATE_LABEL, s.first.at(0));
+        fail::duplicate_label(s.first.at(0));
     }
     // Set the label
     netlistInfo.label_ = s.first.at(0);
@@ -326,20 +324,18 @@ void JJ::set_model(const tokens_t& t, const vector_pair_t<Model, string_o>& mode
 }
 
 void JJ::set_model(const tokens_t& t,const Model* model) {
-    if (t.empty()) { Errors::invalid_component_errors(ComponentErrors::MISSING_JJMODEL, netlistInfo.label_); }
-    if (!model) { Errors::invalid_component_errors(ComponentErrors::MODEL_NOT_DEFINED, t.back() + " of junction " + netlistInfo.label_); }
-    if (model->line()) { Errors::invalid_component_errors(ComponentErrors::MODEL_NOT_DEFINED, t.back() + " of junction " + netlistInfo.label_ + " is a model of transmission lines (type PTL)"); }
+    if (t.empty()) { fail::with("Components", "No junction model is specified for junction " + netlistInfo.label_); }
+    if (!model) { fail::missing_model(t.back() + " of junction " + netlistInfo.label_); }
+    if (model->line()) { fail::missing_model(t.back() + " of junction " + netlistInfo.label_ + " is a model of transmission lines (type PTL)"); }
     model_ = *model;
     model_.validate();
     if (!std::isfinite(area_) || area_ <= 0 || (Ic_ && model_.ic() == 0)) {
-        Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-            netlistInfo.label_ + ": AREA must be finite and positive; IC override requires a nonzero model IC");
+        fail::component(netlistInfo.label_ + ": AREA must be finite and positive; IC override requires a nonzero model IC");
     }
     // Change the area if ic was defined
     if (Ic_) { area_ = Ic_.value() / model_.ic(); }
     if (!std::isfinite(area_) || area_ <= 0) {
-        Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                                        netlistInfo.label_ + ": effective AREA must be finite and positive");
+        fail::component(netlistInfo.label_ + ": effective AREA must be finite and positive");
     }
     // Set the model critical current for this JJ instance
     model_.ic(model_.ic() * area_);
@@ -378,7 +374,7 @@ void JJ::set_model(const tokens_t& t,const Model* model) {
 
 // The tunnel current is that of the normal barrier, as a conductance in the matrix, and a rest that follows from the past.
 void JJ::set_tunnel() {
-    const auto refuse = [&](const std::string& why) { Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION, netlistInfo.label_ + ": " + why); };
+    const auto refuse = [&](const std::string& why) { fail::component(netlistInfo.label_ + ": " + why); };
     if (gateIndex_) { refuse("GC= does not work with LEVEL=3"); }
     if (icNoise) { refuse("ICNOISE= does not work with LEVEL=3"); }
     const double alpha = model_.t() == 0 ? std::numeric_limits<double>::infinity() : Constants::EV * model_.vg() / (2 * Constants::BOLTZMANN * model_.t());
@@ -524,15 +520,13 @@ double JJ::supercurrent(double phase, double scale) const {
     }
     if (!std::isfinite(term)
         || radicand < -8 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(term))) {
-        Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION,
-            netlistInfo.label_ + ": D and CPR give a negative square-root argument at this phase");
+        fail::model(netlistInfo.label_ + ": D and CPR give a negative square-root argument at this phase");
     }
     const double sqrt_part = std::sqrt(std::max(0.0, radicand));
     double ratio;
     if (model.t() == 0) {
         if (sqrt_part <= 8 * std::numeric_limits<double>::epsilon()) {
-            Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION,
-                netlistInfo.label_ + ": zero-temperature CPR is singular at this phase");
+            fail::model(netlistInfo.label_ + ": zero-temperature CPR is singular at this phase");
         }
         ratio = 1.0 / sqrt_part;
     } else {

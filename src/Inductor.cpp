@@ -71,12 +71,10 @@ Inductor::Inductor(const std::pair<tokens_t, string_o>& s,
             alphaSpecified = true;
             alpha_ = parse_param(attribute.second, iObj.parameters, s.second);
             if (!std::isfinite(alpha_) || alpha_ < 0) {
-                Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                    s.first.front() + ": ALPHA must be finite and non-negative");
+                fail::component(s.first.front() + ": ALPHA must be finite and non-negative");
             }
         } else {
-            Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-                s.first.front() + ": unknown inductor parameter " + attribute.first);
+            fail::component(s.first.front() + ": unknown inductor parameter " + attribute.first);
         }
     }
     at_  = iObj.argAnal;
@@ -84,7 +82,7 @@ Inductor::Inductor(const std::pair<tokens_t, string_o>& s,
     In2_ = 0.0;
     // Check if the label has already been defined
     if (lm.count(s.first.at(0)) != 0) {
-        Errors::invalid_component_errors(ComponentErrors::DUPLICATE_LABEL, s.first.at(0));
+        fail::duplicate_label(s.first.at(0));
     }
     // Set the label
     netlistInfo.label_ = s.first.at(0);
@@ -93,8 +91,7 @@ Inductor::Inductor(const std::pair<tokens_t, string_o>& s,
     // Set the value (Inductance), this should be the 4th token
     netlistInfo.value_ = spread.spread_value(parse_param(s.first.at(3), iObj.parameters, s.second), Spread::IND, spr);
     if (alphaSpecified && (!std::isfinite(netlistInfo.value_) || netlistInfo.value_ <= 0)) {
-        Errors::invalid_component_errors(ComponentErrors::INVALID_COMPONENT_DECLARATION,
-            s.first.front() + ": ALPHA requires finite positive L0");
+        fail::component(s.first.front() + ": ALPHA requires finite positive L0");
     }
     // Set the node configuration type
     indexInfo.nodeConfig_   = ncon;

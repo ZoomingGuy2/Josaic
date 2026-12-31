@@ -94,7 +94,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
         if (trace.index2 && *trace.index2 >= 0) { visit(*trace.index2); }
         if (trace.variableIndex && *trace.variableIndex >= 0) { visit(*trace.variableIndex); }
     };
-    if (t.empty()) { Errors::control_errors(ControlErrors::TRANS_ERROR, "Output contains no simulation samples"); }
+    if (t.empty()) { fail::transient("Output contains no simulation samples"); }
     // The histories may hold only the steps that are needed here. In those of one row, step j is at j - shift.
     const auto& stored = sObj.results.storedSteps;
     const bool  reduced = !stored.empty();
@@ -135,14 +135,14 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
         for (const auto step : selected) { rows.push_back({step, 0}); }
     }
     if (rows.empty()) {
-        Errors::control_errors(ControlErrors::TRANS_ERROR, "Output window contains no simulation samples");
+        fail::transient("Output window contains no simulation samples");
     }
     if (reduced) {
         size_t position = 0;
         for (auto& row : rows) {
             while (position < stored.size() && stored[position] < row.step) { ++position; }
             if (position == stored.size() || stored[position] != row.step) {
-                Errors::control_errors(ControlErrors::TRANS_ERROR, "A step of the output was not stored");
+                fail::transient("A step of the output was not stored");
             }
             row.shift = row.step - static_cast<int64_t>(position);
         }
@@ -470,8 +470,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
     for (const auto& trace : traces) {
         for (size_t sample = 0; sample < trace.data_.size(); ++sample) {
             if (!std::isfinite(trace.data_.at(sample))) {
-                Errors::output_errors(OutputErrors::NONFINITE_TRACE,
-                    trace.name_ + " at output sample " + std::to_string(sample));
+                fail::with("Output", "Non-finite output sample: " + trace.name_ + " at output sample " + std::to_string(sample));
             }
         }
     }
@@ -518,13 +517,13 @@ void Output::format_csv_or_dat(const std::string& filename, const char& delimite
             }
         }
         outfile.close();
-        if (!outfile) { Errors::output_errors(OutputErrors::WRITE_FAILED, filename); }
+        if (!outfile) { fail::write(filename); }
         if (!argmin) {
             bar.complete();
             std::cout << "\n\n";
         }
     } else {
-        Errors::output_errors(OutputErrors::CANNOT_OPEN_FILE, filename);
+        fail::open(filename);
     }
 }
 
@@ -626,14 +625,14 @@ void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex
             // If the traces were empty (aka nothing to plot)
         } else if (traces.empty()) {
             // Complain about it
-            Errors::output_errors(OutputErrors::NOTHING_SPECIFIED);
+            warn::with("Output", "Nothing specified to output.\nCannot create empty RAW file.");
         }
         outfile.close();
-        if (!outfile) { Errors::output_errors(OutputErrors::WRITE_FAILED, filename); }
+        if (!outfile) { fail::write(filename); }
         // If the file could not be opened for writing
     } else {
         // Complain about it
-        Errors::output_errors(OutputErrors::CANNOT_OPEN_FILE, filename);
+        fail::open(filename);
     }
 }
 
@@ -662,6 +661,6 @@ void Output::format_cout(const bool& argMin) {
             }
         }
         std::cout.flush();
-        if (!std::cout) { Errors::output_errors(OutputErrors::WRITE_FAILED, "standard output"); }
+        if (!std::cout) { fail::write("standard output"); }
     }
 }

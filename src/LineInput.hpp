@@ -50,7 +50,7 @@ class FileInput : public LineInput {
   private:
     bool open(const std::string& file) {
         file_.open(FileNames::path(file), std::ios::in | std::ios::binary);
-        if (!file_.is_open()) { Errors::input_errors(InputErrors::CANNOT_OPEN_FILE, file); }
+        if (!file_.is_open()) { fail::with("Input", "Input file " + file + " cannot be found or opened.\nPlease ensure that the file exists and can be opened.\n\nFor further help use the -h switch"); }
         return true;
     }
 

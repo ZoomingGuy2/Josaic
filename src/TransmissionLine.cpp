@@ -68,7 +68,7 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
     at_ = at;
     // Check if the label has already been defined
     if (lm.count(s.first.at(0)) != 0) {
-        Errors::invalid_component_errors(ComponentErrors::DUPLICATE_LABEL, s.first.at(0));
+        fail::duplicate_label(s.first.at(0));
     }
     // Set the label
     netlistInfo.label_ = s.first.at(0);
@@ -81,7 +81,7 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
             // If impedance keyword is specified but no value given
             if (s.first.at(i).length() < 4) {
                 // Complain
-                Errors::invalid_component_errors(ComponentErrors::INVALID_TX_DEFINED, Misc::vector_to_string(s.first));
+                fail::line(Misc::vector_to_string(s.first));
             }
             // Set the value (Z0), this should be a value
             netlistInfo.value_ = parse_param(s.first.at(i).substr(3), pm, s.second);
@@ -91,7 +91,7 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
             // If impedance keyword is specified but no value given
             if (s.first.at(i).length() < 4) {
                 // Complain
-                Errors::invalid_component_errors(ComponentErrors::INVALID_TX_DEFINED, Misc::vector_to_string(s.first));
+                fail::line(Misc::vector_to_string(s.first));
             }
             // Set the time delay (TD), this should be a value
             timeDelay_ = parse_param(s.first.at(i).substr(3), pm, s.second);
@@ -100,7 +100,7 @@ TransmissionLine::TransmissionLine(const std::pair<tokens_t, string_o>& s,
     // Without a delay no timestep is small enough, and without an impedance the line is a short circuit.
     const auto positive = [](double value) { return std::isfinite(value) && value > 0; };
     if (!positive(timeDelay_) || !positive(netlistInfo.value_)) {
-        Errors::invalid_component_errors(ComponentErrors::INVALID_TX_DEFINED, Misc::vector_to_string(s.first));
+        fail::line(Misc::vector_to_string(s.first));
     }
     delaySteps_ = timeDelay_ / h;
     timestepDelay_ = static_cast<int64_t>(std::round(delaySteps_));
@@ -183,7 +183,7 @@ void TransmissionLine::set_losses(const std::pair<tokens_t, string_o>& s, Input&
     const bool noisy = temp_ && *temp_ > 0;
     loss_ = line_loss(*lossModel_, timeDelay_, h, noisy);
     if (!(loss_->fit.error < 0.03)) {
-        Errors::invalid_component_errors(ComponentErrors::INVALID_TX_DEFINED, Misc::vector_to_string(s.first) + "\nThe losses of such a long line cannot be calculated well enough. Write it as two lines in series, each with half of the delay.");
+        fail::line(Misc::vector_to_string(s.first) + "\nThe losses of such a long line cannot be calculated well enough. Write it as two lines in series, each with half of the delay.");
     }
     // The filter contains the exact delay, with and without -A.
     fractionalDelay_ = false;

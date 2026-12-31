@@ -46,7 +46,7 @@ static std::vector<std::string> split_top_level_kv_items(const std::string& s) {
             continue;
         }
         if (c == ')') {
-            if (paren == 0) { Errors::model_errors(ModelErrors::PARAM_PARENTHESIS, s); }
+            if (paren == 0) { fail::model_parenthesis(s); }
             --paren;
             cur.push_back(c);
             continue;
@@ -57,7 +57,7 @@ static std::vector<std::string> split_top_level_kv_items(const std::string& s) {
             continue;
         }
         if (c == '}') {
-            if (brace == 0) { Errors::model_errors(ModelErrors::PARAM_PARENTHESIS, s); }
+            if (brace == 0) { fail::model_parenthesis(s); }
             --brace;
             cur.push_back(c);
             continue;
@@ -72,7 +72,7 @@ static std::vector<std::string> split_top_level_kv_items(const std::string& s) {
 
         cur.push_back(c);
     }
-    if (paren != 0 || brace != 0) { Errors::model_errors(ModelErrors::PARAM_PARENTHESIS, s); }
+    if (paren != 0 || brace != 0) { fail::model_parenthesis(s); }
     flush();
     return out;
 }
@@ -88,7 +88,7 @@ static bool starts_with_ci(const std::string& s, const std::string& pfx) {
 // .model name ptl(...): the losses of transmission lines
 static LineModel parse_line_model(const std::vector<std::string>& items, const std::pair<tokens_t, string_o>& s, const param_map& p) {
     LineModel m;
-    const auto wrong = [&](const std::string& what) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, s.first.at(1) + ": " + what); };
+    const auto wrong = [&](const std::string& what) { fail::model(s.first.at(1) + ": " + what); };
     for (const auto& item : items) {
         const auto eq = item.find('=');
         if (eq == std::string::npos || eq == 0 || eq + 1 == item.size()) { wrong(item); }
@@ -103,7 +103,7 @@ static LineModel parse_line_model(const std::vector<std::string>& items, const s
         else if (key == "THICK") { m.thickness = within(5e-9, 1e-4, "between 5 nm and 100 um"); }
         else if (key == "HEIGHT") { m.height = within(1e-9, 1e-2, "between 1 nm and 1 cm"); }
         else if (key == "KIN") { m.kinetic = within(0, 0.999, "between 0 and 0.999"); }
-        else { Errors::model_errors(ModelErrors::PARAM_TYPE_ERROR, Misc::vector_to_string(tokens_t{Misc::vector_to_string(s.first), "\nThe parameter: ", key})); }
+        else { warn::model_parameter(Misc::vector_to_string(tokens_t{Misc::vector_to_string(s.first), "\nThe parameter: ", key})); }
     }
     // Above about Tc = e VG / 3.2 k there is no gap of this size.
     if (Constants::BOLTZMANN * m.temperature * 3.2 > Constants::EV * m.gapVoltage) { wrong("T is too high for a superconductor with this VG"); }
@@ -114,7 +114,7 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
                                vector_pair_t<Model, string_o>&      models,
                                const param_map&                     p) {
     if (s.first.size() < 3) {
-        Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, Misc::vector_to_string(s.first));
+        fail::model(Misc::vector_to_string(s.first));
     }
 
     Model temp;
@@ -131,7 +131,7 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
     const bool line = starts_with_ci(spec, "PTL"); // a transmission line
     // Must be JJ...
     if (!line && !starts_with_ci(spec, "JJ")) {
-        Errors::model_errors(ModelErrors::UNKNOWN_MODEL_TYPE, Misc::vector_to_string(s.first));
+        fail::with("Model", "Unknown model type specified.\nModel line: " + Misc::vector_to_string(s.first));
     }
 
     const auto  lp = spec.find('(');
@@ -139,11 +139,11 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
     std::string inside;
     if (lp != std::string::npos && rp != std::string::npos && rp > lp) {
         inside = spec.substr(lp + 1, rp - lp - 1);
-        if (!trim_copy(spec.substr(rp + 1)).empty()) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, spec); }
+        if (!trim_copy(spec.substr(rp + 1)).empty()) { fail::model(spec); }
     } else if (lp == std::string::npos && rp == std::string::npos) {
         inside = spec.substr(line ? 3 : 2);
     } else {
-        Errors::model_errors(ModelErrors::PARAM_PARENTHESIS, spec);
+        fail::model_parenthesis(spec);
     }
     {
         std::string compact;
@@ -176,11 +176,11 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
 
     for (const auto& kv : items) {
         const auto eq = kv.find('=');
-        if (eq == std::string::npos) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, kv); }
+        if (eq == std::string::npos) { fail::model(kv); }
 
         std::string key = trim_copy(kv.substr(0, eq));
         std::string val = trim_copy(kv.substr(eq + 1));
-        if (key.empty() || val.empty()) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, kv); }
+        if (key.empty() || val.empty()) { fail::model(kv); }
 
         // Normalize key to uppercase (consistent with your style)
         std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return (char) std::toupper(c); });
@@ -194,7 +194,7 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
             tokens_t            tvals = Misc::tokenize(val, ",");
             for (auto& tok : tvals) {
                 const double x = parse_param(trim_copy(tok), p, s.second);
-                if (std::isnan(x)) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "CPR=" + val); }
+                if (std::isnan(x)) { fail::model("CPR=" + val); }
                 v.emplace_back(x);
             }
             temp.cpr(v);
@@ -203,7 +203,7 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
 
         // Numeric params
         const double value = parse_param(val, p, s.second);
-        if (std::isnan(value)) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, key + "=" + val); }
+        if (std::isnan(value)) { fail::model(key + "=" + val); }
 
         if (key == "VG" || key == "VGAP") {
             temp.vg(value);
@@ -211,14 +211,14 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
             temp.ic(value);
         } else if (key == "RTYPE") {
             if (value != 0.0 && value != 1.0 && value != 2.0) {
-                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "RTYPE must be 0, 1 or 2");
+                fail::model("RTYPE must be 0, 1 or 2");
             }
             temp.rtype(static_cast<int64_t>(value));
         } else if (key == "RN") {
             temp.rn(value);
             rnSpecified = true;
         } else if (key == "BETA_C") {
-            if (betaC) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "Duplicate BETA_C"); }
+            if (betaC) { fail::model("Duplicate BETA_C"); }
             betaC = value;
         } else if (key == "R0") {
             temp.r0(value);
@@ -234,7 +234,7 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
             temp.deltaV(value);
         } else if (key == "GWIDTH") {
             if (!std::isfinite(value) || value <= 0.0) {
-                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "GWIDTH must be finite and positive");
+                fail::model("GWIDTH must be finite and positive");
             }
             temp.gwidth(value);
         } else if (key == "D") {
@@ -246,29 +246,27 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
             temp.phiOff(value);
         } else if (key == "KF") {
             if (!std::isfinite(value) || value < 0.0) {
-                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "KF must be finite and non-negative");
+                fail::model("KF must be finite and non-negative");
             }
             temp.kf(value);
         } else if (key == "LEVEL") {
             if (value != 1.0 && value != 3.0) {
-                Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "LEVEL must be 1 (resistively shunted junction) or 3 (microscopic tunnel junction)");
+                fail::model("LEVEL must be 1 (resistively shunted junction) or 3 (microscopic tunnel junction)");
             }
             temp.level(static_cast<int>(value));
         } else if (key == "SMF") {
             temp.smoothing(value);
         } else if (key == "NTERMS") {
-            if (value != std::floor(value) || std::fabs(value) > 1000) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, "NTERMS must be a whole number"); }
+            if (value != std::floor(value) || std::fabs(value) > 1000) { fail::model("NTERMS must be a whole number"); }
             temp.tunnelTerms(static_cast<int>(value));
         } else {
-            Errors::model_errors(
-                    ModelErrors::PARAM_TYPE_ERROR,
-                    Misc::vector_to_string(tokens_t{Misc::vector_to_string(s.first), "\nThe parameter: ", key}));
+            warn::model_parameter(Misc::vector_to_string(tokens_t{Misc::vector_to_string(s.first), "\nThe parameter: ", key}));
         }
     }
 
     if (betaC) {
         const auto require = [&](bool valid, const char* diagnostic) {
-            if (!valid) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": " + diagnostic); }
+            if (!valid) { fail::model(temp.modelName() + ": " + diagnostic); }
         };
         require(temp.rtype() == 0, "BETA_C requires RTYPE=0");
         require(!rnSpecified, "BETA_C and RN cannot both be specified");
@@ -286,15 +284,15 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
     const auto was_given = [&](const char* key) { return given.count(key) != 0; };
     if (temp.microscopic()) {
         for (const char* key : {"CPR", "D", "PHI", "BETA_C", "GWIDTH"}) {
-            if (was_given(key)) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": " + key + " has no meaning with LEVEL=3"); }
+            if (was_given(key)) { fail::model(temp.modelName() + ": " + key + " has no meaning with LEVEL=3"); }
         }
         if (was_given("RTYPE") && temp.rtype() != 1) {
-            Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": RTYPE=0 and RTYPE=2 have no meaning with LEVEL=3, which follows the gap from the theory");
+            fail::model(temp.modelName() + ": RTYPE=0 and RTYPE=2 have no meaning with LEVEL=3, which follows the gap from the theory");
         }
         // T is the temperature of the electrodes here, not a switch to another current-phase relation.
         temp.tDep(false);
         if (was_given("TC")) {
-            if (!(temp.t() < temp.tc())) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": T must be below TC"); }
+            if (!(temp.t() < temp.tc())) { fail::model(temp.modelName() + ": T must be below TC"); }
             if (!was_given("VG") && !was_given("VGAP")) { // twice the gap of the temperature-dependent model, see JJ::set_model()
                 const double ratio = temp.t() / temp.tc();
                 temp.vg(2 * 1.76 * Constants::BOLTZMANN * temp.tc() * std::sqrt(std::cos(Constants::PI / 2 * ratio * ratio)) / Constants::EV);
@@ -307,7 +305,7 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
             if (temp.ic() != 0) { temp.rn(relative * temp.vg() / temp.ic()); }
         }
     } else if (was_given("SMF") || was_given("NTERMS")) {
-        Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, temp.modelName() + ": SMF and NTERMS need LEVEL=3");
+        fail::model(temp.modelName() + ": SMF and NTERMS need LEVEL=3");
     }
 
     temp.validate();
@@ -316,7 +314,7 @@ void josaic::engine::Model::parse_model(const std::pair<tokens_t, string_o>& s,
 
 void Model::validate() const {
     const auto require = [&](bool valid, const char* diagnostic) {
-        if (!valid) { Errors::model_errors(ModelErrors::BAD_MODEL_DEFINITION, modelName_ + ": " + diagnostic); }
+        if (!valid) { fail::model(modelName_ + ": " + diagnostic); }
     };
     require(rtype_ >= 0 && rtype_ <= 2, "RTYPE must be 0, 1 or 2");
     require(std::isfinite(rn_) && rn_ > 0, "RN must be finite and positive");

@@ -40,10 +40,9 @@ struct KluResources {
 
 [[noreturn]] void solver_failure(const klu_l_common& common) {
     if (common.status == KLU_SINGULAR) {
-        Errors::simulation_errors(SimulationErrors::MATRIX_SINGULAR);
+        fail::singular();
     }
-    Errors::simulation_errors(SimulationErrors::SOLVER_FAILURE,
-                              "Status " + std::to_string(common.status));
+    fail::solver("Status " + std::to_string(common.status));
 }
 
 void validate_matrix(const Matrix& matrix) {
@@ -51,16 +50,16 @@ void validate_matrix(const Matrix& matrix) {
     if (n <= 0 || matrix.rp.size() != static_cast<size_t>(n) + 1
         || matrix.ci.empty() || matrix.ci.size() != matrix.nz.size()
         || matrix.rp.front() != 0 || matrix.rp.back() != static_cast<int64_t>(matrix.nz.size())) {
-        Errors::simulation_errors(SimulationErrors::INVALID_MATRIX, "Inconsistent dimensions or empty circuit.");
+        fail::matrix("Inconsistent dimensions or empty circuit.");
     }
     for (size_t i = 1; i < matrix.rp.size(); ++i) {
         if (matrix.rp[i] < matrix.rp[i - 1] || matrix.rp[i] > matrix.rp.back()) {
-            Errors::simulation_errors(SimulationErrors::INVALID_MATRIX, "Invalid row offsets.");
+            fail::matrix("Invalid row offsets.");
         }
     }
     for (size_t i = 0; i < matrix.ci.size(); ++i) {
         if (matrix.ci[i] < 0 || matrix.ci[i] >= n || !std::isfinite(matrix.nz[i])) {
-            Errors::simulation_errors(SimulationErrors::INVALID_MATRIX, "Invalid column index or non-finite coefficient.");
+            fail::matrix("Invalid column index or non-finite coefficient.");
         }
     }
 }
@@ -129,9 +128,9 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
                     if (!requested_[k]) { results.xVector[k].value().reserve(static_cast<size_t>(simSize_)); }
                 }
             } catch (const std::bad_alloc&) {
-                Errors::simulation_errors(SimulationErrors::STORAGE_ALLOCATION_FAILED, std::to_string(simSize_));
+                fail::storage(std::to_string(simSize_));
             } catch (const std::length_error&) {
-                Errors::simulation_errors(SimulationErrors::STORAGE_ALLOCATION_FAILED, std::to_string(simSize_));
+                fail::storage(std::to_string(simSize_));
             }
         }
         // Do solver setup
@@ -155,8 +154,7 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
         // If step size is too large, reduce and try again
         if (needsTR_) {
             if (!nonlinearInductors_.empty() && nonlinearRetries_++ >= 8) {
-                Errors::simulation_errors(SimulationErrors::SOLVER_FAILURE,
-                    "Nonlinear inductor timestep retry limit reached (8 reductions): " + nonlinearFailure_);
+                fail::solver("Nonlinear inductor timestep retry limit reached (8 reductions): " + nonlinearFailure_);
             }
             reduce_step(iObj, mObj);
         }
@@ -298,9 +296,9 @@ void Simulation::setup(Input& iObj, Matrix& mObj) {
             if (history) { history.value().reserve(samples); }
         }
     } catch (const std::bad_alloc&) {
-        Errors::simulation_errors(SimulationErrors::STORAGE_ALLOCATION_FAILED, std::to_string(simSize_));
+        fail::storage(std::to_string(simSize_));
     } catch (const std::length_error&) {
-        Errors::simulation_errors(SimulationErrors::STORAGE_ALLOCATION_FAILED, std::to_string(simSize_));
+        fail::storage(std::to_string(simSize_));
     }
 }
 
@@ -308,7 +306,7 @@ int64_t Simulation::startup_steps() const {
     const double proposed = 2 * pow(10, (abs(log10(stepSize_)) - 12) * 2 + 1);
     const int64_t startup = proposed >= 1000 ? 1000 : static_cast<int64_t>(proposed);
     if (!std::isfinite(static_cast<double>(startup) * stepSize_)) {
-        Errors::control_errors(ControlErrors::TRANS_ERROR, "Startup interval exceeds the supported range");
+        fail::transient("Startup interval exceeds the supported range");
     }
     return startup;
 }

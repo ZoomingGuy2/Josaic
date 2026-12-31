@@ -28,7 +28,7 @@ void Spread::get_spreads(Input& iObj) {
                     default: spread = nullptr;
                 }
                 if (!spread || equals + 1 == word.size()) {
-                    Errors::control_errors(ControlErrors::INVALID_SPREAD, Misc::vector_to_string(control));
+                    fail::with("Controls", "Invalid spread: " + Misc::vector_to_string(control) + "\nGive one value for everything, or R=, L=, C= and B= for resistors, inductors, capacitors and junctions, without spaces around the equals sign: .spread 0.1 B=0.05");
                 }
             }
             *spread = parse_param(equals == std::string::npos ? word : word.substr(equals + 1), iObj.parameters);
