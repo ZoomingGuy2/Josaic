@@ -252,6 +252,18 @@ build/dev/josaic -o adder.csv test/ex_ksa4bit.cir
 
 The [build instructions](docs/DEVELOPMENT.md) cover Windows, the tests and the C++ library.
 
+### Run repeated simulations
+
+For parameter sweeps and optimizers such as qCS, use the [C++ library](docs/API.md#repeated-trials).
+Load a circuit once and call `circuit.run_with({{"ib", 125e-6}})` to vary a top-level `.param ib` for one trial.
+Concurrent trials can use different values on the same circuit.
+The result contains the time axis and requested traces in memory, so each trial can skip process startup and CSV files.
+
+If qCS assigns one thread to each particle, use one `SimulationSession` per thread for
+[adaptive margin scans](docs/API.md#margin-scans-on-one-thread). To let Josaic schedule the
+trials, [score a population](docs/API.md#scoring-a-population) with `PopulationEvaluator`.
+The [optimizer example](examples/optimizer/main.cpp) checks phase, voltage and current timing in the application.
+
 ## Use it
 
 ```sh

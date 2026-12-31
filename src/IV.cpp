@@ -18,7 +18,7 @@
 
 using namespace josaic::engine;
 
-IV::IV(const Input iObj) {
+IV::IV(const Input& iObj) {
     for (const auto& i : iObj.controls) {
         if (i.front() == "IV" || i.front() == ".IV") { setup_iv(i, iObj); }
     }

@@ -51,7 +51,7 @@ class Netlist {
     void expand_line(tokens_t& line, const tokens_t& formal, const tokens_t& actual,
                      const std::string& label, const string_o& scope,const detail::ModelIndex& modelIndex);
     void insert_parameter(tokens_t& t, s_map& params);
-    void expand_design(param_map& parameters, bool scoped);
+    void expand_design(param_map& parameters, bool scoped, const Netlist& source);
 
     std::unordered_map<std::string, std::unordered_map<std::string, int32_t>> subcktNodeCounts;
     std::unordered_map<std::string, int32_t>                                  mainNodeCounts;
@@ -71,9 +71,6 @@ class Netlist {
     std::unordered_set<std::string>                                           sanityCheckSubckts;
     tokens_t                                                                  subckts;
     std::vector<std::pair<tokens_t, string_o>>                                expNetlist;
-    // Definition scope/component for each expanded line; numeric-only jobs
-    // use these bindings without rebuilding connectivity or instance names.
-    std::vector<std::pair<std::string,std::string>> expandedOrigins;
     int64_t maindesignLines = 0;
     int64_t jjCount, compCount, subcktCounter, nestedSubcktCount, subcktTotal = 0;
     bool    containsSubckt, argMin = false;
@@ -81,6 +78,8 @@ class Netlist {
     void expand_subcircuits();
     void expand_maindesign();
     void expand_maindesign(param_map& parameters);
+    // Expand a previously checked circuit into this run's private storage.
+    void expand_from(const Netlist& source, param_map& parameters);
     void sanity_check(const Components& components);
     // After a CLI build has materialized components and output traces, the
     // original subcircuit definitions are cold. Keep only the expanded lines,

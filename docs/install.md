@@ -75,9 +75,9 @@ To type only `josaic` from any folder, choose *Edit environment variables for yo
 
 | Folder | Content |
 |---|---|
-| `bin/` | The program `josaic`, and `josim-worker`, a helper for [programs that start many small simulations](DEVELOPMENT.md#install-the-library) |
+| `bin/` | The command-line program `josaic` |
 | `docs/` | This manual as text files, and [all examples](examples.md), in `docs/examples` |
-| `lib/`, `include/` | The [C++ library](API.md) |
+| `lib/`, `include/` | The [C++ library](API.md) for applications and [repeated trials](API.md#repeated-trials) |
 | `CHANGELOG.md` | What changed in each version |
 
 Each package on the release page has a file `.sha256` with its checksum. On Linux, `sha256sum -c` followed by the name of

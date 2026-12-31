@@ -1,5 +1,17 @@
 # Updating
 
+## After 1.2.1
+
+The separate `josaic-worker` executable and its binary protocol have been removed. Applications that
+used the helper can [call the C++ library directly](API.md#repeated-trials). Scripts that invoke
+`josaic` and read CSV files can continue to do so. The CLI still supports `--threads`.
+
+## From 1.2.0 to 1.2.1
+
+The library was renamed from `josim` to `josaic`. Its public interface changed to
+`josaic::Circuit` and `josaic::Result`. Update the source and rebuild against ABI 16.
+CMake options with the prefix `JOSIM_` now use `JOSAIC_`.
+
 ## From 1.1.0 to 1.2.0
 
 Netlists run as before and give the same results, except for circuits with [pi junctions](numerics.md) (`PHI=PI` in the junction model). In a
@@ -74,32 +86,16 @@ the main netlist or one of its includes.
 
 KLU is the supported solver. The old SuperLU and OpenMP options (`SLU=ON`,
 `USING_OPENMP=ON`, `-x` and `-p`) have been removed because they did not provide
-working alternative simulation modes. Run independent simulations in separate
-processes. Eligible deterministic phase-mode
+working alternative simulation modes. Independent simulations can run on separate threads. Eligible deterministic phase-mode
 circuits support several threads within one simulation. The CLI
 defaults to one thread; use `--threads N` for more.
-See [runtime options](API.md#runtime-optimizations-in-this-checkout).
+See [runtime options](API.md#runtime-options).
 
 The old `ivcurve.py` and `noise_insert.py` scripts are retired. Use the
 [circuit-sweep helper](sweeps.md) and native `.TEMP`/`.NEB` controls instead.
 
 ## C++ applications
 
-Rebuild applications, including those built for JoSIM 3.0 and 3.1, using the headers
-and libraries from the same installation. Capacitor initialization and nonlinear
-inductors change public type layouts. JoSIM exposes C++ types,
-so the compiler and C++ runtime must also be compatible.
-
-The CMake target is `josim::josim`:
-
-```cmake
-find_package(josim 1.2.0 CONFIG REQUIRED)
-target_link_libraries(my_simulator PRIVATE josim::josim)
-```
-
-The shared library has ABI version 15 (14 in version 1.1.0, 13 in versions 0.1.0 and 1.0.0, 4 in JoSIM 3.1).
-Applications using earlier headers or ABI versions must be rebuilt; the runtime
-workspaces, waveform cursor, compact device arrays, matrix reduction, block
-runtime options, transmission-line delay-accuracy state and nodal solver
-controls change class layouts. See [Embedding JoSIM](API.md) for
-error handling, result storage and the restrictions on concurrent runs.
+Include `<josaic/josaic.hpp>` and use the headers and library from the same installation.
+The compiler and C++ runtime must also be compatible. The [library guide](API.md) covers the
+CMake target, parameter changes, concurrent runs and error handling.

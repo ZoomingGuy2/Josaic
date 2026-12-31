@@ -6,6 +6,7 @@
 // Which simulated steps the output files are made of. The simulation uses this to keep only those, and the output
 // writer to find them again, so both must agree on every step.
 
+#include "Constants.hpp"
 #include "RelevantTrace.hpp"
 #include "Transient.hpp"
 
@@ -16,6 +17,15 @@
 #include <vector>
 
 namespace josaic::engine::detail {
+
+// Use the same BDF2 conversions during screening and full output.
+inline double output_voltage(double h, double phase, double previous, double earlier) {
+    return ((3.0 * Constants::SIGMA) / (2.0 * h)) * (phase - (4.0 / 3.0) * previous + (1.0 / 3.0) * earlier);
+}
+
+inline double output_phase(double h, double voltage, double previous, double earlier) {
+    return ((2.0 * h) / (3.0 * Constants::SIGMA)) * voltage + (4.0 / 3.0) * previous - (1.0 / 3.0) * earlier;
+}
 
 // Steps on either side of a row that the output filter covers; 0 without a filter.
 inline int64_t half_filter(const Transient& tran) {
@@ -56,6 +66,7 @@ template <class Time> std::vector<int64_t> output_rows(const Transient& tran, in
 
 // Every step that some row reads in a phase-mode run, in ascending order. Empty: all steps.
 inline std::vector<int64_t> output_steps(const Transient& tran, int64_t steps, const std::vector<RelevantTrace>& traces) {
+    if (tran.prstart() == 0 && tran.prstep() == tran.tstep()) { return {}; }
     const auto differentiated = [](const RelevantTrace& t) { return t.storageType == StorageType::Voltage && !is_solved_voltage(t); };
     const bool past = std::any_of(traces.begin(), traces.end(), [&](const RelevantTrace& t) { return differentiated(t) || (t.subtract && differentiated(*t.subtract)); });
     const int64_t half = half_filter(tran);

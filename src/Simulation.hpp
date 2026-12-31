@@ -90,6 +90,18 @@ class Results {
     int64_t              simulatedSteps = 0;
 };
 
+namespace domains { struct PlanCache; struct Buffers; }
+
+// One simulation at a time. No waveform or integrator history lives here.
+struct SimulationWorkspace {
+    std::shared_ptr<domains::PlanCache> division;
+    std::shared_ptr<domains::Buffers> buffers;
+    std::vector<int64_t> ci, rp;
+    std::vector<double> nz;
+};
+
+class SampleStream;
+
 struct SimulationOptions {
     bool reduceDrivenInductors = true;
     bool compactDevices = true;
@@ -122,6 +134,10 @@ struct SimulationOptions {
     // back to the solvers above for circuits it does not cover. Devices keep
     // their initial state; only the requested histories are results.
     bool domains = false;
+    // For repeated library runs on a thread. Never reuse numeric factors.
+    bool reuseDomainWeight = false;
+    SimulationWorkspace* workspace = nullptr;
+    SampleStream* stream = nullptr;
     // Threads that share every step of the domain solver, at most one per processor. They sleep while a single
     // one is as fast. The results are the same with any number of them.
     unsigned stepThreads = 1;
@@ -162,6 +178,9 @@ class Simulation {
     // Workspaces survive steps and Newton/backtracking iterations.
     std::vector<double> trial_, candidate_, next_, residuals_, tolerances_, nextResiduals_;
     std::vector<size_t> retainedIndices_;
+    // When the scalar solver needs extra transmission-line histories, mark
+    // the subset of retainedIndices_ which are also requested as outputs.
+    std::vector<char> requested_;
     SimulationOptions options_;
     SimulationStatistics statistics_;
     DrivenInductors driven_;

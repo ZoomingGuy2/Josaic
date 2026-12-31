@@ -3,6 +3,7 @@
 
 // The domain solver against the reference path: small circuits that reach each of its parts, then random ones.
 #include "../src/DomainTeam.hpp"
+#include "../src/DomainKernels.hpp"
 
 #include "Input.hpp"
 #include "Matrix.hpp"
@@ -481,6 +482,50 @@ std::string junction_line(int apart, const std::string& source, const std::funct
              + "B" + b + " " + b + "a 0 " + junction(k) + "\nR" + b + " " + b + "a 0 4\nI" + b + " 0 " + b + "a " + bias(k) + "\n"
              + (k != 0 && k != 25 && k != 47 && k != 113 && k != 160 ? "" : ".print P(" + b + "a)\n.print I(B" + b + ")\n.print I(R" + b + ")\n.print V(" + b + "a)\n");
     });
+}
+void source_packets() {
+#ifdef JOSAIC_DOMAIN_ENGINE
+    // The clock fast path must give exactly the same answers as a dense
+    // product, including the switch in accumulation order after row six.
+    alignas(32) double A[4 * 12 * 3], zeros[4 * 12]{}, direct[4 * 12], dense[4 * 12];
+    const double signals[] = {0.3, 2.7, -0.13}, values[] = {-0.13, 0.3, 2.7};
+    const int indices[] = {2, 0, 1};
+    for (int k = 0; k < 4 * 12 * 3; ++k) { A[k] = (k % 17 - 8) / 13.0; }
+    for (int rows = 1; rows <= 12; ++rows) {
+        for (int n = 1; n <= 3; ++n) {
+            josaic::engine::domains::mix_few(A, rows, signals, indices, n, direct);
+            josaic::engine::domains::combine(A, rows, values, n, zeros, dense);
+            require(std::equal(direct, direct + 4 * rows, dense), "Small clock mix changed rounding");
+        }
+    }
+#endif
+}
+void repeated_plans() {
+    // Change sources, numerical coefficients, which cells are identical,
+    // and finally the topology. Reuse must always agree with a fresh search.
+    const auto deck = [](int apart, int area, int oddArea, int bias) {
+        return models + junction_line(apart, "PULSE(0 0.1m 1p 1p 1p 3p 8p)",
+            [&](int k) { return "jb AREA=" + std::to_string(k % 2 ? oddArea : area); },
+            [&](int k) { return "PWL(0 0 3p " + std::to_string(bias + k % 3) + "u)"; })
+            + ".tran 0.05p 10p 0 0.05p\n";
+    };
+    SimulationWorkspace workspace;
+    for (const auto& d : {deck(0, 2, 2, 30), deck(0, 2, 2, 60), deck(0, 3, 3, 60),
+                          deck(0, 2, 3, 60), deck(5, 2, 3, 60), deck(0, 2, 2, 30)}) {
+        const auto fresh = domains(d);
+        const auto reused = run(d, [](auto& o) { o.domains = true; o.reuseDomainWeight = true; });
+        require(fresh.statistics.domains > 0 && fresh.statistics.domainGroups == reused.statistics.domainGroups
+                && fresh.statistics.separators == reused.statistics.separators, "Reused division differs from a fresh search");
+        require(!fresh.requests.empty() && fresh.requests == reused.requests, "Reusing a partition weight changed the waveforms");
+        const auto session = run(d, [&](auto& o) {
+            o.domains = true;
+            o.reuseDomainWeight = true;
+            o.workspace = &workspace;
+        });
+        require(workspace.division && workspace.buffers, "Missing session plan or storage");
+        require(session.statistics.domains == fresh.statistics.domains && session.requests == fresh.requests,
+                "Reusing a session changed the waveforms");
+    }
 }
 void stacks() {
     const auto even = [](int) { return "jb AREA=2"; };
@@ -972,7 +1017,7 @@ int main() {
         return 1;
     }
     int failures = 0;
-    for (const auto part : {branches, stacks, rest, noise, gaps, steps, team, threads, output, random_circuits, exact_delays}) {
+    for (const auto part : {branches, stacks, source_packets, repeated_plans, rest, noise, gaps, steps, team, threads, output, random_circuits, exact_delays}) {
         try { part(); } catch (const std::exception& error) { std::cout << "FAILED: " << error.what() << std::endl; ++failures; }
     }
     return failures ? 1 : 0;

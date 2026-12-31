@@ -21,10 +21,10 @@ release package. Clang is part of Visual Studio ("C++ Clang tools for Windows").
 Microsoft's own compiler works too, but leaves out the AVX2 code of the previous engine. A
 build with GCC (MinGW) does not contain the [domain solver](performance.md#domain-solver).
 
-The default build links jemalloc when available. The CLI and worker keep
-jemalloc's allocation throughput but set a 50 ms dirty-page decay and zero
+The default build links jemalloc when available. The CLI keeps
+jemalloc's allocation throughput and sets a 50 ms dirty-page decay and zero
 muzzy decay so freed pages are returned promptly. Configure with
-`-DJOSIM_USE_JEMALLOC=OFF` to use the system allocator; numerical results are
+`-DJOSAIC_USE_JEMALLOC=OFF` to use the system allocator; numerical results are
 unchanged.
 
 Release builds use the pinned jemalloc 5.4.0 source in
@@ -50,7 +50,7 @@ CMake downloads the solver sources and checks their SHA-256 hashes. For an
 offline build, download them beforehand:
 
 ```bash
-cmake -DJOSIM_DEPENDENCY_DIR=build/dependencies -P cmake/prepare_dependencies.cmake
+cmake -DJOSAIC_DEPENDENCY_DIR=build/dependencies -P cmake/prepare_dependencies.cmake
 cmake -S . -B build/dev -C build/dependencies/sources.cmake
 ```
 
@@ -67,29 +67,21 @@ be run in separate processes.
 cmake --install build/dev --config Release --prefix build/install
 ```
 
-Set `CMAKE_PREFIX_PATH` to the installation directory in your application, then
-use `find_package(josim 1.2.0 CONFIG REQUIRED)` and link `josim::josim`. See
-[Embedding JoSIM](API.md) for the calling sequence and error handling.
+Set `CMAKE_PREFIX_PATH` to the installation directory when configuring your application.
+Use `find_package(josaic 1.2.1 CONFIG REQUIRED)` and link `josaic::josaic`.
+The [C++ guide](API.md) includes a complete example and shows how to run repeated trials for qCS.
 
 | Option | Library and runtime |
 |---|---|
-| Default | Static JoSIM and KLU; default compiler runtime |
-| `BUILD_SHARED_LIBS=ON` | Shared JoSIM with static KLU |
-| `MAKING_STATIC_BUILD=ON` | Static JoSIM and KLU; static MSVC runtime on Windows, static C++ runtime with GNU/Linux |
+| Default | Static Josaic with KLU included |
+| `BUILD_SHARED_LIBS=ON` | Shared Josaic with KLU included |
+| `MAKING_STATIC_BUILD=ON` | Static Josaic with a static MSVC runtime on Windows or static C++ runtime on GNU/Linux |
 
-The last two options cannot be combined. macOS uses its system runtime. A static
-C++ runtime on Linux does not make glibc static. Older GNU compilers may need
-`stdc++fs`; CMake checks this when configuring.
+The last two options cannot be combined. On Windows, add the installation's `bin` directory to the
+DLL search path for applications that use the shared library. On Linux a static C++ runtime still uses glibc.
 
-The installed executable finds shared JoSIM relative to its installation.
-Windows applications using the shared library must make the installation's
-`bin` directory available to the DLL loader.
-
-For repeated local trials, build `josim-worker` alongside `josaic` with
-`cmake --build build/dev --config Release --target josim-worker`. The worker
-uses a binary stdin/stdout protocol for compatible clients such as qCS. Use a
-worker and CLI built from the same revision. For direct netlist simulation,
-use `josaic`.
+To build just the library, configure with `-DJOSAIC_BUILD_PROGRAMS=OFF`. This also skips the test suite,
+which uses the CLI. A project that includes Josaic with `add_subdirectory` gets the library alone by default.
 
 ## Tests and coverage
 
@@ -101,7 +93,7 @@ For AddressSanitizer, UndefinedBehaviorSanitizer and leak detection:
 ```bash
 cmake -S . -B build/sanitizers -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-  -DJOSIM_SANITIZERS=ON
+  -DJOSAIC_SANITIZERS=ON
 cmake --build build/sanitizers --parallel 4
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
@@ -161,13 +153,13 @@ The test `regression::domains` compares the
 that reach each of its parts. Two longer checks are meant for changes to this
 solver. They are not part of the default build or of CTest.
 
-`josim-domain-fuzz` compares the two on random circuits, on Linux and macOS:
+`josaic-domain-fuzz` compares the two on random circuits, on Linux and macOS:
 
 ```bash
-cmake --build build/dev --target josim-domain-fuzz
-build/dev/test/josim-domain-fuzz --count 20000 --jobs 8
-build/dev/test/josim-domain-fuzz --count 20000 --jobs 4 --threads 3 # one thread against several
-build/dev/test/josim-domain-fuzz --count 20000 --jobs 8 --exact     # with -A and delays between timesteps
+cmake --build build/dev --target josaic-domain-fuzz
+build/dev/test/josaic-domain-fuzz --count 20000 --jobs 8
+build/dev/test/josaic-domain-fuzz --count 20000 --jobs 4 --threads 3 # one thread against several
+build/dev/test/josaic-domain-fuzz --count 20000 --jobs 8 --exact     # with -A and delays between timesteps
 ```
 
 Repeat it with `--low-gaps`, `--large`, `--everything` and `--recording`;
@@ -181,7 +173,7 @@ a timestep of a few femtoseconds, see [rounding](numerics.md#domain-solver).
 deliberate fault after another, and `regression::domains` has to notice each:
 
 ```bash
-cmake --build build/dev --target josim-domain-regression
+cmake --build build/dev --target josaic-domain-regression
 python3 -B test/domain_faults.py build/dev
 ```
 

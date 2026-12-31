@@ -6,6 +6,8 @@
 #include "StableFactor.hpp"
 #include "TransmissionLineHistory.hpp"
 #include "Simulation.hpp"
+#include "SampleStream.hpp"
+#include "SymbolicCache.hpp"
 
 #include "AnalysisType.hpp"
 #include "Components.hpp"
@@ -30,9 +32,10 @@ struct KluResources {
     klu_l_symbolic*& symbolic;
     klu_l_numeric*& numeric;
     klu_l_common& common;
+    std::shared_ptr<detail::SymbolicLease> lease;
     ~KluResources() {
         klu_l_free_numeric(&numeric, &common);
-        klu_l_free_symbolic(&symbolic, &common);
+        if (lease) { symbolic = nullptr; } else { klu_l_free_symbolic(&symbolic, &common); }
     }
 };
 
@@ -94,6 +97,7 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
         validate_matrix(mObj);
         // Do generic simulation setup for given step size
         setup(iObj, mObj);
+        if (options_.stream) { options_.stream->begin(iObj, mObj, results); }
         if (domainsAllowed_) {
             const auto outcome = run_domains(mObj);
             if (outcome == DomainRun::Complete) { break; }
@@ -120,12 +124,29 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
             reduce_step(iObj, mObj);
             continue;
         }
+        // Only the scalar solver reads back the full line histories.
+        if (!requested_.empty()) {
+            try {
+                for (const auto k : retainedIndices_) {
+                    if (!requested_[k]) { results.xVector[k].value().reserve(static_cast<size_t>(simSize_)); }
+                }
+            } catch (const std::bad_alloc&) {
+                Errors::simulation_errors(SimulationErrors::STORAGE_ALLOCATION_FAILED, std::to_string(simSize_));
+            } catch (const std::length_error&) {
+                Errors::simulation_errors(SimulationErrors::STORAGE_ALLOCATION_FAILED, std::to_string(simSize_));
+            }
+        }
         // Do solver setup
         // KLU setup
         simOK_ = klu_l_defaults(&Common_);
         if (!simOK_) { solver_failure(Common_); }
-        KluResources resources{Symbolic_, Numeric_, Common_};
-        Symbolic_ = klu_l_analyze(rp.size() - 1, rp.data(), ci.data(), &Common_);
+        KluResources resources{Symbolic_, Numeric_, Common_, {}};
+        if (options_.workspace) {
+            resources.lease = detail::cached_symbolic(rp, ci, Common_);
+            Symbolic_ = resources.lease ? &resources.lease->value : nullptr;
+        } else {
+            Symbolic_ = klu_l_analyze(rp.size() - 1, rp.data(), ci.data(), &Common_);
+        }
         if (!Symbolic_) { solver_failure(Common_); }
         Numeric_  = detail::factor_stable(rp, ci, nz, Symbolic_, Common_);
         if (!Numeric_) { solver_failure(Common_); }
@@ -252,7 +273,17 @@ void Simulation::setup(Input& iObj, Matrix& mObj) {
     residuals_.reserve(nonlinearInductors_.size());
     tolerances_.reserve(nonlinearInductors_.size());
     nextResiduals_.reserve(nonlinearInductors_.size());
-    // Library callers get the complete internal grid, even if output is decimated.
+    requested_.clear();
+    if (!options_.retainLineHistories && !mObj.components.txIndices.empty() && !mObj.relevantTraces.empty()) {
+        requested_.assign(mObj.branchIndex, 0);
+        const auto mark = [&](const RelevantTrace& trace) {
+            for (const auto& k : {trace.index1, trace.index2, trace.variableIndex}) { if (k) { requested_.at(*k) = 1; } }
+        };
+        for (const auto& trace : mObj.relevantTraces) {
+            mark(trace);
+            if (trace.subtract) { mark(*trace.subtract); }
+        }
+    }
     results.simulatedSteps = simSize_;
     results.storedSteps.clear();
     // Reserve only histories that are actually requested (or the default full set).
@@ -262,8 +293,8 @@ void Simulation::setup(Input& iObj, Matrix& mObj) {
         }
         const auto samples = results.storedSteps.empty() ? static_cast<size_t>(simSize_) : results.storedSteps.size();
         results.timeAxis.reserve(samples);
-        for (auto& history : results.xVector) {
-            if (history) { history.value().reserve(samples); }
+        for (const auto k : retainedIndices_) {
+            if (requested_.empty() || requested_[k]) { results.xVector[k].value().reserve(samples); }
         }
         for (auto& history : results.sourceCurrents) {
             if (history) { history.value().reserve(samples); }
@@ -328,9 +359,11 @@ void Simulation::trans_sim(Matrix& mObj) {
             }
         }
     }
+    auto* stream = options_.stream && options_.stream->live() ? options_.stream : nullptr;
     if (capacitorIC_) {
         // The consistent state at t=0 has been stored already.
         select_step(0);
+        if (stream && storing_) { stream->sample(0); }
         if (!storing_) {
             results.timeAxis.clear();
             for (auto& history : results.xVector) { if (history) { history->clear(); } }
@@ -354,6 +387,7 @@ void Simulation::trans_sim(Matrix& mObj) {
         }
         // Store the time step
         results.timeAxis.emplace_back(step);
+        if (stream) { stream->sample(i); }
     }
     if (!minOut_) {
         bar.complete();

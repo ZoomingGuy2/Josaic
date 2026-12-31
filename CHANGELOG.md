@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Added opt-in `SimulationSession::screen()` for binary decisions. An application can
+  reject a run during simulation when its output violates a timing rule.
+
+- Added `SimulationSession` for sequential margin scans. Sessions retain compatible solver
+  plans and workspace. The example measures phase, voltage and current pulses with
+  configurable thresholds and skew relative to a target time or a reference edge.
+- Added `PopulationEvaluator` for parallel parameter searches with per-row seeds, selective probes
+  and an application-defined objective.
+- Added `Circuit::run_with()` for independent parameter trials on one parsed circuit. Each call can
+  use different values and a different seed. Trials share the parsed definitions and can run concurrently.
+- The domain solver accounts for scattered separator reads when selecting partitions. Repeated
+  library trials can reuse the selected weight. Changing the partition can change rounding.
+- Short lines and small source groups use vector operations. Unfiltered traces can reuse their
+  simulation storage. The fast solvers skip reservations for unrequested line histories.
+- Independent transmission-line fits can run concurrently. The CLI avoids copying the netlist for IV analysis.
+- Node voltage and phase requests skip device scans when the label table rules out a device.
+- Removed `josaic-worker` and its binary protocol. For repeated simulations, use the
+  [C++ library](docs/API.md#repeated-trials). The `josaic` command line is unchanged.
+
 ## 1.2.1
 
 - The C++ library is called `josaic` and has a new, small interface: one header, `josaic/josaic.hpp`, with the classes `Circuit` and `Result`. Programs that

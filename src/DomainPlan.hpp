@@ -87,7 +87,8 @@ struct Plan {
     double estimate() const;                      // rough cycles per step; only ranks plans of the same circuit
 };
 // The best of several plans. It depends on nothing but the circuit, because another plan rounds differently.
-Plan make_plan(const Network& net);
+struct PlanCache;
+Plan& make_plan(const Network& net, bool reuseWeight, Plan& temporary, std::shared_ptr<PlanCache>* cache);
 // Let the branches of a group keep their J, for a recorded value. That changes where things are stored, but no result.
 void keep_currents(Plan& plan, int group);
 

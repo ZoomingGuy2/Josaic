@@ -1,265 +1,267 @@
-# Embedding JoSIM
+# Embedding Josaic
 
-JoSIM provides a C++17 library. Install it as described in the
-[build instructions](DEVELOPMENT.md#install-the-library), then link the CMake
-target `josim::josim`:
+The C++17 library runs a netlist in your process and returns the requested traces in memory.
+For a parameter sweep, load the netlist once and run a trial for each value. The default solver
+and output grid are the same as those of the command-line program.
+
+[Install the library](DEVELOPMENT.md#install-the-library) and set `CMAKE_PREFIX_PATH` to its installation
+directory when configuring your application. Save the following as `CMakeLists.txt`.
 
 ```cmake
-find_package(josim 1.2.0 CONFIG REQUIRED)
-add_executable(my_simulator main.cpp)
-target_link_libraries(my_simulator PRIVATE josim::josim)
+cmake_minimum_required(VERSION 3.21)
+project(BiasSweep LANGUAGES CXX)
+find_package(josaic 1.2.1 CONFIG REQUIRED)
+add_executable(sweep main.cpp)
+target_link_libraries(sweep PRIVATE josaic::josaic)
 ```
 
-Use headers and libraries from the same installation. Shared libraries use ABI
-version 15. Applications built for an earlier ABI must be rebuilt;
-these include version 1.1.0 (ABI 14), versions 0.1.0 and 1.0.0 (ABI 13) and JoSIM 3.1 (ABI 4).
+## Repeated trials
 
-## Running a circuit
+This example uses `run_with()`, added after 1.2.1. Build and install the library from this source tree first.
+It changes the bias current of a shunted junction. It prints the final phase in radians for
+each current in amperes. Save it as `main.cpp` alongside `CMakeLists.txt`.
 
-The command-line entry point in
-[src/main.cpp](https://github.com/ZoomingGuy2/Josaic/blob/master/src/main.cpp)
-shows the complete sequence: parse input, expand the main design, identify the
-transient settings, create the matrix and run the simulation.
+```cpp
+#include <josaic/josaic.hpp>
+#include <exception>
+#include <iostream>
 
-After `Input::parse_input`, call
-`input.netlist.expand_maindesign(input.parameters)`. This binds parameters and
-models for each subcircuit instance before expanding its children. Local
-expressions may depend on instance overrides, so do not evaluate all local
-definitions beforehand. To change parameters and expand the circuit again,
-start with fresh `Input` and `Netlist` objects.
+int main() {
+    try {
+        const auto circuit = josaic::Circuit::from_text(R"(* Shunted junction
+.model jj jj(rtype=1, vg=2.8m, cap=0.07p, r0=160, rn=16, icrit=0.1m)
+.param ib=130u
+B1 a 0 jj area=1
+RB1 a 0 6
+IBIAS 0 a pwl(0 0 5p ib)
+.tran 0.05p 300p 0 0.5p
+.print P(B1)
+.end
+)");
+        for (double bias : {90e-6, 110e-6, 130e-6}) {
+            const auto result = circuit.run_with({{"ib", bias}});
+            for (const auto& warning : result.warnings()) {
+                std::cerr << warning << '\n';
+            }
+            std::cout << bias << ' ' << result["P(B1)"].values().back() << '\n';
+        }
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
+```
 
-The no-argument expansion overloads remain available for callers using the
-older type-scoped parameter handling. Use the parameter-aware overload for
-named instance parameters. The [syntax guide](syntax.md#subcircuits) describes
-defaults, overrides and model lookup.
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/josaic
+cmake --build build --config Release
+```
 
-Set finite, positive transient times before constructing a matrix. Directly
-constructed models receive the same parameter checks as parsed models. If you
-modify the public sparse arrays, keep their dimensions and indices consistent;
-normal applications should use `Matrix::create_matrix`.
+Run `build/sweep` or, for a multi-configuration Windows build, `build/Release/sweep.exe`.
 
-Capacitor `IC=` also applies to library simulations. Disable settling with
-`input.transSim.startup(false)` before creating the matrix; parsed `.TRAN ... DST`
-does this automatically. The [initial-state guide](model_limits.md#capacitor-voltage)
-describes the supported circuits, including phase and linear controlled sources
-in source builds after 3.1.0. Initial-state and nonlinear-inductor storage
-change public component layouts; rebuild applications with the updated matching
-headers and library. `Inductor::flux(current)` returns self flux, and
-`differential_inductance(current)` returns its derivative; mutual linkage is
-stored separately in the coupling entries.
+### Integrating qCS
+
+Load a fixed design once with `Circuit::from_file(path)` or `Circuit::from_text(text, directory)`.
+The directory resolves relative paths such as `.include`. Express the quantities to optimize as
+top-level `.param` values. Keep the circuit unchanged and give each trial its own values and seed.
+
+```cpp
+josaic::Options options;
+options.seed = 42;
+std::vector<josaic::ParameterValue> candidate{{"ib", 105e-6}};
+const auto result = circuit.run_with(candidate, options);
+const auto& seconds = result.time();
+const auto& radians = result["P(B1)"].values();
+```
+
+- For a search with many candidates, reuse the vector in each thread and update its `value` fields.
+  Each call reads the overrides synchronously. Names ignore case. If a name occurs twice, the last value wins.
+- An omitted parameter uses its existing value or expression. Overrides apply before dependent
+  expressions and subcircuit parameters are evaluated. The next run starts from the same circuit,
+  even after an error. Use `set_parameter` to change a default between runs.
+- The library shares the parsed definitions across trials and checks the subcircuit graph once.
+  Each run expands the instances with its own values and builds fresh solver state. Load a new
+  circuit if a candidate changes the topology.
+- Use `.print` to request only the traces needed for a decision. Read the vectors by reference,
+  keep event detection and scoring in qCS, and release the result after scoring. Values retain
+  full precision. Time is in seconds, so multiply by `1e12` for timing windows in picoseconds.
+
+## Margin scans on one thread
+
+If qCS already assigns a thread to each particle, give that thread a `SimulationSession`.
+Construct it once outside the margin loop. Use a fixed list of top-level parameters and
+pass their values in that order at each point. The next point can depend on the previous
+result. This uses the [shunted junction above](#repeated-trials).
+
+```cpp
+josaic::SimulationSession scan(circuit, {"ib"}, {"P(B1)", "V(B1)", "I(RB1)"});
+josaic::Options options;
+options.seed = 42;
+for (double bias : {90e-6, 110e-6, 130e-6}) {
+    const auto result = scan.run(&bias, 1, options);
+    const auto& current = result["I(RB1)"].values();
+    std::cout << bias << ' ' << current.back() << '\n';
+}
+```
+
+- The session snapshots the circuit. It starts no worker pool. Keep `options.threads = 1`
+  when each particle already has a thread. Use one active call per session.
+- `scan.run({bias}, options)` also works. The pointer overload borrows a contiguous array for
+  the duration of the call. Supply exactly one finite value per parameter. An empty parameter
+  list is useful for repeating noise trials with different seeds.
+- Optional probes replace the circuit's output controls for this session. Without them, the
+  original requests apply. Phase, voltage and current are output quantities in either
+  `Analysis::Phase` or `Analysis::Voltage`. Use `I(R_TERM_sum0)` for an AQFP termination current.
+- The session keeps scratch buffers and a compatible [domain plan](performance.md#domain-solver).
+  Each simulation starts with fresh initial conditions. Retained results keep their own data
+  across later runs, including failed ones. Release them after scoring to limit memory use.
+- Apply [pulse and skew checks](#timing-checks-in-the-optimizer) to the returned traces.
+  Changing a threshold or timing tolerance only requires rescoring a retained result.
+
+## Early rejection
+
+For a binary decision, call `scan.screen(values, test, options)`. The callback receives
+a borrowed `const josaic::Sample&` with time in seconds, probe names and values in output
+order. Return true to continue and false to reject. Reset detector state on `sample.first`,
+including when the solver retries. On `sample.last`, check for missing events. Keep the
+callback synchronous and avoid starting simulations inside it.
+
+The returned `Screening` reports `passed`, `stoppedEarly`, `time`, `samples` and `seed`.
+A rejected candidate has no partial waveform. A solver error still throws. Unfiltered
+explicit probes can stop the domain, single-block and scalar solvers during a run.
+Centered filters, implicit all-node output and independent blocks are checked after
+simulation. In that case a rejection has `stoppedEarly == false`.
+
+An early rejection skips the rest of the simulation, including any later event that
+would have triggered a smaller timestep or fallback solver. Use `run()` with the same seed
+to confirm borderline decisions when this matters. A trace can show a late or missing
+pulse only after the latest acceptable crossing, including interpolation across that boundary.
+
+## Scoring a population
+
+For particle swarm or genetic searches, construct one `PopulationEvaluator` per design and reuse
+it for every generation. Josaic runs the candidates. Your application defines a successful circuit
+and turns the measurements into a fitness score. This example uses the junction from
+[Repeated trials](#repeated-trials) and minimizes the distance from a target phase.
+
+```cpp
+josaic::PopulationEvaluator pool(circuit, {"ib"}, 4, {"P(B1)"});
+josaic::Options options;
+options.seed = 42;
+const std::vector<double> positions{90e-6, 110e-6, 130e-6, 150e-6};
+const auto scores = pool.evaluate(positions, [](std::size_t, const josaic::Result& run) {
+    return std::abs(run["P(B1)"].values().back() - 6.283185307179586);
+}, options);
+for (std::size_t i = 0; i < scores.size(); ++i) {
+    if (!scores[i].valid()) {
+        std::cerr << "Candidate " << i << " failed to score. " << scores[i].error << '\n';
+        continue;
+    }
+    std::cout << positions[i] << ' ' << scores[i].score << '\n';
+}
+```
+
+- The evaluator owns one session per worker, each with its own snapshot and parameter bindings.
+  Names must be unique, ignoring case. Later changes to the original circuit leave the pool unchanged.
+  A nonempty probe list replaces the output requests for these trials. Repeated probes share one trace.
+- Supply one row per candidate. For parameters `{"bias", "shunt"}`, two rows look like
+  `{120e-6, 5, 130e-6, 6}`. If you already have contiguous row-major storage, call
+  `pool.evaluate(data, numberOfDoubles, objective, options)`. Keep the input unchanged until return.
+- The worker count includes the caller. Start with one thread per simulation and enough workers
+  to fit in memory. Each worker needs space for one full simulation. The pool keeps its threads
+  between calls and schedules new rows as workers finish. Submit one batch at a time per pool.
+- The objective runs concurrently on successful simulations. Use its row index to write diagnostics
+  into separate preallocated entries. Return a finite score. Josaic releases each result after the
+  callback unless you retain a copy. Scores arrive in input order.
+- Use a fixed `options.seed` for common random inputs. For independent or repeated noise trials,
+  pass a vector of one seed per row as the last argument after `options`. These seeds take precedence.
+  Replay a winner with `run_with()` on the original circuit using its parameters and returned seed.
+- `valid()` means the simulation produced a finite score. A circuit that missed its timing target
+  can still have a valid score. Nonfinite coordinates, simulation errors and nonfinite scores
+  leave that row with a NaN score and an error message. Invalid batch arguments throw.
+  If the objective throws, the evaluator waits for active callbacks and rethrows on the calling
+  thread. The pool can be used again.
+
+### Timing checks in the optimizer
+
+The source tree includes a runnable one-thread margin scan in `examples/optimizer/`.
+Use its `main.cpp` and `Timing.hpp` with the CMake project above. The application owns
+the rules. Each specifies an observation interval, an expected arrival, maximum absolute
+skew, threshold, required peak or trough, rising or falling direction and slew limits.
+Use radians, volts or amperes for trace levels, trace units per second for slew, and
+seconds for all times.
+
+For example, check a rising output current against an expected arrival at 100 ps.
+The default in this example is **±5 ps**, inclusive. Set `arrival.maxSkew` for a
+different tolerance on each output. A positive measured skew means a late pulse.
+
+```cpp
+optimizer::PulseRule rule{70e-12, 130e-12, {100e-12}, 5e-6, 12e-6, 1e6};
+rule.validate();
+const auto& current = result["I(R_TERM_sum0)"].values();
+const auto pulse = optimizer::measure(rule, result.time(), current);
+
+// The same output should arrive 10 ps after a measured clock edge, within 2 ps.
+rule.arrival = {10e-12, 2e-12};
+rule.validate();
+const auto relative = optimizer::measure(rule, result.time(), current, clockEdge.time);
+```
+
+For relative checks, first require a valid reference edge. To compare two outputs
+that should arrive together, set the target delay to zero and pass the first
+crossing as the reference. The observation interval stays in absolute time.
+Validate the rules once before dispatch. A missing pulse has no crossing time or skew.
+Count missing or extra crossings as failures even if the first arrival looks good.
+
+The example expects one crossing per check in `(begin, end]`. It interpolates between adjacent
+output samples and uses the slope of that segment. A crossing exactly on a shared boundary belongs
+to the earlier slot. The required level must be reached at or after crossing and by the end of
+the slot. Choose a print interval fine enough to resolve the fastest pulse. Interpolation cannot
+recover a pulse entirely between samples. For cumulative phase, set the threshold for each expected
+phase step.
+
+The example uses a `PulseDetector` per probe and stops on the first definitive failure.
+For graded fitness or diagnostics, use `measure()` on a completed run instead. It keeps
+counting extra edges after a mismatch.
+
+## Results and files
+
+`result.traces()` lists outputs in netlist order. Without `.print`, `.plot` or `.save`, the result
+includes all nodes. Each trace has a name, a quantity and one value per output time.
+Voltages are in volts, phases in radians and currents in amperes.
+
+Trace lookup ignores case and accepts a dot for the hierarchy separator `|`. Use
+`result.find("P(B1.X1)")` for an optional trace. It returns a null pointer if the trace is absent.
+The indexing operator throws `josaic::Error` for a missing trace. Keep the result alive while using
+references into it. Copying a `Trace` shares its values and keeps them alive independently.
+
+A run writes no files. Use `result.write("trial.csv")` to save all traces or
+`result.write_requested_files()` to honor the netlist's `.file` lines. Call `circuit.iv_curves()`
+separately for [IV curves](sweeps.md#circuit-iv-versus-model-iv). On Windows, pass file paths as
+`std::filesystem::path`. Names within netlists are read as UTF-8 first.
+
+## Runtime options
+
+Pass a `josaic::Options` object to `circuit.run(options)` to change these defaults.
+
+| Field | Default | Use |
+|---|---|---|
+| `solver` | `josaic::Solver::Fast` | Try the [domain solver](performance.md#domain-solver) with automatic fallback. Choose `Blocks` for `-b` or `Reference` for `-r`. |
+| `analysis` | `josaic::Analysis::Phase` | Choose `josaic::Analysis::Voltage` for voltage mode. |
+| `threads` | `1` | Set the maximum number of threads for one run. |
+| `exactDelays` | `false` | Set to `true` for fractional transmission-line delays, as with `-A`. |
+| `seed` | Unset | Override the netlist seed. With neither seed supplied, Josaic chooses one. |
+
+`result.info()` reports the seed, actual internal timestep in seconds, number of simulated steps
+and the reason for a fallback in `notFast`. The solver may retry with a smaller timestep.
+Use the returned time axis for measurements, since the print interval can differ from the internal step.
+
+Independent runs can execute concurrently, including calls to `run()` on the same unchanged circuit.
+Use `run_with()` for concurrent parameter changes. Do not call `set_parameter()` while another
+thread uses the same circuit. For independent trials, start with one simulation thread per trial.
 
 ## Handling errors
 
-Catch `std::exception` around the complete operation. Parsing, model, solver
-and output errors throw with a diagnostic in `what()`. After a failed run,
-discard that run's objects and construct a fresh circuit before trying again.
-The command-line parsing/help functions still exit the process and should not
-be used as library entry points.
-
-Output errors include failed writes and non-finite converted traces. A failed
-write may leave a partial file. Applications redirecting `std::cout` must restore
-the stream and clear its error state before reusing it.
-
-`Input` records the main netlist and its includes to prevent output from
-replacing them. If you fill `expNetlist` directly, also fill `inputFiles` for
-any source files that need this protection.
-
-On Windows, names of files are strings in UTF-8, so that they can have any letters.
-A name that is not valid UTF-8 is read in the code page of the system, as before.
-`FileNames::path` and `FileNames::text` convert between these strings and
-`std::filesystem::path`.
-
-## Results and timestep changes
-
-`Simulation::results` contains the time axis and retained histories. Explicit
-trace selection retains the values needed for those traces; default output
-retains all matrix unknowns. `Results::sourceCurrents` stores requested source
-samples as they were applied during simulation. `phaseBefore` stores the two
-preceding phase values used when converting the first output samples.
-
-`Results::xVector` and `Results::sourceCurrents` contain `History` values. A
-`History` is a pointer-sized optional owning a `std::vector<double>`; it
-provides `has_value()`, boolean conversion, `value()`, `*`, `->`, `emplace()`,
-`reset()`, and equality. This replaces the inline `std::optional` storage used
-by earlier builds and requires matching headers.
-
-A timestep restart reconstructs the circuit and clears the previous results.
-For direct component users, `Inductor::update_timestep` changes its component
-stamps only; it does not rebuild the global matrix or integration histories.
-Use the normal reconstruction path to change a simulation's timestep.
-
-`Output` can consume result histories while it builds traces. The CLI uses
-`Output(iObj, mObj, sObj, true)` (equivalently `write_output(..., true)`), so
-each requested matrix and source-current history is released after its last
-trace is built. `Output::traces` still contains the completed output. The
-three-argument constructor and `write_output` keep the default library behavior
-and retain `Simulation::results` for post-processing.
-
-Model-IV helpers generate a single-junction test circuit. Each point starts
-with fresh device histories. See [IV curves](sweeps.md#circuit-iv-versus-model-iv)
-for the timing controls and the difference from a continuous circuit sweep.
-
-## Random numbers and concurrent runs
-
-Call `Rng::start_run(seed)` before creating each run's matrix. `Rng::rewind()`
-resets the noise and spread streams, including a cached Gaussian sample;
-JoSIM uses it when restarting at a smaller timestep.
-
-Random engines are shared within the process. Run JoSIM on one designated
-thread and finish one simulation before starting another. Use separate processes
-for parallel sweeps. Do not draw from, reseed or share the generator while a
-simulation is running.
-
-Reproducible runs require the same build, circuit, seed, timestep and sampling
-settings. Results are not guaranteed to be bit-identical across compilers or
-platforms.
-
-## Runtime optimizations in this checkout
-
-`Simulation(input, matrix)` enables driven-inductor elimination, compact numeric
-kernels, a direct block layout, KLU tuning, nodal condensation, a symmetric solver
-and vector junction kernels. The input circuit and public trace/matrix numbering
-are preserved. `SimulationOptions` is the optional third argument:
-
-```cpp
-SimulationOptions options;
-options.parallelBlocks = false; // One simulation worker in this example.
-options.tuneKlu = true;
-options.condenseNodes = true;
-options.symmetricSolve = true;
-options.vectorJunctions = true;
-options.reduceCoupledInductors = false; // auto mode enables it by default
-options.autoCoupledReduction = true;    // automatic selection
-options.referenceMode = false;          // force the full scalar reference path
-Simulation simulation(input, matrix, options);
-```
-
-The leading fields are `reduceDrivenInductors`, `compactDevices`, `directLayout`,
-`parallelBlocks`, `maxWorkers`, followed by the solver and kernel booleans.
-`tuneKlu`, `condenseNodes`, `symmetricSolve`, and `vectorJunctions` default to
-true, and `minNodalUnknowns` defaults to 16; smaller blocks retain KLU.
-`reduceCoupledInductors` defaults to false. Its Schur elimination of small
-mutually coupled inductor groups changes the floating-point solve order; on long
-nonlinear transients such as the 32-bit AQFP KSA the difference can grow past
-1 µA. With `autoCoupledReduction` enabled, the faster path is selected
-automatically for all positive stop times because `coupledReductionHorizon`
-defaults to infinity. Set a finite horizon (for example, `0.75e-9`) to keep
-longer runs on the reference path. `-c`/`--coupled-reduction` forces the fast
-path for any run. `referenceMode` (CLI `-r`/`--reference`) forces the full scalar
-path and disables driven-inductor reduction; with the default rounded line
-delays this reference follows stock arithmetic.
-`stepThreads` (default 1) is the number of threads that share every step of the
-domain solver. The results are the same with any number of them.
-Library worker defaults of the block solver remain automatic (`parallelBlocks=true`, `maxWorkers=0`),
-respecting Linux CPU affinity. Worker count never exceeds the block count.
-The CLI defaults to **one thread**; `-j N` or `--threads N` sets the threads of the
-domain solver and, with `--blocks`, the independent-block workers.
-
-The trailing CLI ownership fields are `releaseComponentsAfterPrepare` and
-`reloadRetryData`. The CLI releases cold device/setup storage after block
-preparation and drops retry-only netlist data during the transient; if a
-timestep retry occurs it reparses the original input through the callback.
-Library callers should leave these defaults (false and empty) to retain full
-device state and retry data. For the preceding runtime use:
-
-```cpp
-SimulationOptions previous{true,true,true,false,1,false,false,false,false};
-```
-
-### Domain solver
-
-The CLI uses the [domain solver](performance.md#domain-solver) unless `-b`/`--blocks`
-or `-r`/`--reference` is given. Library callers have to ask for it:
-
-```cpp
-SimulationOptions options;
-options.domains = true;              // off by default
-options.restTolerance = 1e-12;       // rad; 0 keeps every domain in every step
-options.outputSamplesOnly = true;    // off by default
-options.retainLineHistories = false; // required for circuits with lines
-Simulation simulation(input, matrix, options);
-```
-
-It needs explicit traces. After the run only `results` is meaningful: devices keep
-their initial state. With `outputSamplesOnly`, `results.storedSteps` lists the steps
-that the histories and `results.timeAxis` contain, in ascending order; it is empty
-if they contain every step. `results.simulatedSteps` is the number of steps of the
-run. Circuits that the solver does not cover use the solvers above, and
-`statistics().domainsDeclined` gives the reason. The other statistics are `domains`,
-`domainGroups`, `separators`, `awakeShare` and `gapSteps`, the number of steps in
-which some junction was beyond its subgap region.
-
-### Transmission-line delay accuracy
-
-Transmission-line delays are rounded to the nearest internal timestep by
-default. Set `Input::accurateDelays = true` after parsing and before
-`Matrix::create_matrix` to keep fractional delays: delays of one step or more
-interpolate accepted port history, and sub-step delays use implicit
-current-sample coupling. The equivalent CLI option is `-A`/`--accuracy` (alias
-`--accurate-delays`). The default is false to preserve the existing fast,
-stock-compatible behavior. This choice is baked into the line stamp when the
-matrix is constructed, so changing it afterward does not take effect.
-
-Unsupported device models, stochastic source generators and voltage-mode dynamics retain
-the general implementation. The direct specialization supports ordinary
-single-harmonic JJs, linear inductors, resistors, capacitors without explicit
-`IC=`, lossless transmission lines, and deterministic independent
-current/voltage/phase sources. The two ports of a transmission line share one
-block so their delayed samples stay on the same worker. Capacitors with `IC=` use
-the general initial-state path. Requested eliminated primary traces
-retain the general reconstruction path. Loaded/nonlinear/cyclic clock networks
-retain their previous reduction eligibility checks.
-
-Internal JJ/resistor thermal noise is also supported for one connected block.
-It retains the general kernel's Gaussian draw order, source cursors, and
-per-step JJ conductance/amplitude update. Separate noisy blocks retain the
-general path to preserve the process-global random stream without races.
-Quantum, shot and 1/f noise, gate controls and arbitrary CPR/temperature-dependent
-models use the general implementation here. The
-[domain solver](performance.md#domain-solver) covers all kinds of automatic noise.
-
-Within eligible blocks, nodal reduction eliminates resistor/JJ auxiliary
-variables, linear-capacitor and linear-inductor currents, transmission-line
-port currents, and grounded ideal-source and zero-ohm resistor constraints.
-Small groups of mutually coupled inductors use the same bounded Schur
-elimination. The reduction preserves original equation RHS/history terms and
-reconstructs all requested unknowns. Ungrounded constraints, unsuitable pivots,
-and excessive fill retain the block KLU system.
-Small blocks keep their previous KLU decomposition and scalar junction loop.
-
-The symmetric path requires an exactly symmetric matrix and finite positive
-scaled LDL pivots with an acceptable pivot ratio. First and periodic solves are
-checked against both condensed and original equations. Rejected pivots or bad
-original-system residuals select the full block KLU system. Other nonsymmetric
-KLU paths retain numeric-refactor growth/conditioning checks and fresh-factor
-recovery. The LDL implementation runs on one thread and adds no BLAS dependency.
-On eligible x86 systems, the solver packs rows of equal width at the same
-dependency level into AVX2 lanes. It keeps each row's accumulation order and
-projects directly into solver order between residual checks.
-
-The junction path precomputes timestep coefficients, avoids copying diagnostic
-history slots until the last five steps (recovering public final state exactly),
-and batches sine calls. On supported GNU/Clang Linux x86-64 systems it uses the
-system libmvec AVX2 ABI with runtime CPU checks. Unsupported CPUs/platforms,
-tails, non-finite or large angles use scalar `std::sin`. No global fast-math
-flags are used. Vector sine can differ in final bits from scalar sine; this is
-not a bitwise-reproducibility mode. Set `vectorJunctions=false` for scalar kernels.
-
-Public device histories and final numeric stamps remain coherent. Selective
-reconstruction follows all trace and device-history dependencies. An overflow
-bound forces complete reconstruction for extreme values; complete reconstruction
-also runs for residual checks and at the final step. All workers join before
-errors propagate or device objects are synchronized. A timestep retry rebuilds
-all blocks on the same finer grid. Source storage stays bounded by circuit size,
-plus requested histories.
-
-Statistics include `originalUnknowns`, the **actual** `solverUnknowns`, eliminated
-clock branches, compact device counts, `directLayout`, `independentBlocks`,
-`workers`, `condensedBlocks`, `symmetricBlocks`, `symmetricFallbacks`,
-`nodalFallbacks` and `vectorizedJunctions`. Counts describe the final timestep
-attempt. A fully prescribed block may require no sparse solve at all.
-
-This version uses ABI 15. Rebuild C++ consumers against matching headers and
-libraries. The existing restriction on concurrently running independent public
-`Simulation` objects still applies because random engines are process-global;
-internal deterministic block workers use independent state and no random draws.
+Catch `josaic::NetlistError` for invalid input or options and `josaic::SimulationError` for a
+failed simulation. Both derive from `josaic::Error`, which also covers trace lookup and output errors.
+Memory allocation can throw `std::bad_alloc`. A failed trial leaves the circuit available for another run.

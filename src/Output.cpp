@@ -5,6 +5,7 @@
 #include "FileNames.hpp"
 #include "NumberText.hpp"
 #include "OutputSamples.hpp"
+#include "SampleStream.hpp"
 
 #include "AnalysisType.hpp"
 #include "Constants.hpp"
@@ -29,6 +30,73 @@
 #include <mutex>
 
 using namespace josaic::engine;
+
+// Use the same output grid as write_output(). A retry discards all cursor
+// and phase integration state and marks the next output as the first again.
+void SampleStream::begin(const Input& input, const Matrix& matrix, Results& results) {
+    defer();
+    const auto& tran = input.transSim;
+    if (matrix.relevantTraces.empty() || detail::half_filter(tran)) { return; }
+    mode = input.argAnal;
+    h = tran.tstep();
+    next = stored = 0;
+    rows = detail::output_rows(tran, results.simulatedSteps, [&](int64_t i) { return static_cast<double>(i) * h; });
+    if (rows.empty()) { return; }
+    probes.clear();
+    names.clear();
+    for (const auto& trace : matrix.relevantTraces) {
+        probes.push_back({trace});
+        if (trace.subtract) { probes.push_back({*trace.subtract}); }
+        auto name = trace.deviceLabel.value();
+        name.erase(std::remove(name.begin(), name.end(), '"'), name.end());
+        names.push_back(std::move(name));
+    }
+    values.resize(names.size());
+    history = &results;
+}
+
+double SampleStream::read(Probe& probe, int64_t step, size_t index) {
+    const auto& trace = probe.trace;
+    const auto at = [&](int64_t node, int lag = 0) {
+        if (node < 0) { return 0.0; }
+        if (step < lag) { return history->phaseBefore.at(node).at(lag - step - 1); }
+        return history->xVector.at(node).value().at(index - lag);
+    };
+    const auto a = trace.index1.value_or(-1), b = trace.index2.value_or(-1);
+    if (trace.storageType == StorageType::Current) {
+        return trace.sourceIndex ? history->sourceCurrents.at(*trace.sourceIndex).value().at(index) : at(a);
+    }
+    const double difference = at(a) - at(b);
+    if (trace.storageType == StorageType::Voltage) {
+        if (mode == AnalysisType::Voltage) { return difference; }
+        if (detail::is_solved_voltage(trace)) { return at(*trace.variableIndex); }
+        return detail::output_voltage(h, difference, at(a, 1) - at(b, 1), at(a, 2) - at(b, 2));
+    }
+    if (mode == AnalysisType::Phase) { return difference; }
+    if (trace.variableIndex && trace.deviceLabel.value().at(3) == 'B') { return at(*trace.variableIndex); }
+    if (!step) { probe.phase = {at(a, 1) - at(b, 1), at(a, 2) - at(b, 2)}; }
+    const double phase = detail::output_phase(h, difference, probe.phase[0], probe.phase[1]);
+    probe.phase = {phase, probe.phase[0]};
+    return phase;
+}
+
+void SampleStream::sample(int64_t step) {
+    const size_t index = stored++;
+    if (next == rows.size()) { return; }
+    // Voltage analysis integrates nodal phase even between print points.
+    if (rows[next] != step && mode == AnalysisType::Phase) { return; }
+    size_t k = 0;
+    for (auto& value : values) {
+        auto& p = probes[k++];
+        value = 0.0 + read(p, step, index);
+        if (p.trace.subtract) { value -= 0.0 + read(probes[k++], step, index); }
+        if (!std::isfinite(value)) { Errors::simulation_errors(SimulationErrors::SOLVER_FAILURE, "Non-finite output"); }
+    }
+    if (rows[next] != step) { return; }
+    if (!accept(static_cast<double>(step) * h, names, values, next == 0, next + 1 == rows.size())) { throw Rejected{}; }
+    ++next;
+}
+
 
 namespace {
 // Writes numbers with the same characters as a stream in the classic locale, but does not consult the locale for each.
@@ -125,7 +193,15 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
     const auto time_of = [&](int64_t i) { return reduced ? static_cast<double>(i) * tran.tstep() : t[static_cast<size_t>(i)]; };
     struct Row { int64_t step, shift; };
     std::vector<Row> rows;
-    for (const auto step : detail::output_rows(tran, steps, time_of)) { rows.push_back({step, 0}); }
+    const bool fullGrid = !reduced && tran.prstart() == 0 && tran.prstep() == tran.tstep();
+    if (fullGrid) {
+        rows.reserve(t.size());
+        for (int64_t j = 0; j < steps; ++j) { rows.push_back({j, 0}); }
+    } else {
+        const auto selected = detail::output_rows(tran, steps, time_of);
+        rows.reserve(selected.size());
+        for (const auto step : selected) { rows.push_back({step, 0}); }
+    }
     if (rows.empty()) {
         Errors::control_errors(ControlErrors::TRANS_ERROR, "Output window contains no simulation samples");
     }
@@ -142,8 +218,11 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
     // Create the time trace
     traces.emplace_back("time");
     traces.back().type_ = 'T';
-    traces.back().data_.reserve(rows.size());
-    for (const auto& row : rows) { traces.back().data_.emplace_back(time_of(row.step)); }
+    if (releaseHistory && fullGrid) { traces.back().data_ = std::move(t); }
+    else {
+        traces.back().data_.reserve(rows.size());
+        for (const auto& row : rows) { traces.back().data_.emplace_back(time_of(row.step)); }
+    }
     // Print only the indices of the relevant traces
     int64_t cc = 0;
     if (mObj.relevantTraces.size() != 0) {
@@ -200,8 +279,23 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                 if (i2 != -1 && x.at(i2).value().size() < xsize) { xsize = x.at(i2).value().size(); }
                 if (vi != -1 && x.at(vi).value().size() < xsize) { xsize = x.at(vi).value().size(); }
             }
-            // If this is a voltage we are storing
-            if (st == StorageType::Voltage) {
+            // A directly solved, unfiltered trace needs no convolution. Keep
+            // the addition of +0 from the accumulator to normalize signed zero.
+            const bool solved = st == StorageType::Voltage && iObj.argAnal == AnalysisType::Phase && detail::is_solved_voltage(i);
+            const bool direct = (st == StorageType::Phase && iObj.argAnal == AnalysisType::Phase && i2 < 0)
+                                || (st == StorageType::Voltage && iObj.argAnal == AnalysisType::Voltage && i2 < 0)
+                                || (st == StorageType::Current && !i.sourceIndex);
+            const auto index = solved ? vi : direct ? i1 : -1;
+            if (fullGrid && firsize == 1 && index >= 0 && x.at(index).value().size() == rows.size()) {
+                traces.emplace_back(i.deviceLabel.value());
+                auto& trace = traces.back();
+                trace.fileIndex = i.fIndex;
+                trace.type_ = st == StorageType::Voltage ? 'V' : st == StorageType::Phase ? 'P' : 'I';
+                auto& samples = x.at(index).value();
+                if (releaseHistory && usage[index] == 1) { trace.data_ = std::move(samples); }
+                else { trace.data_ = samples; }
+                for (auto& sample : trace.data_) { sample += 0.0; }
+            } else if (st == StorageType::Voltage) {
                 // Set the label for the plot
                 traces.emplace_back(i.deviceLabel.value());
                 traces.back().fileIndex = i.fIndex;
@@ -234,9 +328,8 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                             } else {
                                 const double valin1n1 = phase_at(i1, jk - 1, shift), valin1n2 = phase_at(i1, jk - 2, shift);
                                 const double valin2n1 = phase_at(i2, jk - 1, shift), valin2n2 = phase_at(i2, jk - 2, shift);
-                                value = ((3.0 * Constants::SIGMA) / (2.0 * iObj.transSim.tstep()))
-                                        * ((valin1 - valin2) - (4.0 / 3.0) * (valin1n1 - valin2n1)
-                                           + (1.0 / 3.0) * (valin1n2 - valin2n2));
+                                value = detail::output_voltage(iObj.transSim.tstep(), valin1 - valin2,
+                                                               valin1n1 - valin2n1, valin1n2 - valin2n2);
                             }
                         }
                         accumulator += firwindow.at(k) * value;
@@ -303,8 +396,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                         for (size_t j = 0; j < xsize; j++) {
                             auto valin1 = i1 != -1 ? x.at(i1).value().at(j) : 0;
                             auto valin2 = i2 != -1 ? x.at(i2).value().at(j) : 0;
-                            auto value  = ((2.0 * iObj.transSim.tstep()) / (3.0 * Constants::SIGMA)) * (valin1 - valin2)
-                                         + (4.0 / 3.0) * (phaseN1) - (1.0 / 3.0) * (phaseN2);
+                            auto value  = detail::output_phase(iObj.transSim.tstep(), valin1 - valin2, phaseN1, phaseN2);
                             phaseN2 = phaseN1;
                             phaseN1 = value;
                             vectphase.emplace_back(value);
