@@ -262,6 +262,7 @@ The result contains the time axis and requested traces in memory, so each trial 
 If qCS assigns one thread to each particle, use one `SimulationSession` per thread for
 [adaptive margin scans](docs/API.md#margin-scans-on-one-thread). To let Josaic schedule the
 trials, [score a population](docs/API.md#scoring-a-population) with `PopulationEvaluator`.
+Your scoring function can run each candidate many times, for example to [score its margins](docs/API.md#scoring-margins).
 The [optimizer example](examples/optimizer/main.cpp) checks phase, voltage and current timing in the application.
 
 ## Use it

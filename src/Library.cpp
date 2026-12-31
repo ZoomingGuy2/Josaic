@@ -190,6 +190,11 @@ struct SimulationSession::Data {
     Circuit circuit;
     engine::SimulationWorkspace workspace;
     void bind(const double* values, std::size_t count);
+    // The seed that a run with these options would use, or a new random one.
+    std::uint64_t seed(const Options& options) const {
+        start_random_numbers(options.seed ? options.seed : circuit.data_->netlist.run_seed());
+        return engine::Rng::base_seed();
+    }
     // Stable because expansion takes place on a copy of this parameter map.
     std::vector<engine::Parameter*> slots;
 
@@ -339,18 +344,24 @@ std::vector<IvCurve> Circuit::iv_curves() const {
 // ---------------------------------------------------------------------------------------------------------------------
 
 struct PopulationEvaluator::Data {
-    static void score(SimulationSession& trial, std::size_t row, const double* values, std::size_t width,
-                      const Options& options, const Objective& objective, Evaluation& out) {
-        std::optional<Result> result;
+    static void score(const Trial& trial, const Objective& objective, Evaluation& out) {
+        for (std::size_t k = 0; k < trial.values.size(); ++k) {
+            if (!std::isfinite(trial.values[k])) {
+                out.error = "Non-finite parameter in column " + std::to_string(k);
+                return;
+            }
+        }
+        double value;
+        // Failed runs belong to the candidate. Anything else is an error in the objective and ends the batch.
         try {
-            result.emplace(trial.run(values, width, options));
-        } catch (const Error& e) {
+            value = objective(trial);
+        } catch (const NetlistError& e) {
+            out.error = e.what();
+            return;
+        } catch (const SimulationError& e) {
             out.error = e.what();
             return;
         }
-        out.seed = result->info().seed;
-        // Errors from user code are batch errors, even if they derive from Error.
-        const double value = objective(row, *result);
         if (std::isfinite(value)) { out.score = value; }
         else { out.error = "The objective returned a non-finite score"; }
     }
@@ -400,11 +411,15 @@ struct PopulationEvaluator::Data {
     void work(SimulationSession& trial, Batch& batch) {
         try {
             auto options = batch.options;
+            std::vector<double> values(width);
             for (;;) {
                 const auto row = batch.next.fetch_add(1, std::memory_order_relaxed);
                 if (row >= batch.results.size()) { break; }
-                if (!batch.seeds.empty()) { options.seed = batch.seeds[row]; }
-                score(trial, row, batch.coordinates + row * width, width, options, batch.objective, batch.results[row]);
+                // Settle the seed first, so that all runs of a candidate see the same noise and spread.
+                options.seed = batch.seeds.empty() ? trial.data_->seed(batch.options) : batch.seeds[row];
+                values.assign(batch.coordinates + row * width, batch.coordinates + (row + 1) * width);
+                batch.results[row].seed = *options.seed;
+                score(Trial{row, values, trial, options}, batch.objective, batch.results[row]);
             }
         } catch (...) {
             // Finish in-flight callbacks before returning the exception to the caller.

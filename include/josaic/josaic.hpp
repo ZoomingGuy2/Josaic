@@ -207,15 +207,27 @@ class SimulationSession {
 
   private:
     friend class Circuit;
+    friend class PopulationEvaluator;
     struct Data;
     std::unique_ptr<Data> data_;
+};
+
+// What an objective gets for one candidate. It may run the session as often as
+// it needs, at any values. Everything is borrowed until the objective returns.
+struct Trial {
+    std::size_t                row;     // index of the candidate
+    const std::vector<double>& values;  // its parameters, in constructor order
+    SimulationSession&         session; // belongs to this worker for the duration of the call
+    const Options&             options; // always with a seed, the same for all runs of the candidate
+
+    Result run() const { return session.run(values, options); } // at the values of the candidate
 };
 
 // One candidate. Check valid() before ranking. A failed simulation or a
 // non-finite objective leaves score as NaN and supplies an error message.
 struct Evaluation {
     double        score = std::numeric_limits<double>::quiet_NaN();
-    std::uint64_t seed = 0; // actual simulation seed if a result was produced
+    std::uint64_t seed = 0; // the seed in the options of the trial
     std::string   error;
     bool valid() const noexcept { return error.empty() && std::isfinite(score); }
 };
@@ -224,8 +236,9 @@ struct Evaluation {
 // snapshotted on construction. Each worker runs independent simulations.
 class PopulationEvaluator {
   public:
-    // Called concurrently, once per successful run. The index is the input row.
-    using Objective = std::function<double(std::size_t, const Result&)>;
+    // Called concurrently, once per candidate. A NetlistError or SimulationError that
+    // leaves it, as from a failed run, marks only this candidate as invalid.
+    using Objective = std::function<double(const Trial&)>;
 
     // workers includes the calling thread. Optional probes such as {"P(B1)", "V(OUT)"}
     // replace the netlist's output requests for these trials only.
@@ -237,7 +250,7 @@ class PopulationEvaluator {
 
     // Row-major coordinates, in the parameter order above. An optional seed per
     // row overrides options.seed. The rows and objective are borrowed until return.
-    // One active batch per evaluator. Objective exceptions propagate to the caller.
+    // One active batch per evaluator. Other objective exceptions propagate to the caller.
     std::vector<Evaluation> evaluate(const std::vector<double>& coordinates, const Objective& objective,
                                      const Options& options = {}, const std::vector<std::uint64_t>& seeds = {}) {
         return evaluate(coordinates.data(), coordinates.size(), objective, options, seeds);

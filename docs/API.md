@@ -130,7 +130,8 @@ josaic::PopulationEvaluator pool(circuit, {"ib"}, 4, {"P(B1)"});
 josaic::Options options;
 options.seed = 42;
 const std::vector<double> positions{90e-6, 110e-6, 130e-6, 150e-6};
-const auto scores = pool.evaluate(positions, [](std::size_t, const josaic::Result& run) {
+const auto scores = pool.evaluate(positions, [](const josaic::Trial& trial) {
+    const auto run = trial.run();
     return std::abs(run["P(B1)"].values().back() - 6.283185307179586);
 }, options);
 for (std::size_t i = 0; i < scores.size(); ++i) {
@@ -142,6 +143,46 @@ for (std::size_t i = 0; i < scores.size(); ++i) {
 }
 ```
 
+### Scoring margins
+
+The scoring function gets the worker's own `SimulationSession`, so it can run a candidate as often as
+it needs, and each run can depend on the last. This one asks for 70 to 120 pulses. It runs the candidate
+as it is, then searches how far `ib` can move down and up before the count is wrong:
+
+```cpp
+const auto works = [](const josaic::Result& run) {
+    const double pulses = run["P(B1)"].values().back() / 6.283185307179586;
+    return pulses >= 70 && pulses <= 120;
+};
+// The smaller of the lower and the upper margin of ib, from 0 to 0.5. Larger is better.
+const auto margin = [&](const josaic::Trial& trial) {
+    if (!works(trial.run())) { return 0.0; }
+    double smallest = 0.5;
+    for (double sign : {-1.0, 1.0}) {
+        double good = 0, bad = 0.5;
+        for (int step = 0; step < 6; ++step) {
+            const double middle = (good + bad) / 2;
+            auto point = trial.values;
+            point[0] *= 1 + sign * middle;
+            (works(trial.session.run(point, trial.options)) ? good : bad) = middle;
+        }
+        smallest = std::min(smallest, good);
+    }
+    return smallest;
+};
+const auto margins = pool.evaluate(positions, margin, options);
+```
+
+- `trial.values` holds the candidate's parameters in constructor order and `trial.row` its index.
+  `trial.run()` is short for `trial.session.run(trial.values, trial.options)`. Any other point works
+  as well. Use the trial only until the function returns. A `Result` can be kept.
+- `trial.options` always holds a seed, the same for all runs of a candidate, so that the points of a
+  search differ only in their parameters. `Evaluation::seed` returns it.
+- A run that fails throws. Catch `josaic::SimulationError` around a run to count that point as a failure
+  of the circuit. Otherwise the error ends the scoring of this candidate only.
+
+### Rules for populations
+
 - The evaluator owns one session per worker, each with its own snapshot and parameter bindings.
   Names must be unique, ignoring case. Later changes to the original circuit leave the pool unchanged.
   A nonempty probe list replaces the output requests for these trials. Repeated probes share one trace.
@@ -151,16 +192,15 @@ for (std::size_t i = 0; i < scores.size(); ++i) {
 - The worker count includes the caller. Start with one thread per simulation and enough workers
   to fit in memory. Each worker needs space for one full simulation. The pool keeps its threads
   between calls and schedules new rows as workers finish. Submit one batch at a time per pool.
-- The objective runs concurrently on successful simulations. Use its row index to write diagnostics
-  into separate preallocated entries. Return a finite score. Josaic releases each result after the
-  callback unless you retain a copy. Scores arrive in input order.
+- The objective runs concurrently, once per candidate. Use `trial.row` to write diagnostics into
+  separate preallocated entries. Return a finite score. Scores arrive in input order.
 - Use a fixed `options.seed` for common random inputs. For independent or repeated noise trials,
   pass a vector of one seed per row as the last argument after `options`. These seeds take precedence.
   Replay a winner with `run_with()` on the original circuit using its parameters and returned seed.
-- `valid()` means the simulation produced a finite score. A circuit that missed its timing target
-  can still have a valid score. Nonfinite coordinates, simulation errors and nonfinite scores
-  leave that row with a NaN score and an error message. Invalid batch arguments throw.
-  If the objective throws, the evaluator waits for active callbacks and rethrows on the calling
+- `valid()` means the objective returned a finite score. A circuit that missed its timing target
+  can still have a valid score. Nonfinite coordinates, nonfinite scores and a `NetlistError` or
+  `SimulationError` from a run leave that row with a NaN score and an error message. Invalid batch
+  arguments throw. If the objective throws anything else, the evaluator waits for active callbacks and rethrows on the calling
   thread. The pool can be used again.
 
 ### Timing checks in the optimizer

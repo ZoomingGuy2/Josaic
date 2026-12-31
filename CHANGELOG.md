@@ -6,7 +6,8 @@
   plans and workspace. The example measures phase, voltage and current pulses with
   configurable thresholds and skew relative to a target time or a reference edge.
 - Added `PopulationEvaluator` for parallel parameter searches with per-row seeds, selective probes
-  and an application-defined objective.
+  and an application-defined objective. The objective gets the worker's session, so that it can
+  score margins with many runs of one candidate.
 - Added `Circuit::run_with()` for independent parameter trials on one parsed circuit. Each call can
   use different values and a different seed. Trials share the parsed definitions and can run concurrently.
 - The domain solver accounts for scattered separator reads when selecting partitions. Repeated
