@@ -186,7 +186,7 @@ class Circuit {
     std::unique_ptr<Data> data_;
 };
 
-// A sequential margin scan. Own one session per particle thread and reuse it
+// A sequential margin scan. Own one session per thread and reuse it
 // across points. Each run starts from fresh initial conditions. Results stay
 // valid across calls. Parameters and optional P/V/I probes are bound once.
 class SimulationSession {

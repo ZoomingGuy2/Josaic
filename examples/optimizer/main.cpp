@@ -30,7 +30,7 @@ IB 0 a pwl(0 0 5p bias)
         check.rule.validate();
         probes.push_back(check.probe);
     }
-    // Each particle thread owns a separate session. It can choose the next
+    // Each thread of an optimizer owns a separate session. It can choose the next
     // margin point after seeing this one's result.
     josaic::SimulationSession session(circuit, {"bias", "shunt"}, probes);
     josaic::Options options;

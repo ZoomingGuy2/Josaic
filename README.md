@@ -254,12 +254,12 @@ The [build instructions](docs/DEVELOPMENT.md) cover Windows, the tests and the C
 
 ### Run repeated simulations
 
-For parameter sweeps and optimizers such as qCS, use the [C++ library](docs/API.md#repeated-trials).
+For parameter sweeps, margin and yield analysis, or an optimizer of your own, use the [C++ library](docs/API.md#repeated-trials).
 Load a circuit once and call `circuit.run_with({{"ib", 125e-6}})` to vary a top-level `.param ib` for one trial.
 Concurrent trials can use different values on the same circuit.
 The result contains the time axis and requested traces in memory, so each trial can skip process startup and CSV files.
 
-If qCS assigns one thread to each particle, use one `SimulationSession` per thread for
+If your program manages its own threads, use one `SimulationSession` per thread for
 [adaptive margin scans](docs/API.md#margin-scans-on-one-thread). To let Josaic schedule the
 trials, [score a population](docs/API.md#scoring-a-population) with `PopulationEvaluator`.
 Your scoring function can run each candidate many times, for example to [score its margins](docs/API.md#scoring-margins).

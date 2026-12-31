@@ -59,7 +59,7 @@ cmake --build build --config Release
 
 Run `build/sweep` or, for a multi-configuration Windows build, `build/Release/sweep.exe`.
 
-### Integrating qCS
+### Use it in your own program
 
 Load a fixed design once with `Circuit::from_file(path)` or `Circuit::from_text(text, directory)`.
 The directory resolves relative paths such as `.include`. Express the quantities to optimize as
@@ -83,12 +83,13 @@ const auto& radians = result["P(B1)"].values();
   Each run expands the instances with its own values and builds fresh solver state. Load a new
   circuit if a candidate changes the topology.
 - Use `.print` to request only the traces needed for a decision. Read the vectors by reference,
-  keep event detection and scoring in qCS, and release the result after scoring. Values retain
+  keep event detection and scoring in your program, and release the result after scoring. Values retain
   full precision. Time is in seconds, so multiply by `1e12` for timing windows in picoseconds.
 
 ## Margin scans on one thread
 
-If qCS already assigns a thread to each particle, give that thread a `SimulationSession`.
+To search the margins of a gate, or to scan a bias current or an inductance, use a `SimulationSession`.
+If your program works on several designs at once, give each of its threads a session of its own.
 Construct it once outside the margin loop. Use a fixed list of top-level parameters and
 pass their values in that order at each point. The next point can depend on the previous
 result. This uses the [shunted junction above](#repeated-trials).
@@ -105,7 +106,7 @@ for (double bias : {90e-6, 110e-6, 130e-6}) {
 ```
 
 - The session snapshots the circuit. It starts no worker pool. Keep `options.threads = 1`
-  when each particle already has a thread. Use one active call per session.
+  when your program already has a thread per design. Use one active call per session.
 - `scan.run({bias}, options)` also works. The pointer overload borrows a contiguous array for
   the duration of the call. Supply exactly one finite value per parameter. An empty parameter
   list is useful for repeating noise trials with different seeds.
