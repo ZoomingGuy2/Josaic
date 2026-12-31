@@ -41,7 +41,7 @@ Run run(const fs::path& file,SimulationOptions options,AnalysisType mode=Analysi
     Rng::start_run(seed);
     Input input(mode,0,true); input.parse_input(file.string()); Rng::start_run(seed);
     input.netlist.expand_maindesign(input.parameters);
-    Transient::identify_simulation(input.controls,input.transSim,input.parameters);
+    read_transient(input.controls, input.transSim, input.parameters);
     Matrix matrix;matrix.create_matrix(input);find_relevant_traces(input,matrix);
     Simulation simulation(input,matrix,options);
     std::vector<double> thermalAmplitudes;
@@ -49,7 +49,7 @@ Run run(const fs::path& file,SimulationOptions options,AnalysisType mode=Analysi
         if(const auto* d=std::get_if<JJ>(&component);d && d->noise) {thermalAmplitudes.push_back(d->noise->amplitude);}
         if(const auto* d=std::get_if<Resistor>(&component);d && d->noise) {thermalAmplitudes.push_back(d->noise->amplitude);}
     }
-    return {std::move(simulation.results),simulation.statistics(),input.transSim.tstep(),Rng::normal01_noise(),std::move(thermalAmplitudes)};
+    return {std::move(simulation.results),simulation.statistics(),input.transSim.tstep,Rng::normal01_noise(),std::move(thermalAmplitudes)};
 }
 void histories(const std::vector<josaic::engine::History>& a,
                const std::vector<josaic::engine::History>& b,const std::string& label) {

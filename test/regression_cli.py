@@ -128,10 +128,11 @@ class CliRegression(unittest.TestCase):
     def test_advertised_long_options_are_accepted(self):
         help_result = subprocess.run([str(BINARY), "--help"], capture_output=True, text=True, timeout=5)
         self.assertEqual(help_result.returncode, 0, help_result.stdout + help_result.stderr)
-        advertised = set(re.findall(r"^(--[A-Za-z]+)=?\s+\|", help_result.stdout, re.MULTILINE))
+        advertised = set(re.findall(r"^-[A-Za-z], (--[A-Za-z]+)", help_result.stdout, re.MULTILINE))
         arguments = {"--analysis": ("--analysis=0",), "--help": ("--help",), "--input": ("--input",),
                      "--minimal": ("--minimal=1",), "--output": ("--output=output.csv",),
-                     "--sanity": ("--sanity",), "--verbose": ("--verbose=1",), "--version": ("--version",)}
+                     "--sanity": ("--sanity",), "--verbose": ("--verbose=1",), "--version": ("--version",), "--threads": ("--threads=2",),
+                     "--accuracy": ("--accuracy",), "--blocks": ("--blocks",), "--reference": ("--reference",)}
         self.assertEqual(advertised, set(arguments))
         for option in advertised:
             with self.subTest(option=option):

@@ -25,7 +25,7 @@ void close(double a, double b, const std::string& label) {
 
 void algebra(AnalysisType mode) {
     Input input(mode,0,true);
-    input.transSim.tstep(1e-13); input.transSim.tstop(1e-12); input.transSim.startup(false);
+    input.transSim.tstep = 1e-13; input.transSim.tstop = 1e-12; input.transSim.startup = false;
     input.netlist.expNetlist = {
         {{"I1","0","P","DC","100U"},{}}, {{"I2","Q","0","DC","20U"},{}},
         {{"I3","0","T","DC","30U"},{}}, {{"I4","0","U","DC","40U"},{}},
@@ -83,7 +83,7 @@ Run run(const std::string& file, AnalysisType mode, bool reference) {
     SimulationOptions options; options.referenceMode=reference;
     Rng::start_run(123);
     Input input(mode,0,true); input.parse_input(file); Rng::start_run(123); input.netlist.expand_maindesign(input.parameters);
-    Transient::identify_simulation(input.controls,input.transSim,input.parameters);
+    read_transient(input.controls, input.transSim, input.parameters);
     Matrix matrix; matrix.create_matrix(input); find_relevant_traces(input,matrix);
     Simulation sim(input,matrix,options);
     return {std::move(sim.results),sim.statistics()};

@@ -6,51 +6,23 @@
 #include "Parameters.hpp"
 #include "TypeDefines.hpp"
 
-#include <string>
+#include <cstdint>
 #include <vector>
 
 namespace josaic::engine {
-class Transient {
-  private:
-    double tstep_;
-    double tstop_;
-    double prstart_;
-    double prstep_;
-    double prfirwindow_;
-    bool   startup_;
 
-  public:
-    Transient() : tstep_(0.25E-12), tstop_(0.0), prstart_(0.0), prstep_(1E-12), prfirwindow_(0.0), startup_(true) {};
-
-    double      tstep() const { return tstep_; }
-
-    double      tstop() const { return tstop_; }
-
-    double      prstart() const { return prstart_; }
-
-    double      prstep() const { return prstep_; }
-
-    double      prfirwindow() const { return prfirwindow_; }
-
-    int64_t     simsize() const;
-    void        validate_output() const;
-
-    bool        startup() const { return startup_; }
-
-    void        tstep(double value) { tstep_ = value; }
-
-    void        tstop(double value) { tstop_ = value; }
-
-    void        prstart(double value) { prstart_ = value; }
-
-    void        prstep(double value) { prstep_ = value; }
-
-    void        prfirwindow(double value) { prfirwindow_ = value; }
-
-    void        startup(bool value) { startup_ = value; }
-
-    static void identify_simulation(std::vector<tokens_t>& controls, Transient& tObj, param_map& params);
+// .tran tstep tstop [prstart [prstep [prfirwindow]]] [DST]
+struct Transient {
+    double  tstep = 0.25E-12, tstop = 0, prstart = 0, prstep = 1E-12;
+    double  prfirwindow = 0; // seconds that a filter of the output averages, 0: no filter
+    bool    startup     = true;
+    int64_t simsize() const;
+    void    validate_output() const;
 };
+
+// Reads the .tran lines. The last one counts.
+void read_transient(const std::vector<tokens_t>& controls, Transient& transient, const param_map& parameters);
+
 } // namespace josaic::engine
 
 #endif // JOSAIC_TRANSIENT_HPP

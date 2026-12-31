@@ -9,10 +9,8 @@
 #include "Matrix.hpp"
 #include "Misc.hpp"
 #include "Output.hpp"
-#include "RelevantTrace.hpp"
 #include "Rng.hpp"
-#include "Simulation.hpp"
-#include "Transient.hpp"
+#include "Run.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -100,14 +98,14 @@ const std::vector<std::string>& Result::warnings() const noexcept { return data_
 void Result::write(const std::filesystem::path& file) const {
     reporting<Error>([&] {
         engine::OutputFile target(engine::FileNames::text(file));
-        data_->files.ensure_safe_output(target.name());
+        data_->files.ensure_safe_output(target.name);
         data_->output->write_file(target, true);
     });
 }
 
 void Result::write_requested_files() const {
     reporting<Error>([&] {
-        for (const auto& target : data_->files.output_files) { data_->files.ensure_safe_output(target.name()); }
+        for (const auto& target : data_->files.output_files) { data_->files.ensure_safe_output(target.name); }
         for (size_t k = 0; k < data_->files.output_files.size(); ++k) {
             data_->output->write_file(data_->files.output_files[k], true, static_cast<int64_t>(k));
         }
@@ -139,10 +137,10 @@ struct Circuit::Data {
     }
 
     engine::Input expanded(const std::vector<ParameterValue>& overrides) const {
-        std::call_once(layout->checked, [&] { layout->source.expand_subcircuits(); });
+        std::call_once(layout->checked, [&] { layout->source.check_subcircuits(); });
         auto input = netlist;
         // Bind numbers before evaluating any dependent expressions. No text conversion or reparsing.
-        for (const auto& [name, value] : overrides) { parameter(input.parameters, name, value).set_value(value); }
+        for (const auto& [name, value] : overrides) { parameter(input.parameters, name, value).value = value; }
         input.netlist.expand_from(layout->source, input.parameters);
         return input;
     }
@@ -182,8 +180,8 @@ Circuit Circuit::from_text(const std::string& netlist, const std::filesystem::pa
 
 void Circuit::set_parameter(const std::string& name, double value) {
     auto& parameter = Data::parameter(data_->netlist.parameters, name, value);
-    parameter.set_expression(engine::Misc::precise_to_string(value));
-    parameter.set_value(value);
+    parameter.expression = engine::Misc::precise_to_string(value);
+    parameter.value = value;
 }
 
 struct SimulationSession::Data {
@@ -240,7 +238,7 @@ void SimulationSession::Data::bind(const double* values, std::size_t count) {
     if (count != slots.size() || (count && !values)) { throw NetlistError("Expected one value per session parameter"); }
     for (std::size_t k = 0; k < count; ++k) {
         if (!std::isfinite(values[k])) { throw NetlistError("Non-finite parameter in column " + std::to_string(k)); }
-        slots[k]->set_value(values[k]);
+        slots[k]->value = values[k];
     }
 }
 
@@ -278,10 +276,7 @@ Result Circuit::simulate(const std::vector<ParameterValue>& overrides, const Opt
         input.accurateDelays = options.exactDelays;
         // All random numbers of this run follow from the seed, also if it starts again with a smaller timestep.
         start_random_numbers(options.seed ? options.seed : input.run_seed());
-        engine::Transient::identify_simulation(input.controls, input.transSim, input.parameters);
-        input.netlist.release_layout();
-        matrix.create_matrix(input);
-        engine::find_relevant_traces(input, matrix);
+        engine::prepare_run(input, matrix);
     });
     result->info.seed          = engine::Rng::base_seed();
     result->files.inputFiles   = input.inputFiles;
@@ -289,26 +284,18 @@ Result Circuit::simulate(const std::vector<ParameterValue>& overrides, const Opt
 
     auto output = std::make_shared<engine::Output>();
     reporting<SimulationError>([&] {
-        auto settings = engine::SimulationOptions::standard(options.threads, options.solver == Solver::Blocks, options.solver == Solver::Reference);
+        const auto solver = options.solver == Solver::Blocks ? engine::Engine::Blocks
+                          : options.solver == Solver::Reference ? engine::Engine::Reference : engine::Engine::Domains;
+        auto settings = engine::SimulationOptions::standard(options.threads, solver);
         settings.reuseDomainWeight = true;
         settings.workspace = workspace;
-        // A smaller timestep needs the expanded netlist again. That is rare, and it is large.
-        settings.reloadRetryData = [this, &overrides](engine::Input& retried) {
-            auto again                     = data_->expanded(overrides);
-            retried.netlist.expNetlist     = std::move(again.netlist.expNetlist);
-            retried.netlist.models_new     = std::move(again.netlist.models_new);
-            retried.netlist.nodeAliases    = std::move(again.netlist.nodeAliases);
+        const auto finished = [&](const engine::Simulation& simulation) {
+            result->info.timestep = input.transSim.tstep;
+            result->info.steps    = simulation.results.simulatedSteps;
+            result->info.notFast  = simulation.statistics().domainsDeclined;
+            exchangeStorage();
         };
-        input.netlist.release_retry_data();
-        engine::Simulation simulation(input, matrix, settings);
-        result->info.timestep = input.transSim.tstep();
-        result->info.steps    = simulation.results.simulatedSteps;
-        result->info.notFast  = simulation.statistics().domainsDeclined;
-        simulation.release_runtime_storage();
-        exchangeStorage();
-        matrix.release_simulation_storage();
-        input.netlist.release_retry_data();
-        output->write_output(input, matrix, simulation);
+        engine::simulate_run(input, matrix, std::move(settings), [&] { return data_->expanded(overrides); }, finished, *output);
     });
     result->output = output;
     for (size_t k = 1; k < output->traces.size(); ++k) {
@@ -325,12 +312,12 @@ std::vector<IvCurve> Circuit::iv_curves() const {
         std::vector<std::string> ignored; // a run shows the same ones
         engine::WarningCollector collector(ignored);
         auto input = data_->expanded({});
-        input.netlist.models = data_->layout->source.models;
+        input.netlist.modelLines = data_->layout->source.modelLines;
         std::vector<IvCurve>     curves;
         start_random_numbers(input.run_seed());
         for (const auto& line : input.controls) {
             if (line.front() != "IV") { continue; }
-            const auto curve = engine::IV().calculate(line, input);
+            const auto curve = engine::calculate_iv(line, input);
             curves.push_back({curve.model, {}, {}});
             for (const auto& [voltage, current] : curve.points) {
                 curves.back().voltage.push_back(voltage);

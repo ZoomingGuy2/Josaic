@@ -46,7 +46,7 @@ Result run(const std::string& deck, const std::function<void(SimulationOptions&)
     input.parse_input(file);
     std::filesystem::remove(file);
     input.netlist.expand_maindesign(input.parameters);
-    Transient::identify_simulation(input.controls, input.transSim, input.parameters);
+    read_transient(input.controls, input.transSim, input.parameters);
     Matrix matrix;
     matrix.create_matrix(input);
     find_relevant_traces(input, matrix);
@@ -56,7 +56,7 @@ Result run(const std::string& deck, const std::function<void(SimulationOptions&)
     Simulation simulation(input, matrix, options);
     Result r;
     r.statistics = simulation.statistics();
-    r.step = input.transSim.tstep();
+    r.step = input.transSim.tstep;
     for (const auto& t : matrix.relevantTraces) {
         int part = 0;
         for_each_unknown(t.signal, [&](int64_t k) { r.values[t.label + " " + std::to_string(part++)] = simulation.results.xVector[k].value(); });

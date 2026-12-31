@@ -34,7 +34,7 @@ std::optional<std::string> attribute(const std::string& word, std::string_view n
 class DeviceBuilder {
     Input&                   input_;
     Matrix&                  matrix_;
-    const detail::ModelIndex models_;
+    const Models& models_;
     const double             h_;
     const tokens_t*          line_ = nullptr;
     const string_o*          scope_ = nullptr;
@@ -151,7 +151,7 @@ class DeviceBuilder {
                 own = number(expression);
             }
         }
-        if (d.initialVoltage && input_.transSim.startup()) { fail::component(word(0) + ": capacitor IC requires .TRAN ... DST"); }
+        if (d.initialVoltage && input_.transSim.startup) { fail::component(word(0) + ": capacitor IC requires .TRAN ... DST"); }
         d.label = new_label();
         d.value = spread(word(3), Spread::CAP, own);
         if (d.initialVoltage && (!std::isfinite(d.value) || d.value <= 0)) {
@@ -226,8 +226,7 @@ class DeviceBuilder {
             reads(d.temperature, word(k), "TEMP=");
             reads(bandwidth, word(k), "NEB=");
             if (word(k).find('=') != std::string::npos) { continue; }
-            const auto* model = models_.find(word(k), *scope_);
-            if (model && model->line()) { d.lossModel = model->line(); }
+            if (const auto* model = models_.find<LineModel>(word(k), *scope_)) { d.lossModel = *model; }
         }
         if (d.lossModel && d.lossModel->lossless()) { d.lossModel.reset(); }
         if (!d.lossModel || d.delay < shortestLossyLine * h_) { return; }
@@ -320,8 +319,8 @@ class DeviceBuilder {
         bool   gateGiven = false, sized = false;
         // Models with a GWIDTH also allow Bname + - gate model. Decks for WRspice may have an unused phase node there.
         if (line_->size() > 4 && word(3).find('=') == std::string::npos) {
-            const auto* model = models_.find(word(4), *scope_);
-            if (model && model->gateWidthSpecified()) {
+            const auto* model = models_.find<JunctionModel>(word(4), *scope_);
+            if (model && model->gwidth) {
                 if (matrix_.nm.count(word(3)) != 0) { set_gate(d, word(3), gateGiven); }
                 first = 4;
             }
@@ -352,36 +351,37 @@ class DeviceBuilder {
         if (name.empty()) { fail::with("Components", "No junction model is specified for junction " + d.label); }
         const auto* model = models_.find(name, *scope_);
         if (!model) { fail::missing_model(name + " of junction " + d.label); }
-        if (model->line()) { fail::missing_model(name + " of junction " + d.label + " is a model of transmission lines (type PTL)"); }
-        d.model = *model;
+        const auto* kind = std::get_if<JunctionModel>(&model->kind);
+        if (!kind) { fail::missing_model(name + " of junction " + d.label + " is a model of transmission lines (type PTL)"); }
+        d.model = *kind;
         auto& m = d.model;
-        m.validate();
+        m.validate(name);
         const auto usable = [&] { return std::isfinite(area) && area > 0; };
-        if (!usable() || (critical && m.ic() == 0)) {
+        if (!usable() || (critical && m.ic == 0)) {
             fail::component(d.label + ": AREA must be finite and positive; IC override requires a nonzero model IC");
         }
-        if (critical) { area = *critical / m.ic(); }
+        if (critical) { area = *critical / m.ic; }
         if (!usable()) { fail::component(d.label + ": effective AREA must be finite and positive"); }
-        m.ic(m.ic() * area);
-        if (m.tDep()) {
+        m.ic = m.ic * area;
+        if (m.tDep) {
             using namespace Constants;
-            const double ratio = m.t() / m.tc();
-            d.delta = 1.76 * BOLTZMANN * m.tc() * std::sqrt(std::cos((PI / 2) * ratio * ratio));
-            const double thermal = m.t() == 0 ? 1.0 : std::tanh(d.delta / (2 * BOLTZMANN * m.t()));
-            m.rn(((PI * d.delta) / (2 * EV * m.ic())) * thermal);
+            const double ratio = m.t / m.tc;
+            d.delta = 1.76 * BOLTZMANN * m.tc * std::sqrt(std::cos((PI / 2) * ratio * ratio));
+            const double thermal = m.t == 0 ? 1.0 : std::tanh(d.delta / (2 * BOLTZMANN * m.t));
+            m.rn = ((PI * d.delta) / (2 * EV * m.ic)) * thermal;
         } else {
-            m.rn(m.rn() / area);
+            m.rn = m.rn / area;
         }
-        m.c(m.c() * area);
-        m.r0(m.r0() / area);
-        if (m.kfSpecified()) { m.kf(m.kf() / area); }
-        m.validate();
-        d.lower  = m.vg() - 0.5 * m.deltaV();
-        d.upper  = m.vg() + 0.5 * m.deltaV();
-        d.gLarge = m.ic() / (m.icFct() * m.deltaV());
-        if (m.rtype() == 0) { m.r0(m.rn()); }
-        if (m.rtype() == 2) {
-            d.smooth = {m.vg(), m.deltaV() / 2, 1 / m.r0(), 1 / m.rn(), (1 - m.icFct()) / 2 * m.vg() / m.rn()};
+        m.c = m.c * area;
+        m.r0 = m.r0 / area;
+        if (m.kf) { *m.kf /= area; }
+        m.validate(name);
+        d.lower  = m.vg - 0.5 * m.deltaV;
+        d.upper  = m.vg + 0.5 * m.deltaV;
+        d.gLarge = m.ic / (m.icFct * m.deltaV);
+        if (m.conduction == Conduction::Constant) { m.r0 = m.rn; }
+        if (m.conduction == Conduction::Smooth) {
+            d.smooth = {m.vg, m.deltaV / 2, 1 / m.r0, 1 / m.rn, (1 - m.icFct) / 2 * m.vg / m.rn};
             d.lower  = d.smooth.begin();
             d.upper  = std::numeric_limits<double>::infinity();
         }
@@ -393,18 +393,18 @@ class DeviceBuilder {
         d.noise = thermal_noise(d.leak_resistance(), *d.temperature, d.bandwidth);
         if (!(*d.temperature > 0)) { return; }
         const double interval = noise_interval(d.bandwidth);
-        d.shot = kinds.shot && (d.model.rtype() != 0 || d.tunnel);
+        d.shot = kinds.shot && (d.model.conduction != Conduction::Constant || d.tunnel);
         if (d.shot && kinds.quantum) {
             d.shotNoise = thermal_noise(d.leak_resistance(), *d.temperature, d.bandwidth, NoiseStream::Shot);
         }
         if (d.shot && d.tunnel && d.shotNoise) {
-            const auto shape = tunnel_noise(d.fluctuations, interval * d.model.vg() / (2 * Constants::SIGMA));
+            const auto shape = tunnel_noise(d.fluctuations, interval * d.model.vg / (2 * Constants::SIGMA));
             d.noise->shape(shape->cosine);
             d.shotNoise->shape(shape->sine);
         } else if (d.shot && d.tunnel) {
             d.noiseCurve = noise_curve(d.fluctuations);
         }
-        if (kinds.flicker && !d.icNoise && d.model.ic() != 0) { d.icNoise = Function(flicker_noise(d.model.kf() * (*d.temperature / 4.2), h_)); }
+        if (kinds.flicker && !d.icNoise && d.model.ic != 0) { d.icNoise = Function(flicker_noise(d.model.flicker() * (*d.temperature / 4.2), h_)); }
     }
     void junction() {
         auto&                 d    = matrix_.components.add<JJ>();
@@ -414,7 +414,7 @@ class DeviceBuilder {
         d.step  = h_;
         d.label = new_label();
         set_model(d, model, area, critical);
-        if (d.model.microscopic()) { set_tunnel(d); }
+        if (d.model.microscopic) { set_tunnel(d); }
         d.port     = port(1);
         d.variable = matrix_.branchIndex++;
         d.current  = matrix_.branchIndex++;
@@ -422,7 +422,7 @@ class DeviceBuilder {
         difference(d.stamp, d.port);
         entry(d.stamp, d.variable, -((2 * h_) / (3 * Constants::SIGMA)));
         end_row(d.stamp);
-        d.conductance = 1 / d.model.r0();
+        d.conductance = 1 / d.model.r0;
         entry(d.stamp, d.variable, 1);
         entry(d.stamp, d.current, d.entry(d.conductance));
         end_row(d.stamp);
@@ -431,7 +431,7 @@ class DeviceBuilder {
 
   public:
     DeviceBuilder(Input& input, Matrix& matrix)
-        : input_(input), matrix_(matrix), models_(input.netlist.models_new), h_(input.transSim.tstep()) {}
+        : input_(input), matrix_(matrix), models_(input.netlist.models), h_(input.transSim.tstep) {}
 
     void create(const std::pair<tokens_t, string_o>& element) {
         line_  = &element.first;
@@ -462,26 +462,26 @@ void DeviceBuilder::set_tunnel(JJ& d) const {
     const auto refuse = [&](const std::string& why) { fail::component(d.label + ": " + why); };
     if (d.gate) { refuse("GC= does not work with LEVEL=3"); }
     if (d.icNoise) { refuse("ICNOISE= does not work with LEVEL=3"); }
-    const double alpha = m.t() == 0 ? std::numeric_limits<double>::infinity() : EV * m.vg() / (2 * BOLTZMANN * m.t());
-    const auto   fit = tunnel_fit(alpha, m.smoothing(), m.tunnelTerms());
+    const double alpha = m.t == 0 ? std::numeric_limits<double>::infinity() : EV * m.vg / (2 * BOLTZMANN * m.t);
+    const auto   fit = tunnel_fit(alpha, m.smoothing, m.tunnelTerms);
     if (!fit->passive) {
-        refuse("with these T and SMF, a junction with NTERMS=" + std::to_string(m.tunnelTerms()) + " would supply energy at some voltages. Use a larger NTERMS or SMF");
+        refuse("with these T and SMF, a junction with NTERMS=" + std::to_string(m.tunnelTerms) + " would supply energy at some voltages. Use a larger NTERMS or SMF");
     }
     // Junctions of different size have the same table, up to rounding, so round it away.
     const auto   rounded = [](double x) { return static_cast<double>(static_cast<float>(x)); };
-    const double gap     = SIGMA * 2 / m.vg(); // hbar / (e Vg)
-    const double normal  = rounded(m.vg() / (m.rn() * m.ic()));
+    const double gap     = SIGMA * 2 / m.vg; // hbar / (e Vg)
+    const double normal  = rounded(m.vg / (m.rn * m.ic));
     d.tunnel = tunnel_table(fit, normal, h_ / gap);
     d.past.rest_at(*d.tunnel, 0.0);
     // R0 is all that flows below the gap: what the electrodes do not explain is a resistance beside them.
-    const double barrier = normal * m.ic() / m.vg(), leak = std::max(0.0, 1 / m.r0() - barrier * fit->subgap);
+    const double barrier = normal * m.ic / m.vg, leak = std::max(0.0, 1 / m.r0 - barrier * fit->subgap);
     // What damps the plasma oscillation, and stands for the noise at rest.
-    const double plasma = m.c() > 0 ? gap * std::sqrt(m.ic() / (SIGMA * m.c())) : 0;
-    d.tunnelLeak = leak + barrier * (plasma > 0 && plasma < 0.9 ? smoothed_amplitudes(plasma, alpha, m.smoothing()).quasiparticle.imag() / plasma : fit->leakage);
-    d.fluctuations = {alpha, m.smoothing(), rounded(1 / (fit->critical * normal)), rounded(leak / barrier), rounded(d.tunnelLeak / barrier), plasma < 0.9 ? rounded(plasma) : 0};
-    m.rn(1 / (leak + barrier));
-    m.r0(m.rn());
-    m.rtype(0);
+    const double plasma = m.c > 0 ? gap * std::sqrt(m.ic / (SIGMA * m.c)) : 0;
+    d.tunnelLeak = leak + barrier * (plasma > 0 && plasma < 0.9 ? smoothed_amplitudes(plasma, alpha, m.smoothing).quasiparticle.imag() / plasma : fit->leakage);
+    d.fluctuations = {alpha, m.smoothing, rounded(1 / (fit->critical * normal)), rounded(leak / barrier), rounded(d.tunnelLeak / barrier), plasma < 0.9 ? rounded(plasma) : 0};
+    m.rn = 1 / (leak + barrier);
+    m.r0 = m.rn;
+    m.conduction = Conduction::Constant;
 }
 
 // Product of numbers that may over- or underflow on the way.
@@ -531,7 +531,7 @@ bool Inductor::linearize(double at) {
     return stamp.values[self] != before;
 }
 
-double JJ::entry(double g) const { return -1 / (g + (3.0 * model.c()) / (2.0 * step)); }
+double JJ::entry(double g) const { return -1 / (g + (3.0 * model.c) / (2.0 * step)); }
 
 double JJ::noise_current(double time) {
     const double thermal = noise->value(time);
@@ -542,7 +542,7 @@ double JJ::noise_current(double time) {
 void JJ::follow_voltage(double v) {
     const double base = Noise::determine_spectral_amplitude(leak_resistance(), *temperature);
     noise->amplitude
-        = base * std::sqrt(noiseCurve->at(v / model.vg()) * Noise::excess(Constants::EV * v / (2 * Constants::BOLTZMANN * *temperature)));
+        = base * std::sqrt(noiseCurve->at(v / model.vg) * Noise::excess(Constants::EV * v / (2 * Constants::BOLTZMANN * *temperature)));
 }
 
 bool JJ::update_value(double v) {
@@ -550,23 +550,23 @@ bool JJ::update_value(double v) {
     double       resistance; // what its noise belongs to
     offset = 0.0;
     if (size < lower) {
-        conductance = 1 / model.r0();
-        resistance  = model.r0();
-    } else if (model.rtype() == 2) {
+        conductance = 1 / model.r0;
+        resistance  = model.r0;
+    } else if (model.conduction == Conduction::Smooth) {
         const auto line = smooth.at(v);
         conductance     = line.slope;
         offset          = line.offset;
         resistance      = 1 / (conductance + offset / v); // that of the current that flows, with or without shot noise
     } else if (size < upper) {
         conductance = gLarge;
-        offset      = lower * ((1 / model.r0()) - gLarge);
+        offset      = lower * ((1 / model.r0) - gLarge);
         // With shot noise, that of the current that flows. Otherwise the slope of the curve, as it always was.
         const double active = shot ? gLarge + offset / size : gLarge;
         resistance          = active == 0 ? std::numeric_limits<double>::infinity() : 1.0 / active;
         if (v < 0) { offset = -offset; }
     } else {
-        conductance = 1 / model.rn();
-        resistance  = model.rn();
+        conductance = 1 / model.rn;
+        resistance  = model.rn;
     }
     if (temperature) {
         double amplitude = Noise::determine_spectral_amplitude(resistance, *temperature);
@@ -579,20 +579,20 @@ bool JJ::update_value(double v) {
 }
 
 double JJ::supercurrent(double phase, double scale) const {
-    const auto& harmonics = model.cpr_view();
-    const double shifted  = phase - model.phiOff();
+    const auto& harmonics = model.cpr;
+    const double shifted  = phase - model.phiOff;
     double sine = 0.0;
     for (size_t k = 0; k < harmonics.size(); ++k) {
         const double part = std::sin(static_cast<double>(k + 1) * shifted);
-        sine += harmonics[k] * (k == 0 ? detail::offset_sine(part, phase, model.phiOff()) : part);
+        sine += harmonics[k] * (k == 0 ? detail::offset_sine(part, phase, model.phiOff) : part);
     }
-    if (!model.tDep()) { return scale * model.ic() * sine; }
+    if (!model.tDep) { return scale * model.ic * sine; }
 
     double half = 0.0;
     for (size_t k = 0; k < harmonics.size(); ++k) { half += harmonics[k] * std::sin(static_cast<double>(k + 1) * shifted / 2.0); }
-    const double term = model.d() * (half * half);
+    const double term = model.d * (half * half);
     double radicand = 1.0 - term;
-    const double beta = model.d() * harmonics.front() * harmonics.front();
+    const double beta = model.d * harmonics.front() * harmonics.front();
     if (harmonics.size() == 1 && std::isfinite(beta)) {
         // Equivalent form without loss of 1-sin^2 near the zero-T cusp.
         const double cosine = std::cos(shifted / 2.0);
@@ -604,12 +604,12 @@ double JJ::supercurrent(double phase, double scale) const {
     }
     const double root = std::sqrt(std::max(0.0, radicand));
     double ratio = 0.0;
-    if (model.t() == 0) {
+    if (model.t == 0) {
         if (root <= tiny) { fail::model(label + ": zero-temperature CPR is singular at this phase"); }
         ratio = 1.0 / root;
     } else {
-        const double alpha = delta / (2.0 * Constants::BOLTZMANN * model.t());
+        const double alpha = delta / (2.0 * Constants::BOLTZMANN * model.t);
         ratio = root == 0 ? alpha : std::tanh(alpha * root) / root; // alpha is the limit
     }
-    return scale * (((Constants::PI * delta) / (2.0 * Constants::EV * model.rn())) * ratio * sine);
+    return scale * (((Constants::PI * delta) / (2.0 * Constants::EV * model.rn)) * ratio * sine);
 }

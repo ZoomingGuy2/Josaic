@@ -150,7 +150,7 @@ class Sampler {
     Sampler(const Transient& tran, Results& results, const std::vector<RelevantTrace>& traces)
         : results_(results), rows_(rows_of(tran, results)), weights_(filter_weights(detail::half_filter(tran))), half_(detail::half_filter(tran)),
           last_((results.storedSteps.empty() ? static_cast<int64_t>(results.timeAxis.size()) : results.simulatedSteps) - 1),
-          derivative_((3.0 * Constants::SIGMA) / (2.0 * tran.tstep())) {
+          derivative_((3.0 * Constants::SIGMA) / (2.0 * tran.tstep)) {
         for_each_signal(traces, [&](const Signal& signal) { for_each_history(signal, [&](History& history) { ++uses_[&history]; }); });
         for (auto& history : results.xVector) {
             if (!uses_.count(&history)) { history.reset(); }
@@ -183,10 +183,9 @@ class Sampler {
 
 } // namespace
 
-Output::Output(const Input& iObj, const Matrix& mObj, Simulation& sObj) {
-    if (iObj.cli_output_file) { iObj.ensure_safe_output(iObj.cli_output_file->name()); }
-    for (const auto& output : iObj.output_files) { iObj.ensure_safe_output(output.name()); }
-    write_output(iObj, mObj, sObj);
+void Output::write_files(const Input& iObj) const {
+    if (iObj.cli_output_file) { iObj.ensure_safe_output(iObj.cli_output_file->name); }
+    for (const auto& output : iObj.output_files) { iObj.ensure_safe_output(output.name); }
     if (iObj.cli_output_file) { write_file(*iObj.cli_output_file, iObj.argMin); }
     for (size_t i = 0; i < iObj.output_files.size(); ++i) { write_file(iObj.output_files[i], iObj.argMin, static_cast<int64_t>(i)); }
     if (!iObj.cli_output_file && iObj.output_files.empty() && !iObj.argMin) { format_cout(); }
@@ -195,7 +194,7 @@ Output::Output(const Input& iObj, const Matrix& mObj, Simulation& sObj) {
 void Output::write_output(const Input& iObj, const Matrix& mObj, Simulation& sObj) {
     iObj.transSim.validate_output();
     Sampler sampler(iObj.transSim, sObj.results, mObj.relevantTraces);
-    traces.push_back({"time", 'T', -1, sampler.time(iObj.transSim.tstep())});
+    traces.push_back({"time", 'T', -1, sampler.time(iObj.transSim.tstep)});
     ProgressBar bar(!iObj.argMin, "Formatting Output", mObj.relevantTraces.size());
     for (const auto& request : mObj.relevantTraces) {
         auto samples = sampler.column(request.signal);
@@ -220,10 +219,10 @@ void Output::write_file(const OutputFile& file, bool argmin, int64_t fIndex) con
     for (size_t i = 1; i < traces.size(); ++i) {
         if (fIndex == -1 || traces[i].fileIndex == fIndex) { columns.push_back(&traces[i]); }
     }
-    switch (file.type()) {
-        case FileOutputType::Csv: return format_csv_or_dat(columns, file.name(), ',', argmin);
-        case FileOutputType::Dat: return format_csv_or_dat(columns, file.name(), ' ', argmin);
-        case FileOutputType::Raw: return format_raw(columns, file.name(), argmin);
+    switch (file.format) {
+        case FileFormat::Csv: return format_csv_or_dat(columns, file.name, ',', argmin);
+        case FileFormat::Dat: return format_csv_or_dat(columns, file.name, ' ', argmin);
+        case FileFormat::Raw: return format_raw(columns, file.name, argmin);
     }
 }
 

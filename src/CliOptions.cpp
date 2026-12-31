@@ -1,327 +1,170 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-
 #include "CliOptions.hpp"
 
 #include "Errors.hpp"
 #include "FileNames.hpp"
 #include "Misc.hpp"
-#include "TypeDefines.hpp"
 
-#include <cstring>
+#include <cctype>
+#include <cstdlib>
 #include <filesystem>
-#include <iomanip>
 #include <iostream>
-#include <string>
-#include <unordered_map>
+#include <map>
 
-using namespace josaic::engine;
+namespace josaic::engine {
+namespace {
 
-tokens_t CliOptions::argv_to_tokens(const int64_t& argc, const char** argv) {
-    // Tokens variable of size argc to store arguments
-    // If argument count is less or equal to one
-    if (argc <= 1) {
-        // Complain that josaic was run without arguments
-        fail::usage("Missing input arguments");
-    }
-    tokens_t tokens(argc - 1);
-    // Loop through arguments, starting at 1 (0 is josaic)
-    for (int64_t i = 1; i < argc; ++i) {
-        // Add the arguments at the appropriate position
-        tokens.at(i - 1) = std::string(argv[i]);
-    }
-    // Return the tokens
-    return tokens;
+constexpr const char* help = R"(Josaic help interface
+=====================
+-a, --analysis=0|1   What is written of the nodes if the netlist asks for nothing:
+                     0 voltages, 1 phases (default).
+-o, --output=FILE    Output file for the results (.csv, .dat, .raw). Without a name: output.csv.
+-i, --input          Reads the netlist from the standard input until .end or the end of the input.
+                     Any input file is ignored.
+-j, --threads=N      Threads that share the work of one simulation (default 1). Same results.
+-A, --accuracy       Uses the exact delays of transmission lines (default: rounded to timesteps).
+-b, --blocks         Solves whole circuit blocks instead of small domains solved in advance.
+-r, --reference      Uses the full scalar reference solver.
+-m, --minimal        Disables most output.
+-s, --sanity[=SUBCKT] (EXPERIMENTAL) Checks that every node of the main design connects exactly two
+                     cells. Subcircuits are checked too if they are named (e.g. -s SUBCKT1 -s SUBCKT2).
+-V, --verbose=LEVEL  Verbose mode, from 0 to 3 (default level 1). 2 and 3 add detail.
+-h, --help           Displays this help menu.
+-v, --version        Displays the Josaic version info only.
+
+Example command: josaic -o ./output.csv test.cir
+
+)";
+
+// Which words an option may take as its value.
+enum class Takes { Nothing, Number, Word, NameBeforeFile };
+
+struct Option {
+    Takes takes;
+    void (*apply)(CliOptions&, const string_o&);
+};
+
+void set_analysis(CliOptions& o, const string_o& value) {
+    if (!value) { fail::with("Command Line Interface", "No analysis value specified. Use -a 0 (voltage) or -a 1 (phase).\nPlease refer to the help menu (-h) or manual for further information."); }
+    if (value != "0" && value != "1") { fail::usage("Invalid analysis type specified. 0 - Voltage, 1 - Phase."); }
+    o.analysis_type = value == "0" ? AnalysisType::Voltage : AnalysisType::Phase;
+}
+void set_minimal(CliOptions& o, const string_o& value) {
+    const auto level = value.value_or("1");
+    if (level != "0" && level != "1") { fail::usage("Invalid minimal output specified. 0 - Off, 1 - On."); }
+    o.minimal = level == "1";
+}
+void set_threads(CliOptions& o, const string_o& value) {
+    const auto text  = value.value_or("");
+    const bool plain = !text.empty() && text.find_first_not_of("0123456789") == std::string::npos;
+    const auto count = plain ? std::strtoul(text.c_str(), nullptr, 10) : 0;
+    if (count < 1 || count > 1024) { fail::argument("Thread count must be an integer from 1 to 1024"); }
+    o.threads = static_cast<unsigned>(count);
+}
+void set_verbose(CliOptions& o, const string_o& value) {
+    const auto level = value.value_or("1");
+    if (level.size() != 1 || level[0] < '0' || level[0] > '3') { fail::argument("Verbose level must be 0, 1, 2 or 3"); }
+    o.verbose = level[0] - '0';
+}
+void set_output(CliOptions& o, const string_o& value) {
+    o.output_file = OutputFile(value ? *value : FileNames::text(std::filesystem::current_path() / "output.csv"));
+}
+void check_nodes(CliOptions& o, const string_o& value) {
+    o.sanityCheck = true;
+    if (value) { o.sanityCheckSubckts.insert(Misc::upper(*value)); }
 }
 
-vector_pair_t<char_o, string_o> CliOptions::argument_pairs(const tokens_t& tokens) {
-    vector_pair_t<char_o, string_o> ap;
-    const std::unordered_map<std::string, char> switches = {
-        {"-a", 'a'}, {"--analysis", 'a'}, {"-h", 'h'}, {"--help", 'h'},
-        {"-c", 'c'}, {"--coupled-reduction", 'c'},
-        {"-r", 'r'}, {"--reference", 'r'}, {"-b", 'b'}, {"--blocks", 'b'},
-        {"-A", 'A'}, {"--accuracy", 'A'}, {"--accurate-delays", 'A'},
-        {"-i", 'i'}, {"--input", 'i'}, {"-m", 'm'}, {"--minimal", 'm'},
-        {"-o", 'o'}, {"--output", 'o'}, {"-p", 'p'}, {"--parallel", 'p'},
-        {"-s", 's'}, {"--sanity", 's'}, {"-V", 'V'}, {"--verbose", 'V'},
-        {"-v", 'v'}, {"--version", 'v'}, {"-j", 'j'}, {"--threads", 'j'}, {"-x", 'x'}, {"--solver", 'x'}};
-    bool positional = false;
-    for (size_t i = 0; i < tokens.size(); ++i) {
-        const auto& token = tokens[i];
-        if (token.empty()) { fail::argument("Empty argument"); }
-        if (!positional && token == "--") {
-            positional = true;
+const std::map<std::string, char> letters = {
+    {"--analysis", 'a'}, {"--help", 'h'}, {"--coupled-reduction", 'c'}, {"--reference", 'r'}, {"--blocks", 'b'}, {"--accuracy", 'A'},
+    {"--accurate-delays", 'A'}, {"--input", 'i'}, {"--minimal", 'm'}, {"--output", 'o'}, {"--parallel", 'p'}, {"--sanity", 's'},
+    {"--verbose", 'V'}, {"--version", 'v'}, {"--threads", 'j'}, {"--solver", 'x'}};
+
+const std::map<char, Option> options = {
+    {'a', {Takes::Word, set_analysis}},
+    {'o', {Takes::Word, set_output}},
+    {'j', {Takes::Number, set_threads}},
+    {'m', {Takes::Number, set_minimal}},
+    {'V', {Takes::Number, set_verbose}},
+    {'s', {Takes::NameBeforeFile, check_nodes}},
+    {'i', {Takes::Nothing, [](CliOptions&, const string_o&) {}}}, // see parse()
+    {'c', {Takes::Nothing, [](CliOptions&, const string_o&) {}}}, // on for years
+    {'r', {Takes::Nothing, [](CliOptions& o, const string_o&) { o.engine = Engine::Reference; }}},
+    {'b', {Takes::Nothing, [](CliOptions& o, const string_o&) { if (o.engine != Engine::Reference) { o.engine = Engine::Blocks; } }}},
+    {'A', {Takes::Nothing, [](CliOptions& o, const string_o&) { o.accurateDelays = true; }}},
+    {'h', {Takes::Nothing, [](CliOptions&, const string_o&) { std::cout << help; std::exit(0); }}},
+    {'v', {Takes::Nothing, [](CliOptions&, const string_o&) { std::exit(0); }}},
+    {'p', {Takes::Nothing, [](CliOptions&, const string_o&) { fail::with("Command Line Interface", "Parallel simulation is unsupported. Use separate processes for independent runs."); }}},
+    {'x', {Takes::Word, [](CliOptions&, const string_o&) { fail::usage("Solver selection has been retired. KLU is the supported solver."); }}}};
+
+// Whether the word after an option is its value. Optional numbers must not swallow a following filename.
+bool is_value(Takes takes, const std::string& word, bool last) {
+    const bool sign   = !word.empty() && (word[0] == '-' || word[0] == '+');
+    const auto at     = sign ? size_t{1} : size_t{0};
+    const bool number = word.size() > at && std::isdigit(static_cast<unsigned char>(word[at])) != 0;
+    switch (takes) {
+        case Takes::Nothing: return false;
+        case Takes::Number: return number;
+        case Takes::Word: return !word.empty() && (word[0] != '-' || number);
+        case Takes::NameBeforeFile: return !last && !word.empty() && (word[0] != '-' || number);
+    }
+    return false;
+}
+
+void print_files(const CliOptions& o) {
+    std::cout << "Input: " << o.cir_file_name.value_or("standard input") << "\n" << std::endl;
+    if (o.output_file) { std::cout << "Output: " << o.output_file->name << "\n" << std::endl; }
+}
+
+} // namespace
+
+CliOptions CliOptions::parse(const std::vector<std::string>& arguments) {
+    if (arguments.size() <= 1) { fail::usage("Missing input arguments"); }
+    CliOptions o;
+    bool       standardInput = false, onlyFiles = false;
+    for (size_t i = 1; i < arguments.size(); ++i) {
+        const auto& argument = arguments[i];
+        if (argument.empty()) { fail::argument("Empty argument"); }
+        if (!onlyFiles && argument == "--") { onlyFiles = true; continue; }
+        if (onlyFiles || argument.front() != '-') {
+            if (o.cir_file_name) { fail::argument("Multiple input files"); }
+            o.cir_file_name = argument;
             continue;
         }
-        if (positional || token.front() != '-') {
-            ap.emplace_back(std::nullopt, token);
-            continue;
-        }
-        const auto equal = token.find('=');
-        const auto name = token.substr(0, equal);
-        const auto found = switches.find(name);
-        if (found == switches.end()) { fail::unknown_option(name); }
-        const char option = found->second;
-        string_o value;
-        const bool flag = option == 'h' || option == 'i' || option == 'v' || option == 'p' || option == 'c'
-                       || option == 'r' || option == 'A' || option == 'b';
+        const auto equal = argument.find('=');
+        const auto name  = argument.substr(0, equal);
+        const auto known = letters.find(name);
+        const char letter = known != letters.end() ? known->second : name.size() == 2 ? name[1] : '\0';
+        const auto option = options.find(letter);
+        if (option == options.end()) { fail::unknown_option(name); }
+        const auto takes = option->second.takes;
+        string_o   value;
         if (equal != std::string::npos) {
-            if (flag) { fail::argument(name + " takes no value"); }
-            value = token.substr(equal + 1);
-        } else if (!flag && i + 1 < tokens.size()) {
-            const auto& next = tokens[i + 1];
-            const bool numeric = !next.empty() && ((next.front() >= '0' && next.front() <= '9')
-                || ((next.front() == '-' || next.front() == '+') && next.size() > 1
-                    && next[1] >= '0' && next[1] <= '9'));
-            // Optional numeric values must not swallow a following filename.
-            const bool numeric_option = option == 'm' || option == 'V' || option == 'j';
-            const bool can_consume = !next.empty() && (next.front() != '-' || numeric);
-            const bool trailing_sanity_file = option == 's' && i + 2 == tokens.size();
-            if (can_consume && (!numeric_option || numeric) && !trailing_sanity_file) { value = tokens[++i]; }
+            if (takes == Takes::Nothing) { fail::argument(name + " takes no value"); }
+            value = argument.substr(equal + 1);
+        } else if (i + 1 < arguments.size() && is_value(takes, arguments[i + 1], i + 2 == arguments.size())) {
+            value = arguments[++i];
         }
-        ap.emplace_back(option, value);
+        standardInput = standardInput || letter == 'i';
+        option->second.apply(o, value);
     }
-    return ap;
-}
-
-CliOptions CliOptions::parse(int64_t argc, const char** argv) {
-    // Variable where all the CLI options will be stored
-    CliOptions                      out;
-    bool                            explicit_stdin_input = false; // Only used to suppress warning
-    // Parse and generate argument pairs from tokens
-    vector_pair_t<char_o, string_o> ap                   = out.argument_pairs(out.argv_to_tokens(argc, argv));
-    // Loop through the argument pairs
-    for (auto i : ap) {
-        // If the argument is not accompanied by any switch
-        if (!i.first) {
-            // This argument is the file name
-            if (out.cir_file_name) { fail::argument("Multiple input files"); }
-            out.cir_file_name = i.second;
-            // Else if the switch is not empty
-        } else {
-            // Use the char in a case statment
-            switch (i.first.value()) {
-                    // Set analysis type
-                case 'a':
-                    if (!i.second) {
-                        fail::with("Command Line Interface", "No analysis value specified. Use -a 0 (voltage) or -a 1 (phase).\nPlease refer to the help menu (-h) or manual for further information.");
-                    } else if (i.second.value() == "0") {
-                        out.analysis_type = AnalysisType::Voltage;
-                    } else if (i.second.value() == "1") {
-                        out.analysis_type = AnalysisType::Phase;
-                    } else {
-                        fail::usage("Invalid analysis type specified. 0 - Voltage, 1 - Phase.");
-                    }
-                    break;
-                    // Show help menu
-                case 'h':
-                    display_help();
-                    exit(0);
-                    // Set input to standard input
-                case 'i':
-                    out.cir_file_name    = std::nullopt;
-                    explicit_stdin_input = true;
-                    break;
-                    // Enable minimal reporting
-                case 'm':
-                    if (i.second.value_or("1") == "1") { out.minimal = true; }
-                    else if (i.second == "0") { out.minimal = false; }
-                    else { fail::usage("Invalid minimal output specified. 0 - Off, 1 - On."); }
-                    break;
-                    // Set output file
-                case 'o':
-                    // If no file name is specified but output is specified
-                    if (!i.second) {
-                        // Store the output in a file called output.csv at cwd
-                        out.output_file = OutputFile(FileNames::text(std::filesystem::current_path() / "output.csv"));
-                        // If a file name was given
-                    } else {
-                        out.output_file = OutputFile(i.second.value());
-                    }
-                    break;
-                case 'j': {
-                    unsigned count=0;
-                    const auto value=i.second.value_or("");
-                    if(value.empty()) { fail::argument("Thread count must be an integer from 1 to 1024"); }
-                    for(char digit:value) {
-                        if(digit<'0' || digit>'9' || count>1024) { fail::argument("Thread count must be an integer from 1 to 1024"); }
-                        count=count*10+unsigned(digit-'0');
-                    }
-                    if(count<1 || count>1024) { fail::argument("Thread count must be an integer from 1 to 1024"); }
-                    out.threads=count;break;
-                }
-                case 'p':
-                    fail::with("Command Line Interface", "Parallel simulation is unsupported. Use separate processes for independent runs.");
-                    break;
-                case 'c':
-                    out.coupledReduction = true;
-                    break;
-                case 'r':
-                    out.reference = true;
-                    break;
-                case 'A':
-                    out.accurateDelays = true;
-                    break;
-                case 'b':
-                    out.blocks = true;
-                    break;
-                case 'x':
-                    fail::usage("Solver selection has been retired. KLU is the supported solver.");
-                    break;
-                    // Sanity check input circuit netlist
-                case 's':
-                    out.sanityCheck = true;
-                    if (i.second) {
-                        std::transform(
-                                i.second.value().begin(), i.second.value().end(), i.second.value().begin(), toupper);
-                        out.sanityCheckSubckts.insert(i.second.value());
-                    }
-                    break;
-                    // Enable verbose mode
-                case 'V': {
-                    const auto value = i.second.value_or("1");
-                    if (value.size() != 1 || value[0] < '0' || value[0] > '3') {
-                        fail::argument("Verbose level must be 0, 1, 2 or 3");
-                    }
-                    out.verbose = value[0] - '0';
-                    break;
-                }
-                    // Show version info
-                case 'v':
-                    exit(0);
-                    break;
-                    // Unknown switch was specified
-                default: fail::unknown_option(std::string(1, i.first.value()));
-            }
-        }
-    }
-    if (explicit_stdin_input) { out.cir_file_name = std::nullopt; }
-    // Do a few sanity checks
-    // If the input was not specified
-    if (!out.cir_file_name && !(out.minimal && explicit_stdin_input)) {
-        // Complain and assume standard input
-        // Suppress warning if -i AND -m options were given
+    if (standardInput) { o.cir_file_name.reset(); }
+    if (!o.cir_file_name && !(o.minimal && standardInput)) {
         warn::with("Command Line Interface", "No input file was specified.\nContinuing by reading from standard input.");
     }
-    // If an output file and an input file name were specified
-    if (out.output_file && out.cir_file_name) {
-        // But they match each other
-        if (out.output_file.value().name() == out.cir_file_name.value()) {
-            // Complain and exit since continuing will overwrite input file
-            fail::overwrite("");
-        }
-    }
-    // If minimal flag is not specified
-    if (!out.minimal) {
-        // Print to screen the input and output locations
-        if (out.cir_file_name) {
-            std::cout << "Input: " << out.cir_file_name.value() << std::endl;
-        } else {
-            std::cout << "Input: "
-                      << "standard input" << std::endl;
-        }
-        std::cout << std::endl;
-        if (out.output_file) {
-            std::cout << "Output: " << out.output_file.value().name() << std::endl;
-            std::cout << std::endl;
-        }
-    }
-
-    return out;
-}
-
-void CliOptions::display_help() {
-    // Format the help interface
-    // Preamble
-    std::cout << "Josaic help interface\n";
-    std::cout << "=====================\n";
-    // Analysis type
-    // ---------------------------------------------------------------------------
-    std::cout << std::setw(16) << std::left << "-a" << std::setw(3) << std::left << "|"
-              << "Specifies the analysis type." << std::endl;
-    std::cout << std::setw(16) << std::left << "--analysis=" << std::setw(3) << std::left << "|"
-              << "0 for Voltage analysis." << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|"
-              << "1 for Phase analysis (Default)." << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    // Help menu
-    // ---------------------------------------------------------------------------
-    std::cout << std::setw(16) << std::left << "-h" << std::setw(3) << std::left << "|"
-              << "Displays this help menu" << std::endl;
-    std::cout << std::setw(16) << std::left << "--help" << std::setw(3) << std::left << "|"
-              << " " << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    // Input from standard in
-    // ---------------------------------------------------------------------------
-    std::cout << std::setw(16) << std::left << "-i" << std::setw(3) << std::left << "|"
-              << "Input circuit netlist from standard input." << std::endl;
-    std::cout << std::setw(16) << std::left << "--input" << std::setw(3) << std::left << "|"
-              << "This command ignores any additional input file specified." << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|"
-              << "Reads from standard input until the "
-              << ".end command or EOF character is specified." << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    // Minimal output
-    // ---------------------------------------------------------------------------
-    std::cout << std::setw(16) << std::left << "-m" << std::setw(3) << std::left << "|"
-              << "Disables most output." << std::endl;
-    std::cout << std::setw(16) << std::left << "--minimal" << std::setw(3) << std::left << "|"
-              << " " << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    std::cout << std::setw(16) << std::left << "-j, --threads=" << "   Threads that share the work of one simulation (default 1). Same results.\n";
-    std::cout << std::setw(16) << std::left << "-c, --coupled-reduction" << "   Force coupled-inductor Schur reduction; automatic by default.\n";
-    std::cout << std::setw(16) << std::left << "-r, --reference" << "   Force the full scalar reference path (no reduced block layout).\n";
-    std::cout << std::setw(16) << std::left << "-b, --blocks" << "   Solve whole circuit blocks instead of small domains solved in advance.\n";
-    std::cout << std::setw(16) << std::left << "-A, --accuracy" << "   Use unrounded fractional transmission-line delays (default rounds).\n";
-    // Output
-    // ---------------------------------------------------------------------------
-    std::cout << std::setw(16) << std::left << "-o" << std::setw(3) << std::left << "|"
-              << "Specify output file for simulation results (.csv, .dat, .raw)." << std::endl;
-    std::cout << std::setw(16) << std::left << "--output=" << std::setw(3) << std::left << "|"
-              << "Default will be output.csv if no file is specified." << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    // Sanity check switch
-    // ---------------------------------------------------------------------------
-    std::cout << std::setw(16) << std::left << "-s" << std::setw(3) << std::left << "|"
-              << "(EXPERIMENTAL) Sanity check circuit netlist (main design). "
-              << "Subcircuits can also be checked if specified." << std::endl;
-    std::cout << std::setw(16) << std::left << "--sanity" << std::setw(3) << std::left << "|"
-              << "Multiple subcircuits can be specified by providing CLI option "
-              << "multiple times. (e.g. -s SUBCKT1 -s SUBCKT2)" << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|"
-              << "Checks every superconductor circuit cell node connects to exactly "
-              << "one other node, assuming the design denotes high-level connections." << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    // Verbose switch
-    // ---------------------------------------------------------------------------
-    std::cout << std::setw(16) << std::left << "-V" << std::setw(3) << std::left << "|"
-              << "Runs Josaic in verbose mode." << std::endl;
-    std::cout << std::setw(16) << std::left << "--verbose=" << std::setw(3) << std::left << "|"
-              << "Default level 1; 0 disables verbosity; 2 and 3 add detail." << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-    // Version info
-    // ---------------------------------------------------------------------------
-    std::cout << std::setw(16) << std::left << "-v" << std::setw(3) << std::left << "|"
-              << "Displays the Josaic version info only." << std::endl;
-    std::cout << std::setw(16) << std::left << "--version" << std::setw(3) << std::left << "|"
-              << " " << std::endl;
-    std::cout << std::setw(16) << std::left << "  " << std::setw(3) << std::left << "|" << std::endl;
-
-    // ---------------------------------------------------------------------------
-    std::cout << std::endl;
-    std::cout << "Example command: josaic -o ./output.csv test.cir" << std::endl;
-    std::cout << std::endl;
-    exit(0);
+    if (o.output_file && o.cir_file_name == o.output_file->name) { fail::overwrite(""); }
+    if (!o.minimal) { print_files(o); }
+    return o;
 }
 
 void CliOptions::version_info() {
-    std::cout << std::endl;
-    std::cout << "Josaic: Josephson Junction Superconductive SPICE Circuit Simulator" << std::endl;
-    std::cout << "Based on JoSIM, Copyright (C) 2020 by Johannes Delport (jdelport@sun.ac.za)" << std::endl;
-    std::cout << "v" << VERSION << "." << GIT_COMMIT_HASH << " compiled on " << __DATE__ << " at " << __TIME__
-              << std::endl;
+    std::cout << "\nJosaic: Josephson Junction Superconductive SPICE Circuit Simulator\n"
+              << "Based on JoSIM, Copyright (C) 2020 by Johannes Delport (jdelport@sun.ac.za)\n"
+              << "v" << VERSION << "." << GIT_COMMIT_HASH << " compiled on " << __DATE__ << " at " << __TIME__ << "\n";
 #ifndef NDEBUG
-    std::cout << "(Debug)" << std::endl;
+    std::cout << "(Debug)\n";
 #endif
     std::cout << std::endl;
 }
+
+} // namespace josaic::engine

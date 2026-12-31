@@ -23,12 +23,10 @@ class Output {
   public:
     std::vector<Trace> traces; // the first one is the time
 
-    Output() = default;
-    // Calculates the traces and writes all files that the program and the netlist ask for.
-    Output(const Input& iObj, const Matrix& mObj, Simulation& sObj);
-
     // Calculates the traces. Takes the histories out of the simulation, one after the other, to keep memory low.
     void write_output(const Input& iObj, const Matrix& mObj, Simulation& sObj);
+    // All files that the program and the netlist ask for.
+    void write_files(const Input& iObj) const;
     // Files with an index hold only the traces requested below their own .file line.
     void write_file(const OutputFile& file, bool argmin = true, int64_t fIndex = -1) const;
     void format_cout() const;

@@ -2,6 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 #include "Constants.hpp"
 #include "Function.hpp"
+#include "Misc.hpp"
 #include "Input.hpp"
 #include "Matrix.hpp"
 #include "Model.hpp"
@@ -31,8 +32,8 @@ static double spectral_density(const std::vector<double>& values, int bin,
 
 static Input source_input() {
     Input input(AnalysisType::Phase, 0, true);
-    input.transSim.tstep(1.0 / 512.0);
-    input.transSim.tstop(128.0);
+    input.transSim.tstep = 1.0 / 512.0;
+    input.transSim.tstop = 128.0;
     return input;
 }
 
@@ -147,7 +148,7 @@ static void bulk_noise() {
 static void effective_white_bandwidth() {
     auto input = source_input();
     const double h = 1.0 / 8192.0, bandwidth = 64;
-    input.transSim.tstep(h);
+    input.transSim.tstep = h;
     input.neB = bandwidth;
     const int count = 524288; // 64 s/seed; at least 8192 independent knots/seed.
     double sum = 0, squares = 0;
@@ -208,7 +209,7 @@ static void applied_noise_amplitude() {
 
 static void noise_sampling_variance() {
     auto input = source_input();
-    input.transSim.tstep(1.0 / 16);
+    input.transSim.tstep = 1.0 / 16;
     for (int samples : {1, 2, 4, 16}) {
         double sum = 0, squares = 0;
         const int count = 8192 * samples;
@@ -233,11 +234,11 @@ static void noise_sampling_variance() {
 
 static void thermal_resistive_states() {
     Input input(AnalysisType::Voltage, 0, true);
-    input.transSim.tstep(1e-13);
-    input.transSim.tstop(1e-9);
-    Model model;
-    model.modelName("JM"); model.ic(1e-4); model.r0(30); model.rn(5); model.c(1e-13);
-    input.netlist.models_new.emplace_back(model, std::nullopt);
+    input.transSim.tstep = 1e-13;
+    input.transSim.tstop = 1e-9;
+    JunctionModel model;
+    model.ic = 1e-4; model.r0 = 30; model.rn = 5; model.c = 1e-13;
+    input.netlist.models.add({"JM", std::nullopt, model});
     input.netlist.expNetlist = {{{"V1", "N", "0", "DC", "0"}, std::nullopt},
                                {{"B1", "N", "0", "JM", "TEMP=4.2", "NEB=1G"}, std::nullopt}};
     Rng::start_run(9876);
@@ -339,8 +340,8 @@ static void power_law_band_scaling() {
         for (int i = 0; i < 1024; ++i) { samples.push_back(slow.value(i / 512.0)); }
         // Scaling frequency by c changes a power-law process's variance by c^(1-alpha).
         for (double scale : {1e-9, 1e6}) {
-            input.transSim.tstep(1.0 / (512 * scale));
-            input.transSim.tstop(128 / scale);
+            input.transSim.tstep = 1.0 / (512 * scale);
+            input.transSim.tstop = 128 / scale;
             Rng::start_run(9876);
             Function shifted;
             shifted = parse_function("PNOISE(1," + Misc::precise_to_string(alpha) + ",0,"
@@ -372,7 +373,7 @@ static void power_law_variance_and_timing() {
             double sum = 0, squares = 0;
             for (uint64_t seed : {101, 202, 303, 404, 505, 606, 707, 808}) {
                 auto input = source_input();
-                input.transSim.tstep(dt / samples);
+                input.transSim.tstep = dt / samples;
                 Rng::start_run(seed);
                 Function noise;
                 noise = parse_function("PNOISE(1," + std::to_string(alpha) + ",0,0.001953125,1)", input, std::nullopt);
@@ -394,7 +395,7 @@ static void power_law_variance_and_timing() {
     }
     for (int count : {4, 48, 512}) {
         auto input = source_input();
-        input.transSim.tstep(dt / 4);
+        input.transSim.tstep = dt / 4;
         const std::string expression = "PNOISE(1,1,0.125,0.001953125,1," + std::to_string(count) + ")";
         Rng::start_run(9876);
         Function dense;
@@ -462,8 +463,8 @@ static void normalization_outside_band() {
     slow = parse_function("PNOISE(1 1 0 0.001953125 1 64)", input, std::nullopt);
     std::vector<double> expected;
     for (int i = 0; i < 1024; ++i) { expected.push_back(slow.value(i / 512.0)); }
-    input.transSim.tstep(input.transSim.tstep() * 1e-6);
-    input.transSim.tstop(input.transSim.tstop() * 1e-6);
+    input.transSim.tstep = input.transSim.tstep * 1e-6;
+    input.transSim.tstop = input.transSim.tstop * 1e-6;
     Rng::start_run(9876);
     fast = parse_function("PNOISE(1 1 0 1.953125E-9 1E-6 64)", input, std::nullopt);
     // Shifting a 1/f band preserves variance and the normalized realization.
@@ -477,14 +478,13 @@ static void fractional_critical_current() {
     for (auto mode : {AnalysisType::Voltage, AnalysisType::Phase}) {
         for (double amplitude : {.001, 1.}) {
             Input input(mode, 0, true);
-            input.transSim.tstep(1.0 / 512.0);
-            input.transSim.tstop(1.0);
-            input.transSim.startup(false);
-            Model model;
-            model.modelName("JM");
-            model.rtype(0);
-            model.gwidth(0.01);
-            input.netlist.models_new.emplace_back(model, std::nullopt);
+            input.transSim.tstep = 1.0 / 512.0;
+            input.transSim.tstop = 1.0;
+            input.transSim.startup = false;
+            JunctionModel model;
+            model.conduction = Conduction::Constant;
+            model.gwidth = 0.01;
+            input.netlist.models.add({"JM", std::nullopt, model});
             const std::string expression = "PNOISE(" + Misc::precise_to_string(amplitude) + ",1,0,0.001953125,100,64)";
             input.netlist.expNetlist = {{{"P1", "N", "0", "DC", "1.5707963267948966"}, std::nullopt},
                                        {{"VG", "G", "0", "DC", "0.005"}, std::nullopt},
@@ -503,7 +503,7 @@ static void fractional_critical_current() {
                 const double fraction = reference.value(i / 512.0);
                 if (i < 20) { continue; }
                 if (fraction < -.99) { ++clipped; }
-                const double expected = .5 * model.ic() * std::max(.01, 1 + fraction);
+                const double expected = .5 * model.ic * std::max(.01, 1 + fraction);
                 require(std::abs(currents[i] - expected) < 1e-10,
                         "ICNOISE does not scale/clamp the gated Josephson current fractionally");
             }
@@ -578,9 +578,9 @@ static void invalid_noise_parameters() {
 
 static void flux_through_inductor() {
     Input input(AnalysisType::Phase, 0, true);
-    input.transSim.tstep(1.0 / 512.0);
-    input.transSim.tstop(1.0);
-    input.transSim.startup(false);
+    input.transSim.tstep = 1.0 / 512.0;
+    input.transSim.tstop = 1.0;
+    input.transSim.startup = false;
     input.netlist.expNetlist = {{{"P1", "N", "0", "FNOISE(0.001,1,0.25,0,0.001953125,100,64)"}, std::nullopt},
                                 {{"L1", "N", "0", "1N"}, std::nullopt}};
     Rng::start_run(112233);
@@ -607,16 +607,16 @@ static void phase_source_samples() {
             {
                 Input input(AnalysisType::Phase, 0, true);
                 const double h = 1e-13;
-                input.transSim.tstep(h);
-                input.transSim.tstop(20e-12);
-                input.transSim.startup(startup);
+                input.transSim.tstep = h;
+                input.transSim.tstop = 20e-12;
+                input.transSim.startup = startup;
                 input.netlist.expNetlist = {{{"P1", "N", "0", waveform}, std::nullopt},
                                            {{"R1", "N", "0", "10"}, std::nullopt}};
                 Rng::start_run(123);
                 Matrix matrix;
                 matrix.create_matrix(input);
                 Simulation simulation(input, matrix);
-                require(input.transSim.tstep() == h, "Phase-source reference unexpectedly retried");
+                require(input.transSim.tstep == h, "Phase-source reference unexpectedly retried");
                 const auto node = matrix.nm.at("N");
                 const auto& resistor = matrix.components.nth<Resistor>(0);
                 const auto& currents = *simulation.results.xVector.at(resistor.current);
@@ -666,10 +666,10 @@ static void thermal_injection() {
     for (auto mode : {AnalysisType::Voltage, AnalysisType::Phase}) {
         for (int terminals : {0, 1, 2}) {
             Input input(mode, 0, true);
-            input.transSim.tstep(h); input.transSim.tstop(1e-10);
-            Model model;
-            model.modelName("JM"); model.ic(1e-4); model.r0(30); model.rn(5); model.c(1e-13);
-            input.netlist.models_new.emplace_back(model, std::nullopt);
+            input.transSim.tstep = h; input.transSim.tstop = 1e-10;
+            JunctionModel model;
+            model.ic = 1e-4; model.r0 = 30; model.rn = 5; model.c = 1e-13;
+            input.netlist.models.add({"JM", std::nullopt, model});
             const std::string positive = terminals == 1 ? "0" : "A";
             const std::string negative = terminals == 0 ? "0" : "B";
             input.netlist.expNetlist = {{{"V1", positive, negative, drive}, std::nullopt},
@@ -681,7 +681,7 @@ static void thermal_injection() {
             matrix.create_matrix(input);
             find_relevant_traces(input, matrix);
             Simulation simulation(input, matrix);
-            require(input.transSim.tstep() == h, "Thermal protocol unexpectedly retried");
+            require(input.transSim.tstep == h, "Thermal protocol unexpectedly retried");
             const auto& jj = matrix.components.nth<JJ>(0);
             const auto& source = matrix.components.nth<VoltageSource>(0);
             const auto& supplied = *simulation.results.xVector.at(source.current);
@@ -712,14 +712,13 @@ static void thermal_injection() {
 
 static void full_cycle_step_guard(bool thermal) {
     Input input(AnalysisType::Voltage, 0, true);
-    input.transSim.tstep(2.0 * Constants::PI * Constants::SIGMA / 1e-3);
-    input.transSim.prstep(input.transSim.tstep());
-    input.transSim.tstop(1000.0 * input.transSim.tstep());
-    input.transSim.startup(false);
-    Model model;
-    model.modelName("JM");
-    model.rtype(0);
-    input.netlist.models_new.emplace_back(model, std::nullopt);
+    input.transSim.tstep = 2.0 * Constants::PI * Constants::SIGMA / 1e-3;
+    input.transSim.prstep = input.transSim.tstep;
+    input.transSim.tstop = 1000.0 * input.transSim.tstep;
+    input.transSim.startup = false;
+    JunctionModel model;
+    model.conduction = Conduction::Constant;
+    input.netlist.models.add({"JM", std::nullopt, model});
     input.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1M"}, std::nullopt},
                                {{"B1", "N", "0", "JM"}, std::nullopt},
                                {{"I1", "0", "R", "NOISE(1P", "0", "1P)"}, std::nullopt},
@@ -730,13 +729,13 @@ static void full_cycle_step_guard(bool thermal) {
         input.netlist.expNetlist.at(1).first.insert(input.netlist.expNetlist.at(1).first.end(), {"TEMP=4.2", "NEB=1T"});
     }
     input.controls = {{"PRINT", "I(I1)", "I(R1)", "P(PH)", "I(RP)"}};
-    const double requested   = input.transSim.tstep();
+    const double requested   = input.transSim.tstep;
     Rng::start_run(7654);
     Matrix       matrix;
     matrix.create_matrix(input);
     find_relevant_traces(input, matrix);
     Simulation simulation(input, matrix);
-    require(input.transSim.tstep() < requested / 2.0, "A full Josephson cycle bypassed timestep reduction");
+    require(input.transSim.tstep < requested / 2.0, "A full Josephson cycle bypassed timestep reduction");
     const auto source_index = matrix.components.currentsources.front().source;
     const auto& captured = simulation.results.sourceCurrents.at(source_index).value();
     require(captured.size() == simulation.results.timeAxis.size(), "Retry retained samples from an abandoned run");

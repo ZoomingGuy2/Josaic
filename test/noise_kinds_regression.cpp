@@ -49,7 +49,7 @@ void load(const std::string& deck, Loaded& l) {
     l.input.parse_input(file);
     std::filesystem::remove(file);
     l.input.netlist.expand_maindesign(l.input.parameters);
-    Transient::identify_simulation(l.input.controls, l.input.transSim, l.input.parameters);
+    read_transient(l.input.controls, l.input.transSim, l.input.parameters);
     l.matrix.create_matrix(l.input);
 }
 // The recorded currents of a run, by device, from the time on from which they are printed
@@ -63,7 +63,7 @@ Waves run(const std::string& deck) {
     options.retainLineHistories = false;
     Simulation simulation(l.input, l.matrix, options);
     Waves waves;
-    const auto first = static_cast<std::ptrdiff_t>(std::llround(l.input.transSim.prstart() / l.input.transSim.tstep()));
+    const auto first = static_cast<std::ptrdiff_t>(std::llround(l.input.transSim.prstart / l.input.transSim.tstep));
     for (const auto& t : l.matrix.relevantTraces) {
         const auto& label = t.label; // "I(V1)", with the quotes
         const auto& x = simulation.results.xVector[static_cast<size_t>(std::get<Unknown>(t.signal).index)].value();

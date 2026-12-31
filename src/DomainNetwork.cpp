@@ -218,36 +218,36 @@ class Reduction {
             const auto& model = d.model;
             const auto* drift = d.icNoise ? std::get_if<ColoredNoise>(&d.icNoise->waveform) : nullptr;
             const bool drifts = drift && drift->stream == NoiseStream::Flicker;
-            if ((d.icNoise && !drifts) || d.gate || model.tDep() || model.cpr_view().size() != 1) { throw NotCovered{"general junction model"}; }
+            if ((d.icNoise && !drifts) || d.gate || model.tDep || model.cpr.size() != 1) { throw NotCovered{"general junction model"}; }
             const int op = node(d.port.positive), on = node(d.port.negative);
             const bool fixed = root[op] == root[on]; // sources alone set its voltage; it still has a past
             Branch b;
             b.kind = BranchKind::Junction;
             b.positive = fixed ? ground : root[op];
             b.negative = fixed ? ground : root[on];
-            const double C = model.c();
-            b.Y = static_cast<real>((1 / model.r0()) + ((3.0 * C) / (2.0 * h))) / phasePerVolt;
+            const double C = model.c;
+            b.Y = static_cast<real>((1 / model.r0) + ((3.0 * C) / (2.0 * h))) / phasePerVolt;
             b.c1 = (real(2) * C / h) / phasePerVolt;
             b.c2 = (real(C) / (real(2) * h)) / phasePerVolt;
-            b.critical = model.ic() * model.cpr_view().front();
-            b.offset = model.phiOff();
+            b.critical = model.ic * model.cpr.front();
+            b.offset = model.phiOff;
             if (d.tunnel) {
                 auto& known = net.tunnels;
                 b.tunnel = static_cast<int>(std::find(known.begin(), known.end(), d.tunnel) - known.begin());
                 if (b.tunnel == static_cast<int>(known.size())) { known.push_back(d.tunnel); }
             }
-            if (model.rtype() == 1) {
+            if (model.conduction == Conduction::Stepped) {
                 if (!(d.lower > 0)) { throw NotCovered{"junction without a subgap region"}; }
                 b.subgap = static_cast<double>(d.lower * phasePerVolt);
                 b.normal = static_cast<double>(d.upper * phasePerVolt);
-                b.beyond[0] = {static_cast<double>((d.gLarge - 1 / model.r0()) / phasePerVolt), d.lower * (1 / model.r0() - d.gLarge), 0};
-                b.beyond[1] = {static_cast<double>((1 / model.rn() - 1 / model.r0()) / phasePerVolt), 0, 0};
+                b.beyond[0] = {static_cast<double>((d.gLarge - 1 / model.r0) / phasePerVolt), d.lower * (1 / model.r0 - d.gLarge), 0};
+                b.beyond[1] = {static_cast<double>((1 / model.rn - 1 / model.r0) / phasePerVolt), 0, 0};
                 if (d.noise) {
                     b.beyond[0].amplitude = Noise::determine_spectral_amplitude(d.gLarge == 0 ? std::numeric_limits<double>::infinity() : 1.0 / d.gLarge, *d.temperature);
-                    b.beyond[1].amplitude = Noise::determine_spectral_amplitude(model.rn(), *d.temperature);
+                    b.beyond[1].amplitude = Noise::determine_spectral_amplitude(model.rn, *d.temperature);
                 }
             }
-            if (model.rtype() == 2) {
+            if (model.conduction == Conduction::Smooth) {
                 b.smooth = d.smooth;
                 b.subgap = static_cast<double>(d.lower * phasePerVolt);
             }
@@ -265,12 +265,12 @@ class Reduction {
             u.branch = id;
             if (d.shot) {
                 u.source = noiseOf[k];
-                u.leak = 1 / model.r0();
+                u.leak = 1 / model.r0;
                 if (d.shotNoise) { u.second = static_cast<int>(net.second.from.size()); add_numbers(net.second, *d.shotNoise); }
                 else {
                     u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temperature) / static_cast<double>(phasePerVolt);
                     u.curve = d.noiseCurve;
-                    if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model.vg())); }
+                    if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model.vg)); }
                 }
             }
             if (drifts) { u.drift = *drift; }

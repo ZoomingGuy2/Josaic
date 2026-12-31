@@ -30,15 +30,15 @@ void validate_matrix(const Matrix& matrix) {
 
 } // namespace
 
-SimulationOptions SimulationOptions::standard(unsigned threads, bool blocks, bool reference) {
+SimulationOptions SimulationOptions::standard(unsigned threads, Engine engine) {
     SimulationOptions options;
     options.maxWorkers                    = threads;
     options.parallelBlocks                = threads > 1;
     options.stepThreads                   = threads;
     options.retainLineHistories           = false;
-    options.referenceMode                 = reference;
+    options.referenceMode                 = engine == Engine::Reference;
     options.releaseComponentsAfterPrepare = true;
-    options.domains                       = !blocks;
+    options.domains                       = engine != Engine::Blocks;
     options.outputSamplesOnly             = true;
     return options;
 }
@@ -58,7 +58,7 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
         while (outcome == Outcome::NotUsed) { outcome = (this->*solvers[++solver])(mObj); }
         if (outcome == Outcome::Complete) { break; }
         if (outcome == Outcome::Abandoned) { ++first; }
-        if (outcome == Outcome::StepTooLarge) { iObj.transSim.tstep(iObj.transSim.tstep() / 2); }
+        if (outcome == Outcome::StepTooLarge) { iObj.transSim.tstep = iObj.transSim.tstep / 2; }
         rebuild(iObj, mObj);
     }
     set_times();
@@ -84,8 +84,8 @@ void Simulation::release_runtime_storage() {
 
 void Simulation::setup(Input& iObj, Matrix& mObj) {
     simSize_  = iObj.transSim.simsize();
-    stepSize_ = iObj.transSim.tstep();
-    startup_  = iObj.transSim.startup();
+    stepSize_ = iObj.transSim.tstep;
+    startup_  = iObj.transSim.startup;
     minOut_   = iObj.argMin;
     results   = Results{};
     select_outputs(mObj);

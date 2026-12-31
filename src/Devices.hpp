@@ -71,7 +71,7 @@ struct JJ : Element {
     int_o                 gate;
     std::optional<double> temperature;
     double                bandwidth = 0.0; // of its noise
-    Model                 model;
+    JunctionModel                 model;
     double                step = 0.0;
     double                lower = 0.0, upper = 0.0, gLarge = 0.0; // where the gap begins and ends, and the conductance between
     double                delta = 0.0;                            // energy gap of the temperature-dependent model
@@ -92,8 +92,8 @@ struct JJ : Element {
     Boxed<Function>                   icNoise;
     std::shared_ptr<const NoiseCurve> noiseCurve; // shot noise of LEVEL=3 without quantum noise
 
-    double leak() const { return tunnel ? tunnelLeak : 1.0 / model.r0(); }
-    double leak_resistance() const { return tunnel ? 1.0 / tunnelLeak : model.r0(); }
+    double leak() const { return tunnel ? tunnelLeak : 1.0 / model.r0; }
+    double leak_resistance() const { return tunnel ? 1.0 / tunnelLeak : model.r0; }
     // The entry of the matrix that stands for this conductance and the capacitance.
     double entry(double conductance) const;
     // Follows the current-voltage curve to this voltage. True if that changed the matrix.
@@ -113,7 +113,7 @@ struct TransmissionLine : Element {
     double                           exactSteps = 0.0;
     int64_t                          steps      = 0;     // rounded
     bool                             fractional = false; // calculated with exactSteps
-    std::shared_ptr<const LineModel> lossModel;
+    std::optional<LineModel> lossModel;
     std::shared_ptr<const LineLoss>  loss;
     std::optional<double>            temperature;
     std::array<Boxed<WhiteNoise>, 2> noise;            // current of Z0 at this temperature, for each end

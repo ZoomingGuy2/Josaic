@@ -1,357 +1,294 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-
 #include "Netlist.hpp"
 
-#include "AnalysisType.hpp"
-#include "Devices.hpp"
 #include "Errors.hpp"
 #include "Misc.hpp"
 
 #include <algorithm>
+#include <iostream>
 
-using namespace josaic::engine;
+namespace josaic::engine {
+namespace {
 
-void Netlist::id_io_subc_label(const tokens_t&                                    lineTokens,
-                               tokens_t&                                          io,
-                               s_map&                                             params,
-                               std::string&                                       subcktName,
-                               std::string&                                       label,
-                               const std::unordered_map<std::string, Subcircuit>& subcircuits) {
-    label = lineTokens.front();
-    const auto firstParameter = parameter_start(lineTokens, 1);
-    for (const auto& assignment : parameter_assignments(lineTokens, firstParameter)) {
-        params.emplace(assignment);
-    }
+using Subcircuits = std::unordered_map<std::string, Subcircuit>;
+using Overrides   = std::unordered_map<std::string, std::string>;
+
+bool ground(const std::string& node) { return node == "0" || node == "GND"; }
+
+struct Instance {
+    std::string                                      label, type;
+    tokens_t                                         io;
+    std::vector<std::pair<std::string, std::string>> assignments;
+};
+Instance read_instance(const tokens_t& line, const Subcircuits& subcircuits) {
+    const auto end = parameter_start(line, 1);
+    Instance   instance{line.front(), {}, {}, parameter_assignments(line, end)};
     // Both documented instance conventions put the type at one end of the IO.
-    size_t type = firstParameter;
-    if (firstParameter > 1 && subcircuits.count(lineTokens[1])) { type = 1; }
-    else if (firstParameter > 1 && subcircuits.count(lineTokens[firstParameter - 1])) { type = firstParameter - 1; }
-    if (type == firstParameter) { fail::with("Input", "The subcircuit in the following line was not found:\n" + Misc::vector_to_string(lineTokens) + "\nPlease ensure all subcircuits exist and are correctly named."); }
-    subcktName = lineTokens[type];
-    for (size_t i = 1; i < firstParameter; ++i) {
-        if (i != type) { io.push_back(lineTokens[i]); }
+    size_t type = end;
+    if (end > 1 && subcircuits.count(line[1]) != 0) { type = 1; }
+    else if (end > 1 && subcircuits.count(line[end - 1]) != 0) { type = end - 1; }
+    if (type == end) {
+        fail::with("Input", "The subcircuit in the following line was not found:\n" + Misc::vector_to_string(line)
+                                + "\nPlease ensure all subcircuits exist and are correctly named.");
+    }
+    instance.type = line[type];
+    for (size_t i = 1; i < end; ++i) {
+        if (i != type) { instance.io.push_back(line[i]); }
+    }
+    if (instance.io.size() != subcircuits.at(instance.type).io.size()) { fail::subcircuit_mismatch(instance.label); }
+    return instance;
+}
+
+// "R1=5" on an instance replaces the value of the device R1 in it.
+void replace_value(tokens_t& line, const std::string& value) {
+    const auto replace = [&](const std::string& key, std::string& word) {
+        const bool found = word.find(key) != std::string::npos;
+        if (found) { word = key + value; }
+        return found;
+    };
+    switch (line.front().front()) {
+        case 'R':
+        case 'C':
+        case 'L':
+        case 'K': line.at(3) = value; break;
+        case 'E':
+        case 'F':
+        case 'H':
+        case 'G': line.at(5) = value; break;
+        case 'T':
+            for (auto& word : line) { replace("TD=", word); }
+            break;
+        case 'B':
+            for (auto& word : line) { replace("AREA=", word) || replace("IC=", word); }
+            break;
+        default: break;
     }
 }
 
-static std::string bind_node(const std::string& node, const tokens_t& formal, const tokens_t& actual,
-                             const std::string& label) {
-    const auto pin = std::find(formal.begin(), formal.end(), node);
-    if (pin != formal.end()) { return actual.at(static_cast<size_t>(pin - formal.begin())); }
-    if (label.empty() || node == "0" || node == "GND") { return node; }
-    return node + "|" + label;
-}
-
-void Netlist::expand_line(tokens_t& tokens, const tokens_t& formal, const tokens_t& actual,
-                          const std::string& label, const string_o& scope,const detail::ModelIndex& modelIndex) {
-    const auto map_node = [&](const std::string& node) { return bind_node(node, formal, actual, label); };
-    if (!label.empty()) { tokens.front() += "|" + label; }
-    size_t nodeCount = std::string("EFGHT").find(tokens.front().front()) != std::string::npos ? 4 : 2;
-    if (tokens.front().front() == 'B' && tokens.size() > 4) {
-        const auto* model = modelIndex.find(tokens[4],scope);
-        if (model && model->gateWidthSpecified()) { nodeCount = 3; }
-    }
-    if (tokens.size() <= nodeCount) {
-        fail::component(Misc::vector_to_string(tokens));
-    }
-    for (size_t n = 1; n <= nodeCount; ++n) { tokens[n] = map_node(tokens[n]); }
-    for (auto& token : tokens) {
-        if (token.rfind("GC=", 0) == 0) { token = "GC=" + map_node(token.substr(3)); }
+void refuse_recursion(std::unordered_map<std::string, std::unordered_set<std::string>> dependencies) {
+    while (!dependencies.empty()) {
+        tokens_t ready, open;
+        for (const auto& [name, needed] : dependencies) { (needed.empty() ? ready : open).push_back(name); }
+        if (ready.empty()) { fail::with("Netlist", "Recursive subcircuit dependency detected.\nUnresolved subcircuits: " + Misc::vector_to_string(open)); }
+        for (const auto& name : ready) { dependencies.erase(name); }
+        for (auto& [name, needed] : dependencies) {
+            for (const auto& done : ready) { needed.erase(done); }
+        }
     }
 }
 
-void Netlist::insert_parameter(tokens_t& t, s_map& params) {
-    std::string twonode  = "RCLK";
-    std::string fournode = "EFHGT";
-    if (twonode.find(t.front().front()) != std::string::npos) {
-        t.at(3) = params.at(t.front());
-    } else if (fournode.find(t.front().front()) != std::string::npos) {
-        if (t.front().front() == 'T') {
-            for (auto& i : t) {
-                if (i.find("TD=") != std::string::npos) { i = "TD=" + params.at(t.front()); }
+// Writes the main netlist and, in place of every instance, the lines of its subcircuit.
+class Expander {
+    const Netlist& source_;
+    Netlist&       result_;
+    param_map&     parameters_;
+    // By subcircuit
+    std::unordered_map<std::string, std::vector<std::pair<std::string, Parameter>>> defaults_;
+    std::unordered_map<std::string, std::vector<const tokens_t*>>                   modelLines_;
+
+    struct Frame {
+        const std::vector<tokens_t>& lines;
+        const tokens_t&              pins;
+        tokens_t                     io;   // the nodes behind the pins
+        std::string                  path; // the innermost instance first
+        string_o                     scope;
+        size_t                       next = 0, first = 0; // the line in turn, and the first one that it wrote
+        Overrides                    overrides;           // of values of devices, by their full label
+    };
+    static std::string bind(const std::string& node, const Frame& frame) {
+        const auto pin = std::find(frame.pins.begin(), frame.pins.end(), node);
+        if (pin != frame.pins.end()) { return frame.io.at(static_cast<size_t>(pin - frame.pins.begin())); }
+        return frame.path.empty() || ground(node) ? node : node + "|" + frame.path;
+    }
+    void write_device(tokens_t line, const Frame& frame) {
+        const char type  = line.front().front();
+        size_t     nodes = std::string("EFGHT").find(type) != std::string::npos ? 4 : 2;
+        if (type == 'B' && line.size() > 4) {
+            const auto* model = result_.models.find<JunctionModel>(line[4], frame.scope);
+            if (model && model->gwidth) { nodes = 3; }
+        }
+        if (!frame.path.empty()) { line.front() += "|" + frame.path; }
+        if (line.size() <= nodes) { fail::component(Misc::vector_to_string(line)); }
+        for (size_t n = 1; n <= nodes; ++n) { line[n] = bind(line[n], frame); }
+        for (auto& word : line) {
+            if (word.rfind("GC=", 0) == 0) { word = "GC=" + bind(word.substr(3), frame); }
+        }
+        result_.expNetlist.emplace_back(std::move(line), frame.scope);
+    }
+    // The parameters of an instance: the defaults of its subcircuit, and what its line gives.
+    void set_parameters(const Instance& instance, const Frame& outer, Frame& inner) {
+        std::vector<ParameterName> names;
+        std::unordered_set<std::string> declared;
+        if (const auto found = defaults_.find(instance.type); found != defaults_.end()) {
+            for (const auto& [name, parameter] : found->second) {
+                names.emplace_back(name, inner.scope);
+                declared.insert(name);
+                parameters_[names.back()] = {parameter.expression, std::nullopt};
             }
-        } else {
-            t.at(5) = params.at(t.front());
         }
-    } else if (t.front().front() == 'B') {
-        for (auto& i : t) {
-            if (i.find("AREA=") != std::string::npos) {
-                i = "AREA=" + params.at(t.front());
-            } else if (i.find("IC=") != std::string::npos) {
-                i = "IC=" + params.at(t.front());
-            }
+        for (const auto& [name, expression] : instance.assignments) {
+            // Overrides are evaluated in the caller, before local shadowing. The bound value is fixed; reparsing must not
+            // capture a child variable with the same name as the caller expression.
+            const double value = parse_param(expression, parameters_, outer.scope);
+            const auto   text  = Misc::precise_to_string(value);
+            parameters_[ParameterName(name, inner.scope)] = {text, value};
+            if (declared.count(name) == 0) { inner.overrides[name + "|" + inner.path] = text; }
+        }
+        parse_parameters(parameters_, names);
+    }
+    Frame open_instance(const tokens_t& line, const Frame& outer) {
+        auto        instance   = read_instance(line, source_.subcircuits);
+        const auto& definition = source_.subcircuits.at(instance.type);
+        for (auto& node : instance.io) { node = bind(node, outer); }
+        const auto path = instance.label + (outer.path.empty() ? "" : "|" + outer.path);
+        Frame      inner{definition.lines, definition.io, std::move(instance.io), path, "|" + path, 0, result_.expNetlist.size(), {}};
+        set_parameters(instance, outer, inner);
+        for (const auto* model : modelLines_[instance.type]) { result_.models.add(parse_model(*model, inner.scope, parameters_)); }
+        for (size_t pin = 0; pin < definition.io.size(); ++pin) { result_.nodeAliases[definition.io[pin] + "|" + path] = inner.io[pin]; }
+        return inner;
+    }
+    // The values that an outer instance gives win over those of an inner one, so they come last.
+    void close_instance(const Frame& frame) {
+        if (frame.overrides.empty()) { return; }
+        for (size_t i = frame.first; i < result_.expNetlist.size(); ++i) {
+            auto&      line  = result_.expNetlist[i].first;
+            const auto value = frame.overrides.find(line.front());
+            if (value != frame.overrides.end()) { replace_value(line, value->second); }
         }
     }
-}
 
-void Netlist::expand_subcircuits() {
-    // Check every definition, including unused ones, without destroying the
-    // templates needed to bind each instance's parameters before its children.
-    std::unordered_map<std::string, std::unordered_set<std::string>> dependencies;
-    subcktNodeCounts.clear();
-    for (const auto& entry : subcircuits) {
-        auto& required = dependencies[entry.first];
-        if (sanityCheck && sanityCheckSubckts.count(entry.first)) {
-            for (const auto& pin : entry.second.io) { increment_subcircuit_node_count(entry.first, pin); }
+  public:
+    Expander(const Netlist& source, Netlist& result, param_map& parameters) : source_(source), result_(result), parameters_(parameters) {
+        std::vector<ParameterName> globals;
+        for (const auto& [name, parameter] : parameters) {
+            if (!name.scope) { globals.push_back(name); }
+            else { defaults_[*name.scope].emplace_back(name.name, parameter); }
         }
-        for (const auto& line : entry.second.lines) {
-            if (line.first.front().front() != 'X') {
-                if (sanityCheck && sanityCheckSubckts.count(entry.first)) {
-                    for (size_t node = 1; node < std::min(size_t(3), line.first.size()); ++node) {
-                        increment_subcircuit_node_count(entry.first, line.first[node]);
-                    }
-                }
+        parse_parameters(parameters, globals);
+        for (const auto& [key, line] : source.modelLines) {
+            if (key.second) { modelLines_[*key.second].push_back(&line); }
+            else { result.models.add(parse_model(line, std::nullopt, parameters)); }
+        }
+    }
+    void expand() {
+        const tokens_t     none;
+        std::vector<Frame> stack;
+        stack.push_back({source_.maindesign, none, {}, {}, std::nullopt, 0, 0, {}});
+        while (!stack.empty()) {
+            auto& frame = stack.back();
+            if (frame.next == frame.lines.size()) {
+                close_instance(frame);
+                stack.pop_back();
                 continue;
             }
-            tokens_t io;
-            s_map parameters;
-            std::string type, label;
-            id_io_subc_label(line.first, io, parameters, type, label, subcircuits);
-            if (io.size() != subcircuits.at(type).io.size()) { fail::subcircuit_mismatch(label); }
-            required.insert(type);
-            if (sanityCheck && sanityCheckSubckts.count(entry.first)) {
-                for (const auto& node : io) { increment_subcircuit_node_count(entry.first, node); }
-            }
+            const auto& line = frame.lines[frame.next++];
+            if (line.front().front() != 'X') { write_device(line, frame); }
+            else { stack.push_back(open_instance(line, frame)); }
         }
     }
-    while (!dependencies.empty()) {
-        tokens_t ready;
-        for (const auto& entry : dependencies) {
-            if (entry.second.empty()) { ready.push_back(entry.first); }
-        }
-        if (ready.empty()) {
-            tokens_t unresolved;
-            for (const auto& entry : dependencies) { unresolved.push_back(entry.first); }
-            fail::with("Netlist", "Recursive subcircuit dependency detected.\nUnresolved subcircuits: " + Misc::vector_to_string(unresolved));
-        }
-        for (const auto& type : ready) { dependencies.erase(type); }
-        for (auto& entry : dependencies) {
-            for (const auto& type : ready) { entry.second.erase(type); }
-        }
-    }
+};
+
+void count(NodeCounts& counts, const std::string& node) {
+    if (!ground(node)) { ++counts[node]; }
 }
 
-void Netlist::expand_maindesign() {
-    param_map parameters;
-    expand_subcircuits();
-    expand_design(parameters, false, *this);
-    subcircuits.clear();
+void print_counts(const NodeCounts& counts) {
+    bool clean = true;
+    for (const auto& [node, uses] : counts) {
+        if (uses == 2) { continue; }
+        clean = false;
+        std::cout << "  - Node '" << node << "' looks "
+                  << (uses < 2 ? "either undefined or unused." : "overused (" + std::to_string(uses) + ").") << "\n";
+    }
+    if (clean) { std::cout << "  Everything looks fine! (Checked " << counts.size() << " nodes.)\n"; }
+}
+
+} // namespace
+
+void Netlist::check_subcircuits() {
+    std::unordered_map<std::string, std::unordered_set<std::string>> dependencies;
+    subcircuitNodes_.clear();
+    for (const auto& [name, definition] : subcircuits) {
+        auto&      needed  = dependencies[name];
+        const bool counted = sanityCheck && sanityCheckSubckts.count(name) != 0;
+        NodeCounts nodes;
+        for (const auto& pin : definition.io) { count(nodes, pin); }
+        for (const auto& line : definition.lines) {
+            tokens_t used;
+            if (line.front().front() == 'X') {
+                auto instance = read_instance(line, subcircuits);
+                needed.insert(instance.type);
+                used = std::move(instance.io);
+            } else if (counted) {
+                used.assign(line.begin() + 1, line.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(3, line.size())));
+            }
+            if (!counted) { continue; }
+            for (const auto& node : used) { count(nodes, node); }
+        }
+        if (counted) { subcircuitNodes_[name] = std::move(nodes); }
+    }
+    refuse_recursion(std::move(dependencies));
 }
 
 void Netlist::expand_maindesign(param_map& parameters) {
-    expand_subcircuits();
+    check_subcircuits();
     expand_from(*this, parameters);
     subcircuits.clear();
 }
 
 void Netlist::expand_from(const Netlist& source, param_map& parameters) {
-    expand_design(parameters, true, source);
-}
-
-void Netlist::expand_design(param_map& parameters, bool scoped, const Netlist& source) {
-    maindesignLines = static_cast<int64_t>(source.maindesign.size());
-    std::unordered_map<std::string, std::vector<std::pair<std::string, Parameter>>> definitions;
-    std::vector<ParameterName> globals;
-    for (const auto& entry : parameters) {
-        if (!entry.first.subcircuit()) { globals.push_back(entry.first); }
-        else { definitions[*entry.first.subcircuit()].emplace_back(entry.first.name(), entry.second); }
-    }
-    parse_parameters(parameters, globals);
-    const auto parsedModels = source.models_new;
-    if (scoped) { models_new.clear(); }
-    for (const auto& entry : parsedModels) {
-        if (scoped && !entry.second && !source.models.count({entry.first.modelName(), std::nullopt})) { models_new.push_back(entry); }
-    }
-    std::unordered_map<std::string, std::vector<tokens_t>> localModels;
-    for (const auto& entry : source.models) {
-        if (entry.first.second) { localModels[*entry.first.second].push_back(entry.second); }
-        else if (scoped) { Model::parse_model({entry.second, std::nullopt}, models_new, parameters); }
-    }
-    detail::ModelIndex modelIndex(models_new);
-    struct Frame {
-        const Subcircuit* definition = nullptr;
-        tokens_t io;
-        std::string path;
-        string_o scope;
-        size_t next = 0;
-        size_t first = 0;
-        s_map componentOverrides;
-    };
-    std::vector<Frame> stack(1);
     expNetlist.clear();
     nodeAliases.clear();
-    mainNodeCounts.clear();
-    while (!stack.empty()) {
-        auto& frame = stack.back();
-        const auto size = frame.definition ? frame.definition->lines.size() : source.maindesign.size();
-        if (frame.next == size) {
-            // Legacy component-value overrides apply after child expansion,
-            // preserving an outer instance's precedence over an inner one.
-            for (size_t i = frame.first; !frame.componentOverrides.empty() && i < expNetlist.size(); ++i) {
-                auto& tokens = expNetlist[i].first;
-                if (frame.componentOverrides.count(tokens.front())) { insert_parameter(tokens, frame.componentOverrides); }
-            }
-            stack.pop_back();
-            continue;
+    models = Models();
+    mainNodes_.clear();
+    maindesignLines = source.maindesign.size();
+    subcktTotal     = source.subcircuits.size();
+    if (sanityCheck) {
+        for (const auto& line : source.maindesign) {
+            if (line.front().front() != 'X') { continue; }
+            for (const auto& node : read_instance(line, source.subcircuits).io) { count(mainNodes_, node); }
         }
-        auto tokens = frame.definition ? frame.definition->lines[frame.next++].first : source.maindesign[frame.next++];
-        if (tokens.front().front() != 'X') {
-            const tokens_t empty;
-            const auto& formal = frame.definition ? frame.definition->io : empty;
-            expand_line(tokens, formal, frame.io, frame.path, frame.scope,modelIndex);
-            expNetlist.emplace_back(std::move(tokens), frame.scope);
-            continue;
-        }
-        tokens_t io;
-        s_map assignments;
-        std::string type, label;
-        id_io_subc_label(tokens, io, assignments, type, label, source.subcircuits);
-        const auto& definition = source.subcircuits.at(type);
-        if (io.size() != definition.io.size()) { fail::subcircuit_mismatch(tokens.front()); }
-        if (sanityCheck && !frame.definition) {
-            for (const auto& node : io) { increment_maindesign_node_count(node); }
-        }
-        if (frame.definition) {
-            for (auto& node : io) { node = bind_node(node, frame.definition->io, frame.io, frame.path); }
-        }
-        Frame child;
-        child.definition = &definition;
-        child.io = std::move(io);
-        child.path = label + (frame.path.empty() ? "" : "|" + frame.path);
-        // Leading '|' distinguishes instance environments from type defaults.
-        child.scope = scoped ? "|" + child.path : type;
-        child.first = expNetlist.size();
-        std::vector<ParameterName> names;
-        const auto locals = definitions.find(type);
-        if (locals != definitions.end()) {
-            for (const auto& entry : locals->second) {
-                const ParameterName name(entry.first, child.scope);
-                parameters[name] = entry.second;
-                parameters[name].reset_value();
-                names.push_back(name);
-            }
-        }
-        for (const auto& assignment : assignments) {
-            // Overrides are evaluated in the caller, before local shadowing.
-            if (!scoped) {
-                child.componentOverrides[assignment.first + "|" + child.path] = assignment.second;
-                continue;
-            }
-            const double value = parse_param(assignment.second, parameters, frame.scope);
-            const ParameterName name(assignment.first, child.scope);
-            auto& parameter = parameters[name];
-            // The bound value is fixed; reparsing must not capture a child
-            // variable with the same name as the caller expression.
-            parameter.set_expression(Misc::precise_to_string(value));
-            parameter.set_value(value);
-            const bool declared = locals != definitions.end()
-                && std::any_of(locals->second.begin(), locals->second.end(), [&](const auto& entry) { return entry.first == assignment.first; });
-            if (!declared) {
-                child.componentOverrides[assignment.first + "|" + child.path] = Misc::precise_to_string(value);
-            }
-        }
-        parse_parameters(parameters, names);
-        if (scoped) {
-            for (const auto& entry : localModels[type]) { Model::parse_model({entry, child.scope}, models_new, parameters); }
-        }
-        for (const auto& entry : parsedModels) {
-            if (scoped && entry.second == string_o(type) && !source.models.count({entry.first.modelName(), type})) {
-                models_new.emplace_back(entry.first, child.scope);
-            }
-        }
-        modelIndex.append();
-        for (size_t pin = 0; pin < definition.io.size(); ++pin) {
-            nodeAliases[definition.io[pin] + "|" + child.path] = child.io[pin];
-        }
-        stack.push_back(std::move(child));
     }
-    subcktTotal = source.subcircuits.size();
+    Expander(source, *this, parameters).expand();
 }
 
-void Netlist::increment_maindesign_node_count(std::string node) {
-    if (node == "0" || node == "GND") { return; }
-    if (mainNodeCounts.count(node) == 0) {
-        mainNodeCounts[node] = 1;
-    } else {
-        mainNodeCounts.at(node)++;
-    }
-}
-
-void Netlist::increment_subcircuit_node_count(std::string subcktName, std::string node) {
-    if (node == "0" || node == "GND") { return; }
-    if (subcktNodeCounts.count(subcktName) == 0) { subcktNodeCounts[subcktName]; }
-    if (subcktNodeCounts.at(subcktName).count(node) == 0) {
-        subcktNodeCounts.at(subcktName)[node] = 1;
-    } else {
-        subcktNodeCounts.at(subcktName).at(node)++;
-    }
-}
-
-void sanity_check_node(std::string node, int32_t count, bool& is_clean) {
-    if (count < 2) {
-        is_clean = false;
-        std::cout << "  - Node '" << node << "' looks either undefined or unused." << std::endl;
-    } else if (count > 2) {
-        is_clean = false;
-        std::cout << "  - Node '" << node << "' looks overused (" << count << ")." << std::endl;
-    }
-}
-
-void Netlist::sanity_check_maindesign() {
-    std::cout << "main design:" << std::endl;
-    bool is_clean = true;
-    for (auto kv : mainNodeCounts) { sanity_check_node(kv.first, kv.second, is_clean); }
-    if (is_clean) {
-        std::cout << "  Everything looks fine! (Checked " << mainNodeCounts.size() << " nodes.)" << std::endl;
-    }
-}
-
-void Netlist::sanity_check_subcircuits() {
-    for (auto subcktName : sanityCheckSubckts) {
-        if (subcktNodeCounts.count(subcktName) == 0) {
-            std::cout << "Subcircuit '" << subcktName << "' does not exist. Skip." << std::endl;
-            continue;
-        }
-        std::cout << "'" << subcktName << "':" << std::endl;
-        bool is_clean = true;
-        for (auto kv : subcktNodeCounts.at(subcktName)) { sanity_check_node(kv.first, kv.second, is_clean); }
-        if (is_clean) {
-            std::cout << "  Everything looks fine! (Checked " << subcktNodeCounts.at(subcktName).size() << " nodes.)"
-                      << std::endl;
-        }
-    }
+void Netlist::take_expansion(Netlist&& other) {
+    expNetlist  = std::move(other.expNetlist);
+    models      = std::move(other.models);
+    nodeAliases = std::move(other.nodeAliases);
 }
 
 void Netlist::release_layout() {
     std::vector<tokens_t>().swap(maindesign);
     std::unordered_map<std::string, Subcircuit>().swap(subcircuits);
-    std::unordered_map<std::string, int64_t>().swap(subcktLookup);
-    std::unordered_map<std::pair<std::string, string_o>, tokens_t, pair_hash>().swap(models);
-    tokens_t().swap(subckts);
+    modelLines.clear();
 }
 
 void Netlist::release_retry_data() {
     std::vector<std::pair<tokens_t, string_o>>().swap(expNetlist);
-    std::vector<std::pair<Model, string_o>>().swap(models_new);
-    s_map().swap(nodeAliases);
+    models = Models();
+    std::unordered_map<std::string, std::string>().swap(nodeAliases);
 }
 
 void Netlist::sanity_check() {
     if (!sanityCheck) { return; }
-    // Only consider nodes in maindesign (top)
-    const auto count_nodes = [&](const std::string& types) {
-        for (const auto& [tokens, scope] : expNetlist) {
-            const auto& label = tokens.front();
-            if (types.find(label.front()) == std::string::npos || label.find('|') != std::string::npos) { continue; }
-            const size_t nodes = label.front() == 'T' ? 4 : 2;
-            for (size_t k = 1; k <= nodes; ++k) { increment_maindesign_node_count(tokens[k]); }
-        }
-    };
-    count_nodes("RLCBVPT");
-    count_nodes("I");
-
-    std::cout << "\nSanity check results:" << std::endl;
-    sanity_check_maindesign();
-    sanity_check_subcircuits();
+    // Besides the instances, the devices of the main netlist
+    for (const auto& [tokens, scope] : expNetlist) {
+        const auto& label = tokens.front();
+        if (std::string("RLCBVPTI").find(label.front()) == std::string::npos || label.find('|') != std::string::npos) { continue; }
+        const size_t nodes = label.front() == 'T' ? 4 : 2;
+        for (size_t k = 1; k <= nodes; ++k) { count(mainNodes_, tokens[k]); }
+    }
+    std::cout << "\nSanity check results:\nmain design:\n";
+    print_counts(mainNodes_);
+    for (const auto& name : sanityCheckSubckts) {
+        const auto found = subcircuitNodes_.find(name);
+        if (found == subcircuitNodes_.end()) { std::cout << "Subcircuit '" << name << "' does not exist. Skip.\n"; continue; }
+        std::cout << "'" << name << "':\n";
+        print_counts(found->second);
+    }
     std::cout << std::endl;
 }
+
+} // namespace josaic::engine

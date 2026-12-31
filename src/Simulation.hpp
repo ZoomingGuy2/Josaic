@@ -111,7 +111,7 @@ struct SimulationOptions {
     bool outputSamplesOnly = false;
 
     // What the program and the library use. The defaults above are for tests of single solvers.
-    static SimulationOptions standard(unsigned threads, bool blocks, bool reference);
+    static SimulationOptions standard(unsigned threads, Engine engine);
 };
 
 struct SimulationStatistics {

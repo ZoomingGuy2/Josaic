@@ -64,7 +64,7 @@ Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& 
     input.accurateDelays = exactDelays;
     input.parse_input(file);
     input.netlist.expand_maindesign(input.parameters);
-    Transient::identify_simulation(input.controls, input.transSim, input.parameters);
+    read_transient(input.controls, input.transSim, input.parameters);
     Matrix matrix;
     matrix.create_matrix(input);
     find_relevant_traces(input, matrix);
@@ -73,13 +73,15 @@ Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& 
     choose(options);
     Simulation simulation(input, matrix, options);
     Run r;
-    r.step = input.transSim.tstep();
+    r.step = input.transSim.tstep;
     r.statistics = simulation.statistics();
     r.steps = simulation.results.storedSteps;
     if (write) {
         input.output_files.clear();
         input.output_files.emplace_back(written);
-        Output output(input, matrix, simulation);
+        Output output;
+        output.write_output(input, matrix, simulation);
+        output.write_files(input);
         std::stringstream text;
         { std::ifstream f(written); text << f.rdbuf(); } // closed again, or Windows would not remove it
         r.output = text.str();

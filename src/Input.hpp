@@ -5,16 +5,13 @@
 
 #include "AnalysisType.hpp"
 #include "CliOptions.hpp"
-#include "Errors.hpp"
-#include "FileOutputType.hpp"
-#include "LineInput.hpp"
-#include "Misc.hpp"
 #include "Netlist.hpp"
-#include "ParameterName.hpp"
+#include "OutputFile.hpp"
 #include "Transient.hpp"
 #include "TypeDefines.hpp"
 
-#include <algorithm>
+#include <cstdint>
+#include <iosfwd>
 #include <optional>
 #include <string>
 #include <vector>
@@ -27,50 +24,48 @@ struct NoiseKinds {
     bool flicker = false; // critical currents drift, with a 1/f spectrum
 };
 
+// A netlist and how to simulate it.
 class Input {
   public:
-    Netlist                                      netlist;
-    Transient                                    transSim;
-    std::optional<double>                        globalTemp;
-    double                                       neB = 1E12;
-    NoiseKinds                                   noiseKinds;
-    std::vector<tokens_t>                        fileLines, controls;
-    std::vector<std::string>                     relevantX;
-    std::unordered_map<ParameterName, Parameter> parameters;
-    std::optional<OutputFile>                    cli_output_file;
-    std::vector<OutputFile>                      output_files;
-    std::optional<std::string>                   fileParentPath;
-    std::vector<std::string>                     inputFiles;
-    AnalysisType                                 argAnal;
-    int64_t                                      argVerb;
-    bool                                         argMin;
-    bool                                         accurateDelays = false;
+    static constexpr double usualBandwidth = 1E12;
 
-    Input(AnalysisType at = AnalysisType::Phase, int64_t verb = 0, bool min = false)
-        : argAnal(at), argVerb(verb), argMin(min) {};
+    Netlist                   netlist;
+    Transient                 transSim;
+    std::optional<double>     globalTemp;
+    double                    neB = usualBandwidth;
+    NoiseKinds                noiseKinds;
+    std::vector<tokens_t>     controls; // without their dot
+    param_map                 parameters;
+    std::optional<OutputFile> cli_output_file;
+    std::vector<OutputFile>   output_files;
+    string_o                  fileParentPath;
+    std::vector<std::string>  inputFiles;
+    AnalysisType              argAnal;
+    int64_t                   argVerb;
+    bool                      argMin;
+    bool                      accurateDelays = false;
 
-    Input(CliOptions& cli_options) {
-        argAnal                    = cli_options.analysis_type;
-        argVerb                    = cli_options.verbose;
-        argMin                     = cli_options.minimal;
-        accurateDelays             = cli_options.accurateDelays;
-        cli_output_file            = cli_options.output_file;
-        netlist.sanityCheck        = cli_options.sanityCheck;
-        netlist.sanityCheckSubckts = cli_options.sanityCheckSubckts;
-    }
+    explicit Input(AnalysisType analysis = AnalysisType::Phase, int64_t verbose = 0, bool minimal = false)
+        : argAnal(analysis), argVerb(verbose), argMin(minimal) {}
+    explicit Input(const CliOptions& options);
 
-    std::vector<tokens_t> read_input(LineInput& input, string_o fileName = std::nullopt);
-    void                  parse_input(string_o fileName = std::nullopt);
+    // A file, or the standard input without one
+    void parse_input(const string_o& fileName = std::nullopt);
     // A netlist that is no file. The files that it names are relative to fileParentPath, or to the current directory.
-    void                  parse_text(const std::string& netlist);
-    void                  syntax_check_controls(std::vector<tokens_t>& controls);
-    void                  ensure_safe_output(const std::string& filename) const;
-    std::optional<uint64_t> run_seed() const { return find_seed_option(); }
+    void parse_text(const std::string& text);
+    void ensure_safe_output(const std::string& filename) const;
+    // Of an .option line. Nothing: a random one
+    std::optional<uint64_t> run_seed() const;
 
   private:
-    void parse_lines(std::vector<tokens_t> fileLines);
     std::vector<std::string> activeIncludes_;
-    std::optional<uint64_t> find_seed_option() const;
+    std::vector<tokens_t>    read_file(const std::string& name);
+    std::vector<tokens_t>    read_lines(std::istream& stream, const string_o& fileName);
+    void                     read_line(std::vector<tokens_t>& lines, tokens_t words, const string_o& fileName);
+    void                     name_output(const tokens_t& words);
+    void                     parse_lines(std::vector<tokens_t> lines);
+    void                     parse_control(tokens_t& line, string_o& subcircuit);
+    void                     open_subcircuit(const tokens_t& line, string_o& subcircuit);
 };
 } // namespace josaic::engine
 

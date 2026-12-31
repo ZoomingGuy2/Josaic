@@ -17,16 +17,6 @@
 namespace josaic::engine {
 namespace {
 
-std::string trimmed(const std::string& s) {
-    const char* blanks = " \t\n\v\f\r";
-    const auto  first  = s.find_first_not_of(blanks);
-    return first == std::string::npos ? "" : s.substr(first, s.find_last_not_of(blanks) - first + 1);
-}
-std::string capitals(std::string s) {
-    for (auto& c : s) { c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); }
-    return s;
-}
-
 // The values between the parentheses.
 struct Values {
     const tokens_t& words;
@@ -36,8 +26,8 @@ struct Values {
     size_t size() const { return words.size(); }
     double at(size_t k) const { return parse_param(words.at(k), input.parameters, subckt); }
     double at(size_t k, double usual) const { return k < size() ? at(k) : usual; }
-    double timestep() const { return input.transSim.tstep(); }
-    double stop() const { return input.transSim.tstop(); }
+    double timestep() const { return input.transSim.tstep; }
+    double stop() const { return input.transSim.tstop; }
     void   expect(size_t least, size_t most, const std::string& waveform, const std::string& definition) const {
         if (size() < least || size() > most) { fail::argument_count(waveform, waveform + definition, std::to_string(size())); }
     }
@@ -212,9 +202,10 @@ const std::map<std::string, Function (*)(const Values&)> waveforms = {
 // "DC 0 SIN(0 1M 5G)" is a waveform, "2*(IB+1U)", "DC SQRT(2)" and "1M (bias)" are constants. What follows a semicolon
 // is meant as a comment.
 SourceDefinition::SourceDefinition(const std::string& definition) {
-    const std::string text = definition.substr(0, definition.find(';')), separators = " \t,", upper = capitals(text);
+    const std::string text = definition.substr(0, definition.find(';')), upper = Misc::upper(text);
+    const char*       separators = " \t,";
     const auto        words = [&](const std::string& from, size_t first, size_t last) { return Misc::tokenize(from.substr(first, last - first), separators); };
-    const auto        joined = [](const tokens_t& list) { return trimmed(Misc::vector_to_string(list)); };
+    const auto        joined = [](const tokens_t& list) { return Misc::trim(Misc::vector_to_string(list)); };
     const auto        inWord = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
     size_t            begin  = upper.find_first_not_of(separators);
     const bool dc = begin != std::string::npos && upper.compare(begin, 2, "DC") == 0 && (begin + 2 == text.size() || !inWord(upper[begin + 2]));
@@ -252,10 +243,10 @@ SourceDefinition::SourceDefinition(const std::string& definition) {
 
 Function parse_function(const std::string& definition, const Input& iObj, const string_o& subckt, const std::string& line) {
     const SourceDefinition source(definition);
-    const auto explained = [&](const std::string& reason) { return reason + "\nLine: " + trimmed(line.empty() ? definition : line); };
+    const auto explained = [&](const std::string& reason) { return reason + "\nLine: " + Misc::trim(line.empty() ? definition : line); };
     if (source.name.empty()) {
         if (source.values.empty()) { fail::source(explained("The source has no value.")); }
-        const auto word = capitals(source.values);
+        const auto word = Misc::upper(source.values);
         if (waveforms.count(word) != 0 && !source.unused.empty()) { fail::source(explained("The values of " + word + " have to be in parentheses.")); }
         const double value = parse_param(source.values, iObj.parameters, subckt);
         if (std::isnan(value)) { fail::source(explained(source.values + " is not a value.")); }

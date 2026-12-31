@@ -32,9 +32,9 @@ std::string number(double x) {
     if (std::fabs(x) >= 1000) { text << std::fixed << std::setprecision(0) << x; } else { text << std::setprecision(3) << x; }
     return text.str();
 }
-double plasma_frequency(const JJ& d) { return std::sqrt(std::fabs(d.model.ic()) / (Constants::SIGMA * d.model.c())); } // in radians per second
+double plasma_frequency(const JJ& d) { return std::sqrt(std::fabs(d.model.ic) / (Constants::SIGMA * d.model.c)); } // in radians per second
 // How many radians a junction with this conductance oscillates before it calms down.
-double quality(const JJ& d, double conductance) { return plasma_frequency(d) * d.model.c() / conductance; }
+double quality(const JJ& d, double conductance) { return plasma_frequency(d) * d.model.c / conductance; }
 constexpr double ringing = 3; // quality above which a junction counts as hardly damped
 
 // How strongly the circuit around a junction damps it. An inductor in the way is no obstacle, but what lies behind two
@@ -68,7 +68,7 @@ class Surroundings {
         for (const auto k : c.of<Resistor>()) { const auto& d = c.get<Resistor>(k); add(d.port.positive, d.port.negative, false, d.value, k); }
         for (const auto k : c.of<JJ>()) { // with a shunt that is part of the model; others only move along
             const auto& d = c.get<JJ>(k);
-            if (d.model.c() > 0 && quality(d, d.leak()) < ringing) { add(d.port.positive, d.port.negative, false, 1 / d.leak(), k); }
+            if (d.model.c > 0 && quality(d, d.leak()) < ringing) { add(d.port.positive, d.port.negative, false, 1 / d.leak(), k); }
         }
         for (const auto k : c.of<TransmissionLine>()) {
             const auto& d = c.get<TransmissionLine>(k);
@@ -127,14 +127,14 @@ std::string Advice::noise(const Components& c, const Input& iObj) {
     }
 
     // ---- bandwidth and time step
-    const double step = iObj.transSim.tstep();
+    const double step = iObj.transSim.tstep;
     std::optional<Surroundings> around;
     struct Worst { size_t count = 0; const JJ* junction = nullptr; double share = 2, f = 0; } free, damped;
     double fastest = 0, slowestLoss = 1e300, highest = 0;
     size_t all = 0;
     for (const auto k : c.of<JJ>()) {
         const auto& d = c.get<JJ>(k);
-        if (!d.temperature || !(*d.temperature > 0) || !(d.model.c() > 0) || d.model.ic() == 0) { continue; }
+        if (!d.temperature || !(*d.temperature > 0) || !(d.model.c > 0) || d.model.ic == 0) { continue; }
         ++all;
         const double interval = Noise::determine_sampling_interval(d.bandwidth, step, kinds.quantum);
         // The inductors of a circuit raise the frequency of a junction, typically by a factor of 1.6.
@@ -149,7 +149,7 @@ std::string Advice::noise(const Components& c, const Input& iObj) {
         // With little damping, all of the noise that matters is at the junction's own frequency, and it builds up over many periods.
         const double Q = quality(d, conductance);
         if (Q > ringing) {
-            const double loss = conductance / (2 * d.model.c()), f = omega / (2 * Constants::PI);
+            const double loss = conductance / (2 * d.model.c), f = omega / (2 * Constants::PI);
             note(free, kept(f, interval) / (1 + numerical_damping(omega, step) / loss), f, 0.93);
             fastest = std::max(fastest, omega);
             slowestLoss = std::min(slowestLoss, loss);
@@ -190,7 +190,7 @@ std::string Advice::noise(const Components& c, const Input& iObj) {
 // Delays are rounded to whole steps. That is harmless for a line of many steps, but it can stretch a chain of short
 // segments a lot. Says so when the lines that are more than 10% off add up to more than a step and more than 0.1 ps.
 std::string Advice::rounded_lines(const Components& components, const Input& iObj) {
-    const double step = iObj.transSim.tstep();
+    const double step = iObj.transSim.tstep;
     const auto rounded = [](double delay, double h) { return std::max(1.0, std::round(delay / h)) * h; };
     const TransmissionLine* worst = nullptr;
     double worstError = 0, total = 0;
@@ -239,7 +239,7 @@ std::string Advice::short_lossy_lines(const Components& components, const Input&
     std::ostringstream text;
     text.imbue(std::locale::classic());
     text << "Lines shorter than 2.5 timesteps have no losses. That leaves out those of " << count << " of " << components.of<TransmissionLine>().size() << " transmission lines.\nThe shortest one, "
-         << label << ", takes " << std::setprecision(4) << shortest * 1e12 << " ps, at a timestep of " << iObj.transSim.tstep() * 1e12 << " ps. The losses of such a line are small, but they add up if many are in series.";
+         << label << ", takes " << std::setprecision(4) << shortest * 1e12 << " ps, at a timestep of " << iObj.transSim.tstep * 1e12 << " ps. The losses of such a line are small, but they add up if many are in series.";
     return text.str();
 }
 
@@ -283,7 +283,7 @@ std::string Advice::unused_words(const Input& iObj) {
             }
             case 'T':
                 words(5, {"Z0=", "TD=", "TEMP=", "NEB="});
-                if (const auto* model = unused.empty() ? nullptr : Model::find_model(unused.substr(0, unused.size() - 1), iObj.netlist.models_new, element.second); model && model->line()) { unused.clear(); }
+                if (!unused.empty() && iObj.netlist.models.find<LineModel>(unused.substr(0, unused.size() - 1), element.second)) { unused.clear(); }
                 used = "Z0=, TD= and a model of type PTL";
                 break;
             default: break;

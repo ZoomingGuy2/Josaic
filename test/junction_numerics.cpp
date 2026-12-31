@@ -40,22 +40,21 @@ static void double_double() {
 
 static void constant_voltage(AnalysisType mode, double voltage, double h, int64_t count) {
     Input input(mode, 0, true);
-    input.transSim.tstep(h);
-    input.transSim.tstop((count + 0.25) * h); // Keep the requested integer count away from a floating boundary.
-    input.transSim.startup(false);
-    Model model;
-    model.modelName("JM");
-    model.rtype(0);
-    model.ic(1e-4);
-    model.rn(10);
-    model.c(1e-13);
-    input.netlist.models_new.emplace_back(model, std::nullopt);
+    input.transSim.tstep = h;
+    input.transSim.tstop = (count + 0.25) * h; // Keep the requested integer count away from a floating boundary.
+    input.transSim.startup = false;
+    JunctionModel model;
+    model.conduction = Conduction::Constant;
+    model.ic = 1e-4;
+    model.rn = 10;
+    model.c = 1e-13;
+    input.netlist.models.add({"JM", std::nullopt, model});
     input.netlist.expNetlist = {{{"V1", "N", "0", "DC", voltage > 0 ? "1m" : "-1m"}, std::nullopt},
                                {{"B1", "N", "0", "JM"}, std::nullopt}};
     Matrix matrix;
     matrix.create_matrix(input);
     Simulation simulation(input, matrix);
-    require(input.transSim.tstep() == h, "A constant-bias reference unexpectedly retried its timestep");
+    require(input.transSim.tstep == h, "A constant-bias reference unexpectedly retried its timestep");
     const auto& jj = matrix.components.nth<JJ>(0);
     const auto& source = matrix.components.nth<VoltageSource>(0);
     const auto& phase = *simulation.results.xVector.at(matrix.nm.at("N"));
@@ -73,7 +72,7 @@ static void constant_voltage(AnalysisType mode, double voltage, double h, int64_
                 && std::isfinite(current[i]) && std::isfinite(supplied[i]), "Non-finite junction reference sample");
         const double expected = voltage * ((i - anchor) * h) / Constants::SIGMA;
         drift = std::max(drift, std::abs((phase[i] - phase[anchor]) - expected));
-        const double expectedCurrent = model.ic() * std::sin(phase[i]) + voltage / model.rn();
+        const double expectedCurrent = model.ic * std::sin(phase[i]) + voltage / model.rn;
         constitutive = std::max(constitutive, std::abs(current[i] - expectedCurrent));
         kcl = std::max(kcl, std::abs(current[i] + supplied[i]));
         verror = std::max(verror, std::abs(volts[i] - voltage));
@@ -92,18 +91,18 @@ static void constant_voltage(AnalysisType mode, double voltage, double h, int64_
 
 static double rsj_current_bias(AnalysisType mode, double h, double bias) {
     Input input(mode, 0, true);
-    input.transSim.tstep(h);
-    input.transSim.tstop(1e-9);
-    input.transSim.startup(false);
-    Model model;
-    model.modelName("JM"); model.rtype(0); model.ic(1e-4); model.rn(10); model.c(0);
-    input.netlist.models_new.emplace_back(model, std::nullopt);
-    input.netlist.expNetlist = {{{"I1", "0", "N", "DC", bias > model.ic() ? "200u" : "50u"}, std::nullopt},
+    input.transSim.tstep = h;
+    input.transSim.tstop = 1e-9;
+    input.transSim.startup = false;
+    JunctionModel model;
+    model.conduction = Conduction::Constant; model.ic = 1e-4; model.rn = 10; model.c = 0;
+    input.netlist.models.add({"JM", std::nullopt, model});
+    input.netlist.expNetlist = {{{"I1", "0", "N", "DC", bias > model.ic ? "200u" : "50u"}, std::nullopt},
                                {{"B1", "N", "0", "JM"}, std::nullopt}};
     Matrix matrix;
     matrix.create_matrix(input);
     Simulation simulation(input, matrix);
-    require(input.transSim.tstep() == h, "RSJ benchmark unexpectedly retried its timestep");
+    require(input.transSim.tstep == h, "RSJ benchmark unexpectedly retried its timestep");
     const auto& jj = matrix.components.nth<JJ>(0);
     const auto& phase = *simulation.results.xVector.at(matrix.nm.at("N"));
     const auto& volts = *simulation.results.xVector.at(jj.variable);
@@ -116,7 +115,7 @@ static double rsj_current_bias(AnalysisType mode, double h, double bias) {
         kcl = std::max(kcl, std::abs(current[i] - bias));
         if (i == 0) { continue; }
         integral[i] = integral[i - 1] + 0.5 * (volts[i - 1] + volts[i]) * h;
-        if (bias > model.ic()) { require(phase[i] > phase[i - 1], "Above-critical RSJ reversed its phase rotation"); }
+        if (bias > model.ic) { require(phase[i] > phase[i - 1], "Above-critical RSJ reversed its phase rotation"); }
         if (phase[i] >= next) {
             const double time = (i - 1 + (next - phase[i - 1]) / (phase[i] - phase[i - 1])) * h;
             if (time > 20e-12) { events.push_back(time); }
@@ -124,8 +123,8 @@ static double rsj_current_bias(AnalysisType mode, double h, double bias) {
         }
     }
     require(kcl < 1e-15, "Current-driven RSJ violates KCL");
-    if (bias < model.ic()) {
-        require(std::abs(phase.back() - std::asin(bias / model.ic())) < 1e-9, "Subcritical RSJ has the wrong equilibrium phase");
+    if (bias < model.ic) {
+        require(std::abs(phase.back() - std::asin(bias / model.ic)) < 1e-9, "Subcritical RSJ has the wrong equilibrium phase");
         require(std::abs(volts.back()) < 1e-12 && events.empty(), "Subcritical RSJ did not settle without full rotations");
         std::cout << int(mode) << ',' << h << ',' << bias << ',' << phase.back() << ',' << volts.back()
                   << ",0,0,0,0," << kcl << ",0,0\n";
@@ -134,7 +133,7 @@ static double rsj_current_bias(AnalysisType mode, double h, double bias) {
     require(events.size() > 800, "Too few complete RSJ rotations for the period/flux measurement");
     // Integrating phi'=R*(Ib-Ic*sin(phi))/sigma over one 2*pi rotation gives
     // this continuous RSJ period. It uses no solver recurrence or trajectory.
-    const double expected = 2 * pi * Constants::SIGMA / (model.rn() * std::sqrt(bias * bias - model.ic() * model.ic()));
+    const double expected = 2 * pi * Constants::SIGMA / (model.rn * std::sqrt(bias * bias - model.ic * model.ic));
     const double period = (events.back() - events.front()) / (events.size() - 1);
     const double periodError = std::abs(period / expected - 1);
     require(periodError < 4 * std::pow(h / expected, 2), "RSJ period exceeds the timestep-squared error allowance");

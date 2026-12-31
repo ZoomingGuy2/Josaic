@@ -94,6 +94,7 @@ add_library(
   src/Parameters.cpp
   src/RelevantTrace.cpp
   src/Rng.cpp
+  src/Run.cpp
   src/Simulation.cpp
   src/Transient.cpp
   src/Tunnel.cpp

@@ -40,7 +40,7 @@ Run run(const char* path,Policy requested,bool nodal,bool symmetric) {
     policy=requested;corrupted=false;
     josaic::engine::Input input(josaic::engine::AnalysisType::Phase,0,true);input.parse_input(path);
     input.netlist.expand_maindesign(input.parameters);
-    josaic::engine::Transient::identify_simulation(input.controls,input.transSim,input.parameters);
+    josaic::engine::read_transient(input.controls, input.transSim, input.parameters);
     josaic::engine::Matrix matrix;matrix.create_matrix(input);josaic::engine::find_relevant_traces(input,matrix);
     josaic::engine::SimulationOptions options;options.parallelBlocks=false;options.maxWorkers=1;
     options.condenseNodes=nodal;options.symmetricSolve=symmetric;

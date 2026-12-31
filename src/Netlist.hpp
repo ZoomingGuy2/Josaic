@@ -7,82 +7,49 @@
 #include "Parameters.hpp"
 #include "TypeDefines.hpp"
 
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
-typedef std::unordered_map<std::string, std::string> s_map;
-
 namespace josaic::engine {
-struct pair_hash {
-    template <class T1, class T2> std::size_t operator()(const std::pair<T1, T2>& p) const noexcept {
-        std::size_t h1 = std::hash<T1>{}(p.first);
-        std::size_t h2 = std::hash<T2>{}(p.second);
-        return h1 ^ (h2 << 1);
-    }
+
+struct Subcircuit {
+    tokens_t              io;
+    std::vector<tokens_t> lines;
 };
 
-class Subcircuit {
-  public:
-    tokens_t                                   io;
-    s_map                                      pinAliases;
-    std::vector<std::pair<tokens_t, string_o>> lines;
-    tokens_t                                   subckts;
-    int64_t                                    jjCount, compCount, subcktCounter;
-    bool                                       containsSubckt;
-    Subcircuit()
-        : jjCount(0), compCount(0), subcktCounter(0), containsSubckt(false) {
-
-          };
-};
-
-class Input;
+// How often each node is used, for the option -s.
+using NodeCounts = std::unordered_map<std::string, int>;
 
 class Netlist {
-  private:
-    void id_io_subc_label(const tokens_t&                                    lineTokens,
-                          tokens_t&                                          io,
-                          s_map&                                             params,
-                          std::string&                                       subcktName,
-                          std::string&                                       label,
-                          const std::unordered_map<std::string, Subcircuit>& subcircuits);
-    void expand_line(tokens_t& line, const tokens_t& formal, const tokens_t& actual,
-                     const std::string& label, const string_o& scope,const detail::ModelIndex& modelIndex);
-    void insert_parameter(tokens_t& t, s_map& params);
-    void expand_design(param_map& parameters, bool scoped, const Netlist& source);
-
-    std::unordered_map<std::string, std::unordered_map<std::string, int32_t>> subcktNodeCounts;
-    std::unordered_map<std::string, int32_t>                                  mainNodeCounts;
-    void increment_maindesign_node_count(std::string node);
-    void increment_subcircuit_node_count(std::string subcktName, std::string node);
-    void sanity_check_maindesign();
-    void sanity_check_subcircuits();
+    std::unordered_map<std::string, NodeCounts> subcircuitNodes_;
+    NodeCounts                                  mainNodes_;
 
   public:
-    std::unordered_map<std::pair<std::string, string_o>, tokens_t, pair_hash> models;
-    std::vector<std::pair<Model, string_o>>                                   models_new;
-    std::unordered_map<std::string, Subcircuit>                               subcircuits;
-    std::unordered_map<std::string, int64_t>                                  subcktLookup;
-    std::vector<tokens_t>                                                     maindesign;
-    bool                                                                      sanityCheck = false;
-    s_map                                                                     nodeAliases;
-    std::unordered_set<std::string>                                           sanityCheckSubckts;
-    tokens_t                                                                  subckts;
-    std::vector<std::pair<tokens_t, string_o>>                                expNetlist;
-    int64_t maindesignLines = 0;
-    int64_t jjCount, compCount, subcktCounter, nestedSubcktCount, subcktTotal = 0;
-    bool    containsSubckt, argMin = false;
-    Netlist() : jjCount(0), compCount(0), subcktCounter(0), nestedSubcktCount(0), containsSubckt(false) {};
-    void expand_subcircuits();
-    void expand_maindesign();
+    // As read
+    std::vector<tokens_t>                                   maindesign;
+    std::unordered_map<std::string, Subcircuit>             subcircuits;
+    std::map<std::pair<std::string, string_o>, tokens_t>    modelLines; // by name and subcircuit
+    bool                                                    sanityCheck = false;
+    std::unordered_set<std::string>                         sanityCheckSubckts;
+    // One line per device, with the scope of its parameters
+    std::vector<std::pair<tokens_t, string_o>>              expNetlist;
+    Models                                                  models;
+    std::unordered_map<std::string, std::string>            nodeAliases; // nodes of an instance that are pins
+    size_t                                                  maindesignLines = 0, subcktTotal = 0;
+
+    // Checks the instances in all subcircuits.
+    void check_subcircuits();
     void expand_maindesign(param_map& parameters);
     // Expand a previously checked circuit into this run's private storage.
     void expand_from(const Netlist& source, param_map& parameters);
     void sanity_check();
-    // After a CLI build has materialized components and output traces, the
-    // original subcircuit definitions are cold. Keep only the expanded lines,
-    // model table and node aliases needed by timestep retries and trace lookup.
+    // Once there are devices and traces, only a retry with a smaller timestep needs the netlist: first of all not the lines
+    // as they were read, and then neither what they became.
+    void take_expansion(Netlist&& other);
     void release_layout();
     void release_retry_data();
 };

@@ -21,7 +21,7 @@ namespace {
 
 // Every line must take at least one step.
 void fit_step_to_lines(Input& iObj) {
-    double step = iObj.transSim.tstep();
+    double step = iObj.transSim.tstep;
     for (const auto& [tokens, subcircuit] : iObj.netlist.expNetlist) {
         if (tokens.front().front() != 'T') { continue; }
         double delay = 0;
@@ -32,8 +32,8 @@ void fit_step_to_lines(Input& iObj) {
         }
         while (std::isfinite(delay) && delay > 0 && std::round(delay / step) < 1) { step /= 2; }
     }
-    if (step == iObj.transSim.tstep()) { return; }
-    iObj.transSim.tstep(step);
+    if (step == iObj.transSim.tstep) { return; }
+    iObj.transSim.tstep = step;
     (void)iObj.transSim.simsize();
 }
 
@@ -85,8 +85,8 @@ void Matrix::start_over() {
 void Matrix::number_nodes(Input& iObj) {
     nm.reserve(iObj.netlist.expNetlist.size() * 2);
     for (auto& element : iObj.netlist.expNetlist) {
-        expand_inline_parameters(element, iObj.parameters);
-        const auto& tokens = element.first;
+        auto& tokens = element.first;
+        expand_inline_parameters(tokens, element.second, iObj.parameters);
         const char  type   = tokens.at(0).at(0);
         if (type == 'K') { continue; }
         const size_t nodes = std::string("EFGHT").find(type) == std::string::npos ? 2 : 4;

@@ -27,9 +27,9 @@
 namespace {
 josaic::engine::Input input() {
     josaic::engine::Input result(josaic::engine::AnalysisType::Voltage, 0, true);
-    result.transSim.tstep(1e-12);
-    result.transSim.tstop(5e-12);
-    result.transSim.startup(false);
+    result.transSim.tstep = 1e-12;
+    result.transSim.tstop = 5e-12;
+    result.transSim.startup = false;
     return result;
 }
 
@@ -144,7 +144,7 @@ void progress_worker_lifetime() {
 void missing_model() {
     auto run = input();
     run.controls = {{"IV", "MISSING", "100U", "unused-iv-output.csv"}};
-    must_throw([&] { josaic::engine::IV iv(run); }, "requested model was not found");
+    must_throw([&] { josaic::engine::write_iv_curves(run); }, "requested model was not found");
 }
 
 void singular_matrix() {
@@ -178,8 +178,8 @@ void invalid_matrix() {
 
 void result_storage_limit() {
     auto run = input();
-    run.transSim.tstep(1);
-    run.transSim.tstop(8e18);
+    run.transSim.tstep = 1;
+    run.transSim.tstop = 8e18;
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                              {{"R1", "N", "0", "1K"}, std::nullopt}};
     josaic::engine::Matrix matrix;
@@ -190,8 +190,7 @@ void result_storage_limit() {
 }
 
 void cli_values() {
-    const char* argv[] = {"josaic", "--minimal=1", "--analysis=0", "--verbose=2", "example.cir"};
-    auto options = josaic::engine::CliOptions::parse(5, argv);
+    const auto options = josaic::engine::CliOptions::parse({"josaic", "--minimal=1", "--analysis=0", "--verbose=2", "example.cir"});
     if (!options.minimal || options.analysis_type != josaic::engine::AnalysisType::Voltage || options.verbose != 2
         || options.cir_file_name.value_or("") != "example.cir") {
         throw std::runtime_error("CLI long-option values were lost");
@@ -202,64 +201,60 @@ void invalid_transient() {
     for (double step : {0.0, -1.0, std::numeric_limits<double>::infinity(),
                         std::numeric_limits<double>::quiet_NaN()}) {
         auto run = input();
-        run.transSim.tstep(step);
+        run.transSim.tstep = step;
         must_throw([&] { volatile auto count = run.transSim.simsize(); (void)count; }, "Invalid transient analysis");
     }
     for (double stop : {0.0, -1.0, std::numeric_limits<double>::infinity(),
                         std::numeric_limits<double>::quiet_NaN(), 1e200}) {
         auto run = input();
-        run.transSim.tstop(stop);
+        run.transSim.tstop = stop;
         must_throw([&] { volatile auto count = run.transSim.simsize(); (void)count; }, "Invalid transient analysis");
     }
     auto run = input();
-    run.transSim.prstart(4.9e-12);
+    run.transSim.prstart = 4.9e-12;
     must_throw([&] { run.transSim.validate_output(); }, "Print start is after the last simulation sample");
-    run.transSim.prstart(0.0);
-    run.transSim.prstep(0.0);
+    run.transSim.prstart = 0.0;
+    run.transSim.prstep = 0.0;
     must_throw([&] { run.transSim.validate_output(); }, "Print step");
     run.netlist.expNetlist = {{{"R1", "N", "0", "1K"}, std::nullopt}};
-    run.transSim.tstep(0.0);
+    run.transSim.tstep = 0.0;
     josaic::engine::Matrix matrix;
     must_throw([&] { matrix.create_matrix(run); }, "Invalid transient analysis");
 }
 
 void capacitor_ic_requires_dst() {
     auto run = input();
-    run.transSim.startup(true);
+    run.transSim.startup = true;
     run.netlist.expNetlist = {{{"R1", "N", "0", "10"}, std::nullopt},
                              {{"C1", "N", "0", "1P", "IC=1M"}, std::nullopt}};
     must_throw([&] { josaic::engine::Matrix matrix; matrix.create_matrix(run); }, "capacitor IC requires .TRAN ... DST");
 }
 
 void invalid_models() {
-    const auto rejects = [](josaic::engine::Model model, const std::string& diagnostic, const josaic::engine::tokens_t& attributes = {}) {
+    const auto rejects = [](const josaic::engine::JunctionModel& model, const std::string& diagnostic, const josaic::engine::tokens_t& attributes = {}) {
         auto run = input();
-        model.modelName("JM");
-        run.netlist.models_new.emplace_back(model, std::nullopt);
+        run.netlist.models.add({"JM", std::nullopt, model});
         josaic::engine::tokens_t junction{"B1", "N", "0", "JM"};
         junction.insert(junction.end(), attributes.begin(), attributes.end());
         run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "0"}, std::nullopt}, {junction, std::nullopt}};
         must_throw([&] { josaic::engine::Matrix matrix; matrix.create_matrix(run); }, diagnostic);
     };
-    josaic::engine::Model model;
-    model.rtype(3); rejects(model, "RTYPE");
-    model = {}; model.d(2); rejects(model, "D must");
-    model = {}; model.c(-1e-12); rejects(model, "CAP");
-    model = {}; model.rn(std::numeric_limits<double>::infinity()); rejects(model, "RN");
-    model = {}; model.cpr({std::numeric_limits<double>::quiet_NaN()}); rejects(model, "CPR");
+    josaic::engine::JunctionModel model;
+    model.d = 2; rejects(model, "D must");
+    model = {}; model.c = -1e-12; rejects(model, "CAP");
+    model = {}; model.rn = std::numeric_limits<double>::infinity(); rejects(model, "RN");
+    model = {}; model.cpr = {std::numeric_limits<double>::quiet_NaN()}; rejects(model, "CPR");
     model = {}; rejects(model, "AREA", {"AREA=0"});
-    model = {}; model.ic(0); rejects(model, "IC override", {"IC=1U"});
-    model = {}; model.ic(1e308); rejects(model, "IC must be finite", {"AREA=1E308"});
+    model = {}; model.ic = 0; rejects(model, "IC override", {"IC=1U"});
+    model = {}; model.ic = 1e308; rejects(model, "IC must be finite", {"AREA=1E308"});
 }
 
 void beta_c_models() {
     const auto parse = [](const std::string& fields) {
-        josaic::engine::vector_pair_t<josaic::engine::Model, josaic::engine::string_o> models;
-        josaic::engine::Model::parse_model({{".MODEL", "JM", "JJ(" + fields + ")"}, std::nullopt}, models, {});
-        return models.front().first;
+        return std::get<josaic::engine::JunctionModel>(josaic::engine::parse_model({".MODEL", "JM", "JJ(" + fields + ")"}, std::nullopt, {}).kind);
     };
-    const auto check_resistance = [](const josaic::engine::Model& model, double expected) {
-        if (!std::isfinite(model.rn()) || std::abs(model.rn() / expected - 1) > 1e-12) {
+    const auto check_resistance = [](const josaic::engine::JunctionModel& model, double expected) {
+        if (!std::isfinite(model.rn) || std::abs(model.rn / expected - 1) > 1e-12) {
             throw std::runtime_error("BETA_C produced the wrong resistance");
         }
     };
@@ -277,10 +272,8 @@ void beta_c_models() {
     josaic::engine::param_map params;
     josaic::engine::create_parameter({".PARAM", "BETA=2", "CRIT=1U", "CAPVAL=0.1P"}, params, "CELL");
     josaic::engine::parse_parameters(params);
-    josaic::engine::vector_pair_t<josaic::engine::Model, josaic::engine::string_o> models;
-    josaic::engine::Model::parse_model({{".MODEL", "JM", "JJ(RTYPE=0 IC=CRIT CAP=CAPVAL BETA_C={BETA/2})"}, "CELL"},
-                             models, params);
-    check_resistance(models.front().first, expected);
+    const auto scoped = josaic::engine::parse_model({".MODEL", "JM", "JJ(RTYPE=0 IC=CRIT CAP=CAPVAL BETA_C={BETA/2})"}, "CELL", params);
+    check_resistance(std::get<josaic::engine::JunctionModel>(scoped.kind), expected);
 
     const auto rejects = [&](const std::string& fields, const std::string& diagnostic) {
         must_throw([&] { parse(fields); }, diagnostic);
@@ -374,7 +367,9 @@ void output_in_another_number_format() {
                 std::locale::global(changed ? other : usual);
                 std::cout.imbue(changed ? other : usual);
                 std::cout.rdbuf(shown.rdbuf());
-                josaic::engine::Output output(run, matrix, simulation);
+                josaic::engine::Output output;
+                output.write_output(run, matrix, simulation);
+                output.write_files(run);
             }
             std::istringstream printed(shown.str());
             std::ifstream file(name);
@@ -397,7 +392,7 @@ void output_in_another_number_format() {
 void default_phase_history_for_postprocessing() {
     auto run = input();
     run.argAnal = josaic::engine::AnalysisType::Phase;
-    run.transSim.startup(true);
+    run.transSim.startup = true;
     run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                              {{"R1", "N", "0", "10"}, std::nullopt}};
     josaic::engine::Matrix matrix;
@@ -405,7 +400,8 @@ void default_phase_history_for_postprocessing() {
     josaic::engine::Simulation simulation(run, matrix);
     run.controls = {{"PRINT", "V(N)"}};
     josaic::engine::find_relevant_traces(run, matrix);
-    josaic::engine::Output output(run, matrix, simulation);
+    josaic::engine::Output output;
+    output.write_output(run, matrix, simulation);
     for (double voltage : output.traces.at(1).data_) {
         if (std::abs(voltage - 1.0) > 1e-10) {
             throw std::runtime_error("Default results lost the phase history required for postprocessing");
@@ -413,26 +409,16 @@ void default_phase_history_for_postprocessing() {
     }
 }
 
-void scoped_and_legacy_expansion() {
-    for (bool scoped : {false, true}) {
+void scoped_expansion() {
+    {
         auto run = input();
-        run.netlist.argMin = true;
-        run.netlist.maindesign = {{"X1", "CELL", "N", "0"}, {"I1", "0", "N", "DC", "1"}};
+        run.netlist.maindesign = {{"X1", "CELL", "N", "0", "RES={RES*2}"}, {"I1", "0", "N", "DC", "1"}};
         auto& cell = run.netlist.subcircuits["CELL"];
         cell.io = {"IN", "RET"};
-        cell.lines = {{{"R1", "IN", "RET", "RES"}, "CELL"}};
-        josaic::engine::create_parameter({".PARAM", scoped ? "RES=5" : "RES=12"}, run.parameters, "CELL");
-        if (scoped) {
-            josaic::engine::create_parameter({".PARAM", "RES=6"}, run.parameters);
-            run.netlist.maindesign[0].push_back("RES={RES*2}");
-            run.netlist.expand_maindesign(run.parameters);
-            josaic::engine::update_parameters(run.parameters);
-        }
-        else {
-            josaic::engine::parse_parameters(run.parameters);
-            run.netlist.expand_subcircuits();
-            run.netlist.expand_maindesign();
-        }
+        cell.lines = {{"R1", "IN", "RET", "RES"}};
+        josaic::engine::create_parameter({".PARAM", "RES=5"}, run.parameters, "CELL");
+        josaic::engine::create_parameter({".PARAM", "RES=6"}, run.parameters);
+        run.netlist.expand_maindesign(run.parameters);
         josaic::engine::Matrix matrix;
         matrix.create_matrix(run);
         if (std::abs(matrix.components.nth<josaic::engine::Resistor>(0).value - 12) > 1e-11) {
@@ -440,17 +426,16 @@ void scoped_and_legacy_expansion() {
         }
     }
     auto run = input();
-    run.netlist.argMin = true;
     run.netlist.maindesign = {{"X1", "CELL", "N", "0"}, {"I1", "0", "N", "DC", "1"}};
     auto& cell = run.netlist.subcircuits["CELL"];
     cell.io = {"IN", "RET"};
-    cell.lines = {{{"R1", "IN", "RET", "RES"}, "CELL"}};
+    cell.lines = {{"R1", "IN", "RET", "RES"}};
     josaic::engine::create_parameter({".PARAM", "RES=UNKNOWN"}, run.parameters, "CELL");
     must_throw([&] { run.netlist.expand_maindesign(run.parameters); }, "RES |X1");
 }
 void function_deep_copy() {
     auto run = input();
-    run.transSim.tstop(100e-12);
+    run.transSim.tstop = 100e-12;
     josaic::engine::Function original;
     original = josaic::engine::parse_function("PNOISE(1 1 0 1p 100p 8)", run, std::nullopt);
     josaic::engine::Function copied(original);
@@ -513,7 +498,7 @@ int main(int argc, char** argv) {
             if (selected == "all" || selected == "transient") { capacitor_ic_requires_dst(); }
             if (selected == "all" || selected == "model") { invalid_models(); }
             if (selected == "all" || selected == "source") { unrequested_source_history(); }
-            if (selected == "all" || selected == "parameters") { scoped_and_legacy_expansion(); }
+            if (selected == "all" || selected == "parameters") { scoped_expansion(); }
             if (selected == "all" || selected == "phase") { default_phase_history_for_postprocessing(); }
             valid_simulation();
         }

@@ -56,7 +56,7 @@ void josaic::engine::Noise::determine_global_temperature(Input& iObj) {
 
 void josaic::engine::Noise::determine_noise_effective_bandwidth(Input& iObj) {
     // Quantum noise grows with frequency, so it needs more room than thermal noise unless the netlist says otherwise.
-    if (iObj.noiseKinds.quantum && iObj.neB == Input().neB) { iObj.neB = 5e12; }
+    if (iObj.noiseKinds.quantum && iObj.neB == Input::usualBandwidth) { iObj.neB = 5e12; }
     for (auto& i : iObj.controls) {
         if (i.front() == "NEB") {
             iObj.neB = parse_param(i.back(), iObj.parameters);

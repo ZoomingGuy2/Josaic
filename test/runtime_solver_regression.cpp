@@ -52,7 +52,7 @@ josaic::engine::Results run(const std::string& file, josaic::engine::AnalysisTyp
     josaic::engine::Input input(mode, 0, true);
     input.parse_input(file);
     input.netlist.expand_maindesign(input.parameters);
-    josaic::engine::Transient::identify_simulation(input.controls, input.transSim, input.parameters);
+    josaic::engine::read_transient(input.controls, input.transSim, input.parameters);
     josaic::engine::Matrix matrix;
     matrix.create_matrix(input);
     josaic::engine::find_relevant_traces(input, matrix);

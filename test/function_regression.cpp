@@ -22,8 +22,8 @@ int main() {
     const auto file = std::filesystem::current_path() / "function-regression-wave.dat";
     const auto name = file.filename().string();
     Input input(AnalysisType::Voltage, 0, true);
-    input.transSim.tstep(0.25);
-    input.transSim.tstop(12.0);
+    input.transSim.tstep = 0.25;
+    input.transSim.tstop = 12.0;
     input.fileParentPath = file.parent_path().string();
     auto write = [&](const std::string& values) { std::ofstream(file) << values << '\n'; };
     int failures = 0;
@@ -88,7 +88,7 @@ int main() {
     check("natural cubic in physical time units", [&] {
         write("0 1 0");
         Input physical = input;
-        physical.transSim.tstep(0.25e-12);
+        physical.transSim.tstep = 0.25e-12;
         Function source;
         source = parse_function("CUS(" + name + " 1E-12 1 2 2.5E-12)", physical, std::nullopt);
         // Natural cubic through (0,0),(1,1),(2,0): 1.5*x-0.5*x^3
@@ -98,7 +98,7 @@ int main() {
     });
     check("sample timing independent of simulation step", [&] {
         Input coarse = input;
-        coarse.transSim.tstep(2.0);
+        coarse.transSim.tstep = 2.0;
         Function source;
         source = parse_function("CUS(" + name + " 1 1 0)", coarse, std::nullopt);
         near(source.value(1.5), 3.0, "requested sample interval must not be stretched");
@@ -153,9 +153,9 @@ int main() {
     check("scoped expression with global fallback", [&] {
         param_map parameters;
         Parameter local, global, other;
-        local.set_value(2.0);
-        global.set_value(10.0);
-        other.set_value(3.0);
+        local.value = 2.0;
+        global.value = 10.0;
+        other.value = 3.0;
         parameters[ParameterName("R", "CELL")] = local;
         parameters[ParameterName("R", std::nullopt)] = global;
         parameters[ParameterName("G", std::nullopt)] = other;
@@ -169,7 +169,7 @@ int main() {
         parse_parameters(parameters);
         parse_parameters(parameters); // Previously failed when values were already present.
         near(parse_param("DERIVED", parameters), 6, "resolved parameters are reusable");
-        parameters.at(ParameterName("BASE", std::nullopt)).set_expression("4");
+        parameters.at(ParameterName("BASE", std::nullopt)).expression = "4";
         update_parameters(parameters);
         near(parse_param("DERIVED", parameters), 12, "recompute dependent values after update");
         create_parameter({".PARAM", "BASE=5"}, parameters);

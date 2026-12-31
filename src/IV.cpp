@@ -1,12 +1,13 @@
-// Copyright (c) 2021 Johannes Delport
+// Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-
 #include "IV.hpp"
-#include "FileNames.hpp"
 
 #include "Errors.hpp"
+#include "FileNames.hpp"
+#include "Matrix.hpp"
 #include "Misc.hpp"
 #include "Parameters.hpp"
+#include "Simulation.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,216 +15,145 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <sstream>
 
-using namespace josaic::engine;
+namespace josaic::engine {
+namespace {
 
-IV::IV(const Input& iObj) {
-    for (const auto& i : iObj.controls) {
-        if (i.front() == "IV" || i.front() == ".IV") { setup_iv(i, iObj); }
+struct Request {
+    std::string model;
+    string_o    subcircuit;
+    double      largest = 0, step = 25E-7; // currents
+    double      tstep = 0.05E-12, tstop = 500E-12;
+    double_o    tstart, gate;
+};
+
+Request read_request(const tokens_t& line, const Input& input) {
+    const auto text = [&] { return Misc::vector_to_string(line); };
+    if (line.size() < 4) { fail::iv(text()); }
+    const auto name = Misc::tokenize(line[1], ".|");
+    Request    r;
+    r.model = name.at(0);
+    if (name.size() > 1) { r.subcircuit = name[1]; }
+    if (input.netlist.modelLines.count({r.model, r.subcircuit}) == 0) {
+        fail::with("Controls", "The requested model was not found.\n" + r.model + (r.subcircuit ? "|" + *r.subcircuit : "") + "\nPlease ensure the model exists in the netlist.\n");
     }
+    r.largest = parse_param(line[2], input.parameters);
+    if (!std::isfinite(r.largest) || r.largest <= 0.0) { fail::iv("IV Imax must be > 0: " + text()); }
+    const std::map<std::string, std::function<void(double)>> options = {
+        {"GTJJ", [&](double x) { r.gate = x; }},   {"STEP", [&](double x) { r.step = x; }},   {"ISTEP", [&](double x) { r.step = x; }},
+        {"TSTEP", [&](double x) { r.tstep = x; }}, {"TSTOP", [&](double x) { r.tstop = x; }}, {"TSTART", [&](double x) { r.tstart = x; }}};
+    for (size_t k = 4; k < line.size(); ++k) {
+        const auto equals = line[k].find('=');
+        const auto option = options.find(line[k].substr(0, equals));
+        if (equals == std::string::npos || option == options.end()) { fail::iv("Unknown IV option: " + line[k]); }
+        option->second(parse_param(line[k].substr(equals + 1), input.parameters));
+    }
+    if (r.gate && !std::isfinite(*r.gate)) { fail::iv("GTJJ must be a finite voltage"); }
+    if (!std::isfinite(r.step) || r.step <= 0.0) { fail::iv("IV STEP must be > 0: " + text()); }
+    return r;
 }
 
-void IV::setup_iv(const tokens_t& i, const Input& iObj) {
-    std::string file;
-    auto        curve = calculate(i, iObj, &file);
-    write_iv(curve.points, file);
-}
-
-IV::Curve IV::calculate(const tokens_t& i, const Input& iObj, std::string* file) {
-    if (i.size() < 4) { fail::iv(Misc::vector_to_string(i)); }
-    // Model can be part of a subcircuit so find subcircuit and model name
-    tokens_t t     = Misc::tokenize(i.at(1), ".|");
-    auto&    model = t.at(0);
-    string_o subc;
-    if (t.size() > 1) { subc = t.at(1); }
-    // Check to see if model exists
-    if (iObj.netlist.models.count(std::make_pair(model, subc)) == 0) {
-        fail::with("Controls", "The requested model was not found.\n" + (model + ((subc) ? "|" + subc.value() : "")) + "\nPlease ensure the model exists in the netlist.\n");
-    }
-    // Determine the maximum current to which to draw the IV curve
-    double maxC = parse_param(i.at(2), iObj.parameters);
-    if (!std::isfinite(maxC) || maxC <= 0.0) {
-        fail::iv("IV Imax must be > 0: " + Misc::vector_to_string(i));
-    }
-    std::optional<double> gtjj;
-    std::optional<double> step;
-    double tstep = 0.05E-12;
-    double tstop = 500E-12;
-    std::optional<double> tstart;
-
-    for (size_t k = 4; k < i.size(); ++k) {
-        const std::string& opt = i.at(k);
-
-        if (opt.rfind("GTJJ=", 0) == 0) {
-            gtjj = parse_param(opt.substr(5), iObj.parameters);
-        } else if (opt.rfind("STEP=", 0) == 0) {
-            step = parse_param(opt.substr(5), iObj.parameters);
-        } else if (opt.rfind("ISTEP=", 0) == 0) {
-            step = parse_param(opt.substr(6), iObj.parameters);
-        } else if (opt.rfind("TSTEP=", 0) == 0) {
-            tstep = parse_param(opt.substr(6), iObj.parameters);
-        } else if (opt.rfind("TSTOP=", 0) == 0) {
-            tstop = parse_param(opt.substr(6), iObj.parameters);
-        } else if (opt.rfind("TSTART=", 0) == 0) {
-            tstart = parse_param(opt.substr(7), iObj.parameters);
-        } else {
-            fail::iv("Unknown IV option: " + opt);
-        }
-    }
-
-    if (gtjj && !std::isfinite(gtjj.value())) {
-        fail::iv("GTJJ must be a finite voltage");
-    }
-    double currentIncrement = step.value_or(25E-7); // default 2.5e-6 A
-    if (!std::isfinite(currentIncrement) || currentIncrement <= 0.0) {
-        fail::iv("IV STEP must be > 0: " + Misc::vector_to_string(i));
-    }
-    // Bare IV output names are relative to the main input file.
-    auto path = FileNames::path(i.at(3));
-    if (!path.has_parent_path() && iObj.fileParentPath) {
-        path = FileNames::path(iObj.fileParentPath.value()) / path;
-    }
-    if (file) {
-        *file = FileNames::text(path);
-        iObj.ensure_safe_output(*file);
-    }
-    // Create an input object for this simulation
-    Input ivInp = iObj;
-    ivInp.controls = {{"PRINT", "V(B01)"}};
+// One junction with a current source, last in the netlist. set_bias() gives it its values.
+Input test_circuit(const Request& r, const Input& input) {
+    Input  test  = input;
+    double start = r.tstart.value_or(r.tstop / 2);
+    test.controls = {{"PRINT", "V(B01)"}};
     // A type-level model IV uses that definition's defaults, independently of
     // any instantiated copies and their overrides. Resolve only this scope.
-    std::vector<ParameterName> defaultNames;
-    if (subc) {
-        for (const auto& parameter : ivInp.parameters) {
-            if (parameter.first.subcircuit() == subc) { defaultNames.push_back(parameter.first); }
+    if (r.subcircuit) {
+        std::vector<ParameterName> defaults;
+        for (const auto& parameter : test.parameters) {
+            if (parameter.first.scope == r.subcircuit) { defaults.push_back(parameter.first); }
         }
-        parse_parameters(ivInp.parameters, defaultNames);
+        parse_parameters(test.parameters, defaults);
     }
-    if (!Model::find_model(model, ivInp.netlist.models_new, subc) || subc) {
-        Model::parse_model({ivInp.netlist.models.at({model, subc}), subc},
-                           ivInp.netlist.models_new, ivInp.parameters);
+    test.netlist.models.add(parse_model(test.netlist.modelLines.at({r.model, r.subcircuit}), r.subcircuit, test.parameters));
+    tokens_t junction = {"B01", "1", "0", r.model, "AREA=1"};
+    if (r.gate) { junction.emplace_back("GC=GTVG"); }
+    test.netlist.expNetlist = {{junction, r.subcircuit}};
+    if (r.gate) {
+        std::ostringstream gate;
+        gate << std::scientific << std::uppercase << *r.gate;
+        test.netlist.expNetlist.push_back({{"VGTC", "GTVG", "0", "DC", gate.str()}, std::nullopt});
     }
-
-    if (gtjj) {
-        tokens_t          jj = {"B01", "1", "0", model, "AREA=1", "GC=GTVG"};
-        // tokens_t ib = {"IB01", "0", "1", "DC", "2.5U"};
-        tokens_t          ib = {"IB01", "0", "1", "PWL(0", "0", "10P", "0", "50P", "2.5U)"};
-        std::stringstream gtjj_value;
-        gtjj_value << std::scientific << std::uppercase << gtjj.value();
-        tokens_t vgc = {"VGTC", "GTVG", "0", "DC", gtjj_value.str()};
-        ivInp.netlist.expNetlist
-                = {std::make_pair(jj, subc), std::make_pair(vgc, std::nullopt), std::make_pair(ib, std::nullopt)};
-    } else {
-        tokens_t jj              = {"B01", "1", "0", model, "AREA=1"};
-        // tokens_t ib = {"IB01", "0", "1", "DC", "2.5U"};
-        tokens_t ib              = {"IB01", "0", "1", "PWL(0", "0", "10P", "0", "50P", "2.5U)"};
-        ivInp.netlist.expNetlist = {std::make_pair(jj, subc), std::make_pair(ib, std::nullopt)};
-    }
-    const double averageStart = tstart.value_or(tstop / 2);
-    if (!std::isfinite(tstep) || tstep <= 0 || !std::isfinite(tstop)
-        || !std::isfinite(averageStart) || averageStart < 50E-12 || averageStart >= tstop) {
+    test.netlist.expNetlist.push_back({{"IB01", "0", "1", "PWL(0", "0", "10P", "0", "50P", "0)"}, std::nullopt});
+    if (!std::isfinite(r.tstep) || r.tstep <= 0 || !std::isfinite(r.tstop) || !std::isfinite(start) || start < 50E-12 || start >= r.tstop) {
         fail::iv("IV timing requires finite TSTEP > 0 and TSTOP > TSTART >= 50ps");
     }
-    ivInp.transSim.tstep(tstep);
-    ivInp.transSim.tstop(tstop);
-    ivInp.transSim.prstart(averageStart);
-    ivInp.transSim.prstep(tstep);
-    ivInp.transSim.prfirwindow(0);
-    ivInp.transSim.validate_output();
-    if (ivInp.argVerb) {
-        std::cout << "Model IV " << model << ": requested timestep (s): " << Misc::precise_to_string(tstep)
-                  << "; stop (s): " << Misc::precise_to_string(tstop)
-                  << "; average start (s): " << Misc::precise_to_string(averageStart) << "\n";
+    const bool startup = input.transSim.startup;
+    test.transSim = {r.tstep, r.tstop, start, r.tstep, 0, startup};
+    test.transSim.validate_output();
+    if (test.argVerb != 0) {
+        std::cout << "Model IV " << r.model << ": requested timestep (s): " << Misc::precise_to_string(r.tstep)
+                  << "; stop (s): " << Misc::precise_to_string(r.tstop) << "; average start (s): " << Misc::precise_to_string(start) << "\n";
     }
-    ivInp.argMin  = true;
-    return {i.at(1), generate_iv(maxC, currentIncrement, ivInp)};
+    test.argMin = true;
+    return test;
 }
 
-std::vector<std::pair<double, double>> IV::generate_iv(double maxC, double currentIncrement, Input ivInp) {
-    std::vector<std::pair<double, double>> iv_data;
-    double                                 currentCurr = 0.0;
-    Matrix                                 ivMat;
-    const auto set_bias = [&](double initial, double target) {
-        // Each point starts from the same zero state with its specified ramp.
-        // Input also remains the source of truth for timestep reconstruction.
-        auto& bias = ivInp.netlist.expNetlist.back().first;
-        bias.at(6) = Misc::precise_to_string(initial);
-        bias.at(8) = Misc::precise_to_string(target) + ")";
-        ivMat = Matrix{};
-        ivMat.create_matrix(ivInp);
-        find_relevant_traces(ivInp, ivMat);
+// The average voltage once the current has gone from one value to the other. Every point starts from zero.
+double voltage_at(Input& test, double from, double to) {
+    auto& bias = test.netlist.expNetlist.back().first;
+    bias.at(6) = Misc::precise_to_string(from);
+    bias.at(8) = Misc::precise_to_string(to) + ")";
+    Matrix matrix;
+    matrix.create_matrix(test);
+    find_relevant_traces(test, matrix);
+    const auto       variable = static_cast<size_t>(matrix.components.nth<JJ>(0).variable);
+    const Simulation simulation(test, matrix);
+    const auto&      times    = simulation.results.timeAxis;
+    const auto&      voltages = simulation.results.xVector.at(variable).value();
+    const auto       first    = std::lower_bound(times.begin(), times.end(), test.transSim.prstart) - times.begin();
+    const auto       count    = static_cast<std::ptrdiff_t>(voltages.size()) - first;
+    if (count < 2) { fail::iv("IV requires at least two averaging samples"); }
+    double sum = 0;
+    for (auto v = voltages.begin() + first; v != voltages.end(); ++v) { sum += *v; }
+    if (test.argVerb != 0) {
+        std::cout << "Model IV point: current (A): " << Misc::precise_to_string(to)
+                  << "; effective timestep (s): " << Misc::precise_to_string(test.transSim.tstep) << "; average samples: " << count << "\n";
+    }
+    return sum / static_cast<double>(count);
+}
+
+} // namespace
+
+IvPoints calculate_iv(const tokens_t& line, const Input& input) {
+    const auto request = read_request(line, input);
+    auto       test    = test_circuit(request, input);
+    IvPoints   curve{line[1], {}};
+    double     current = 0;
+    // Up from zero and back from the largest current, first in one direction and then in the other
+    const auto sweep = [&](double from, double target) {
+        while (current != target) {
+            current = current < target ? std::min(current + request.step, target) : std::max(current - request.step, target);
+            curve.points.emplace_back(voltage_at(test, from, current), current);
+        }
     };
-    auto step_towards = [](double cur, double target, double step) {
-        return (cur < target) ? std::min(cur + step, target) : std::max(cur - step, target);
-    };
-
-    while (currentCurr < maxC) {
-        currentCurr = step_towards(currentCurr, maxC, currentIncrement);
-        set_bias(0, currentCurr);
-        iv_data.emplace_back(do_simulate(ivInp, ivMat));
+    for (const double end : {request.largest, -request.largest}) {
+        sweep(0, end);
+        sweep(end, 0);
     }
-
-    while (currentCurr > 0.0) {
-        currentCurr = step_towards(currentCurr, 0.0, currentIncrement);
-        set_bias(maxC, currentCurr);
-        iv_data.emplace_back(do_simulate(ivInp, ivMat));
-    }
-
-    while (currentCurr > -maxC) {
-        currentCurr = step_towards(currentCurr, -maxC, currentIncrement);
-        set_bias(0, currentCurr);
-        iv_data.emplace_back(do_simulate(ivInp, ivMat));
-    }
-
-    while (currentCurr < 0.0) {
-        currentCurr = step_towards(currentCurr, 0.0, currentIncrement);
-        set_bias(-maxC, currentCurr);
-        iv_data.emplace_back(do_simulate(ivInp, ivMat));
-    }
-    return iv_data;
+    return curve;
 }
 
-std::pair<double, double> IV::do_simulate(Input& ivInp, Matrix& ivMat) {
-    // Simulate the iv curve
-    const auto   variable = static_cast<size_t>(ivMat.components.nth<JJ>(0).variable);
-    Simulation   ivSim(ivInp, ivMat);
-    // Add the results to the stack
-    double       current  = ivMat.sourcegen.back().value(std::numeric_limits<double>::infinity());
-    auto&        voltVect = ivSim.results.xVector.at(variable).value();
-    const double averageStart = ivInp.transSim.prstart();
-    if (!std::isfinite(averageStart) || averageStart < 0) {
-        fail::iv("Invalid IV average start");
+void write_iv_curves(const Input& input) {
+    for (const auto& line : input.controls) {
+        if (line.front() != "IV") { continue; }
+        // Bare IV output names are relative to the main input file.
+        auto path = FileNames::path(line.size() > 3 ? line[3] : "");
+        if (!path.has_parent_path() && input.fileParentPath) { path = FileNames::path(*input.fileParentPath) / path; }
+        const auto name = FileNames::text(path);
+        input.ensure_safe_output(name);
+        const auto    curve = calculate_iv(line, input);
+        std::ofstream file(path);
+        if (!file.is_open()) { fail::open(name); }
+        file << std::setprecision(6) << std::scientific << "V,I\n";
+        for (const auto& [voltage, current] : curve.points) { file << voltage << "," << current << "\n"; }
+        file.close();
+        if (!file) { fail::write(name); }
     }
-    // Direct legacy callers with prstart=0 retain the latter-half convention.
-    const size_t start = averageStart == 0 ? voltVect.size() / 2
-        : static_cast<size_t>(std::lower_bound(ivSim.results.timeAxis.begin(), ivSim.results.timeAxis.end(), averageStart)
-                              - ivSim.results.timeAxis.begin());
-    const size_t count    = voltVect.size() - start;
-    double       voltage  = 0;
-    if (count < 2) {
-        fail::iv("IV requires at least two averaging samples");
-    }
-    for (size_t idx = start; idx < voltVect.size(); ++idx) { voltage += voltVect.at(idx); }
-    voltage /= static_cast<double>(count);
-    if (ivInp.argVerb) {
-        std::cout << "Model IV point: current (A): " << Misc::precise_to_string(current)
-                  << "; effective timestep (s): " << Misc::precise_to_string(ivInp.transSim.tstep())
-                  << "; average samples: " << count << "\n";
-    }
-    return std::make_pair(voltage, current);
 }
 
-void IV::write_iv(std::vector<std::pair<double, double>>& iv_data, const std::string& output_path) {
-    std::ofstream outfile(FileNames::path(output_path));
-    outfile << std::setprecision(6);
-    outfile << std::scientific;
-    if (outfile.is_open()) {
-        outfile << "V,I\n";
-        for (auto i : iv_data) { outfile << i.first << "," << i.second << "\n"; }
-        outfile.close();
-        if (!outfile) { fail::write(output_path); }
-    } else {
-        fail::open(output_path);
-    }
-}
+} // namespace josaic::engine

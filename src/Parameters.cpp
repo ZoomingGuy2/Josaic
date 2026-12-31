@@ -1,6 +1,5 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-
 #include "Parameters.hpp"
 
 #include "Constants.hpp"
@@ -9,461 +8,312 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
-#include <iostream>
-#include <limits>
+#include <map>
 
-using namespace josaic::engine;
+namespace josaic::engine {
+namespace {
 
-size_t josaic::engine::parameter_start(const tokens_t& tokens, size_t first) {
+constexpr auto npos = std::string::npos;
+
+bool blank(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
+bool digit(char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; }
+bool gap(char c) { return blank(c) || c == ','; }
+bool name_character(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '|' || c == '.'; }
+
+// The bracket that closes this one, or a zero.
+char closing(char open) {
+    switch (open) {
+        case '(': return ')';
+        case '[': return ']';
+        case '{': return '}';
+        default: return '\0';
+    }
+}
+bool closes(char c) { return c == ')' || c == ']' || c == '}'; }
+
+// Reads NAME=EXPRESSION one after the other. An expression ends where the next one begins.
+struct AssignmentReader {
+    const std::string& text;
+    size_t             at = 0;
+
+    template <class Kind> size_t skip(size_t from, Kind&& kind) const {
+        while (from < text.size() && kind(text[from])) { ++from; }
+        return from;
+    }
+    // Whether "NAME =" follows the blanks here.
+    bool next_begins(size_t from) const {
+        const auto name = skip(from, gap), end = skip(name, name_character), equals = skip(end, gap);
+        return end > name && equals < text.size() && text[equals] == '=';
+    }
+    std::string name() {
+        const auto begin = at, end = skip(at, name_character);
+        at = skip(end, gap);
+        if (end == begin || at == text.size() || text[at++] != '=') { fail::declaration(text); }
+        return text.substr(begin, end - begin);
+    }
+    std::string expression() {
+        const auto  begin = at;
+        std::string open; // the closing brackets that are still to come
+        for (; at < text.size(); ++at) {
+            const char c = text[at];
+            if (closing(c)) { open += closing(c); }
+            else if (closes(c)) {
+                if (open.empty() || open.back() != c) { fail::declaration(text); }
+                open.pop_back();
+            } else if (open.empty() && gap(c) && next_begins(at)) { break; }
+        }
+        auto value = text.substr(begin, at - begin);
+        while (!value.empty() && gap(value.back())) { value.pop_back(); }
+        if (!open.empty() || value.find_first_not_of(" \t,") == npos) { fail::declaration(text); }
+        return value;
+    }
+};
+
+using UnaryFunction = double (*)(double);
+UnaryFunction find_function(const std::string& name) {
+    static const std::map<std::string, UnaryFunction> functions = {
+        {"COS", std::cos},     {"SIN", std::sin},     {"TAN", std::tan},     {"ACOS", std::acos},   {"ASIN", std::asin}, {"ATAN", std::atan},
+        {"COSH", std::cosh},   {"SINH", std::sinh},   {"TANH", std::tanh},   {"ACOSH", std::acosh}, {"ASINH", std::asinh},
+        {"ATANH", std::atanh}, {"EXP", std::exp},     {"LOG", std::log},     {"LOG10", std::log10}, {"SQRT", std::sqrt}, {"CBRT", std::cbrt}};
+    const auto found = functions.find(name);
+    return found == functions.end() ? nullptr : found->second;
+}
+double_o find_constant(const std::string& name) {
+    static const std::map<std::string, double> constants = {
+        {"PI", Constants::PI}, {"PHI_ZERO", Constants::PHI_ZERO}, {"BOLTZMANN", Constants::BOLTZMANN}, {"EV", Constants::EV}, {"HBAR", Constants::HBAR},
+        {"C", Constants::C},   {"MU0", Constants::MU0},           {"EPS0", Constants::EPS0},           {"SIGMA", Constants::SIGMA}};
+    const auto found = constants.find(name);
+    return found == constants.end() ? double_o() : found->second;
+}
+
+const Parameter* find_parameter(const std::string& name, const param_map& parameters, string_o scope) {
+    const auto upper = Misc::upper(name);
+    for (;;) {
+        auto found = parameters.find(ParameterName(name, scope));
+        if (found == parameters.end() && upper != name) { found = parameters.find(ParameterName(upper, scope)); }
+        if (found != parameters.end()) { return &found->second; }
+        if (!scope) { return nullptr; }
+        scope = parent_parameter_scope(scope);
+    }
+}
+
+// sum: product {(+|-) product}, product: power {(*|/) power}, power: sign power | atom [^ power]
+class Expression {
+    const std::string& shown_; // in messages
+    const param_map&   parameters_;
+    const string_o&    scope_;
+    std::string        text_;
+    size_t             at_        = 0;
+    bool               unknown_   = false; // a parameter without a value: the rest is not read
+    bool               undefined_ = false; // some result was not finite
+
+    char next() const { return at_ < text_.size() ? text_[at_] : '\0'; }
+    bool take(char c) {
+        if (next() != c) { return false; }
+        ++at_;
+        return true;
+    }
+    double checked(double value) {
+        undefined_ = undefined_ || !std::isfinite(value);
+        return value;
+    }
+    double stop() {
+        unknown_ = true;
+        at_      = text_.size();
+        return 0;
+    }
+    double value_of(const Parameter& parameter) {
+        if (!parameter.value) { return stop(); }
+        if (!std::isfinite(*parameter.value)) { fail::expression(shown_); }
+        return *parameter.value;
+    }
+    size_t word_end(size_t from) const { return std::min(text_.find_first_of("+-*/^()[]{}", from), text_.size()); }
+
+    double number() {
+        const char* begin = text_.c_str() + at_;
+        char*       end   = nullptr;
+        errno             = 0;
+        (void)std::strtod(begin, &end);
+        if (end == begin || errno == ERANGE) { fail::number(text_.substr(at_)); }
+        // The sign of an exponent belongs to the number. Only later operators delimit its suffix.
+        const auto last  = word_end(at_ + static_cast<size_t>(end - begin));
+        const auto value = Misc::number(text_.substr(at_, last - at_));
+        if (!value || !std::isfinite(*value)) { fail::expression(shown_); }
+        at_ = last;
+        return *value;
+    }
+    double group() {
+        const char   close = closing(text_[at_++]);
+        const double value = sum();
+        if (unknown_ || take(close)) { return value; }
+        if (next() == '\0' || closes(next())) { fail::parenthesis(shown_); }
+        fail::expression(shown_);
+    }
+    double atom() {
+        const char c = next();
+        if (digit(c) || (c == '.' && at_ + 1 < text_.size() && digit(text_[at_ + 1]))) { return number(); }
+        if (closing(c)) { return group(); }
+        const auto end  = word_end(at_);
+        const auto name = text_.substr(at_, end - at_);
+        if (name.empty()) { fail::expression(shown_); }
+        at_ = end;
+        if (const auto* parameter = find_parameter(name, parameters_, scope_)) { return value_of(*parameter); }
+        const auto upper = Misc::upper(name);
+        if (const auto function = find_function(upper)) {
+            if (!closing(next())) { fail::expression(shown_); }
+            const double argument = group();
+            return unknown_ ? 0 : checked(function(argument));
+        }
+        if (const auto constant = find_constant(upper)) { return *constant; }
+        return stop();
+    }
+    double power() {
+        if (take('-')) { return -power(); }
+        if (take('+')) { return power(); }
+        const double base = atom();
+        return !unknown_ && take('^') ? checked(std::pow(base, power())) : base;
+    }
+    double product() {
+        double value = power();
+        for (;;) {
+            if (take('*')) { value = checked(value * power()); }
+            else if (take('/')) { value = checked(value / power()); }
+            else { return value; }
+        }
+    }
+    double sum() {
+        double value = product();
+        for (;;) {
+            if (take('+')) { value = checked(value + product()); }
+            else if (take('-')) { value = checked(value - product()); }
+            else { return value; }
+        }
+    }
+
+  public:
+    Expression(const std::string& shown, const param_map& parameters, const string_o& scope)
+        : shown_(shown), parameters_(parameters), scope_(scope), text_(shown) {
+        text_.erase(std::remove_if(text_.begin(), text_.end(), blank), text_.end());
+        if (text_.empty()) { fail::expression(shown_); }
+    }
+    double_o value() {
+        // A whole name counts first, also with characters that are operators.
+        const auto*  whole = find_parameter(text_, parameters_, scope_);
+        const double value = whole ? value_of(*whole) : sum();
+        if (unknown_) { return std::nullopt; }
+        if (whole) { return value; }
+        if (closes(next())) { fail::parenthesis(shown_); }
+        if (next() != '\0' || undefined_) { fail::expression(shown_); }
+        return value;
+    }
+};
+
+} // namespace
+
+size_t parameter_start(const tokens_t& tokens, size_t first) {
     for (size_t i = first; i < tokens.size(); ++i) {
-        if (tokens[i] == "PARAMS:" || tokens[i].find('=') != std::string::npos
-            || (i + 1 < tokens.size() && tokens[i + 1].rfind("=", 0) == 0)) { return i; }
+        if (tokens[i] == "PARAMS:" || tokens[i].find('=') != npos || (i + 1 < tokens.size() && tokens[i + 1].front() == '=')) { return i; }
     }
     return tokens.size();
 }
 
-std::vector<std::pair<std::string, std::string>> josaic::engine::parameter_assignments(const tokens_t& tokens, size_t first) {
+std::vector<std::pair<std::string, std::string>> parameter_assignments(const tokens_t& tokens, size_t first) {
     std::vector<std::pair<std::string, std::string>> result;
     if (first >= tokens.size()) { return result; }
-    const auto text = Misc::vector_to_string(tokens_t(tokens.begin() + first, tokens.end()));
-    auto fail = [&] { fail::declaration(text); };
-    auto space = [](unsigned char c) { return std::isspace(c) || c == ','; };
-    auto name_char = [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '|' || c == '.'; };
-    size_t pos = 0;
-    if (text.rfind("PARAMS:", 0) == 0) { pos = 7; }
-    while (pos < text.size()) {
-        while (pos < text.size() && space(text[pos])) { ++pos; }
-        if (pos == text.size()) { break; }
-        const auto begin = pos;
-        while (pos < text.size() && name_char(text[pos])) { ++pos; }
-        const auto name = text.substr(begin, pos - begin);
-        while (pos < text.size() && space(text[pos])) { ++pos; }
-        if (name.empty() || pos == text.size() || text[pos++] != '=') { fail(); }
-        const auto expression = pos;
-        std::string brackets;
-        while (pos < text.size()) {
-            const char c = text[pos];
-            if (std::string("({[").find(c) != std::string::npos) { brackets += c; }
-            else if (std::string(")}]").find(c) != std::string::npos) {
-                if (brackets.empty() || std::string("({[").find(brackets.back()) != std::string(")}]").find(c)) { fail(); }
-                brackets.pop_back();
-            } else if (brackets.empty() && space(c)) {
-                size_t next = pos;
-                while (next < text.size() && space(text[next])) { ++next; }
-                const auto nextName = next;
-                while (next < text.size() && name_char(text[next])) { ++next; }
-                const auto nextEnd = next;
-                while (next < text.size() && space(text[next])) { ++next; }
-                if (nextEnd > nextName && next < text.size() && text[next] == '=') { break; }
-            }
-            ++pos;
-        }
-        auto value = text.substr(expression, pos - expression);
-        while (!value.empty() && space(value.back())) { value.pop_back(); }
-        if (!brackets.empty() || value.find_first_not_of(" \t,") == std::string::npos
-            || std::any_of(result.begin(), result.end(), [&](const auto& kv) { return kv.first == name; })) { fail(); }
-        result.emplace_back(name, value);
+    const auto       text = Misc::vector_to_string(tokens_t(tokens.begin() + static_cast<std::ptrdiff_t>(first), tokens.end()));
+    AssignmentReader reader{text, text.rfind("PARAMS:", 0) == 0 ? size_t{7} : size_t{0}};
+    while ((reader.at = reader.skip(reader.at, gap)) < text.size()) {
+        auto name = reader.name();
+        if (std::any_of(result.begin(), result.end(), [&](const auto& known) { return known.first == name; })) { fail::declaration(text); }
+        result.emplace_back(std::move(name), reader.expression());
     }
-    if (result.empty()) { fail(); }
+    if (result.empty()) { fail::declaration(text); }
     return result;
 }
 
-string_o josaic::engine::parent_parameter_scope(const string_o& scope) {
-    if (scope && !scope->empty() && scope->front() == '|') {
-        const auto separator = scope->find('|', 1);
-        if (separator != std::string::npos) { return scope->substr(separator); }
-    }
-    return std::nullopt;
+string_o parent_parameter_scope(const string_o& scope) {
+    if (!scope || scope->empty() || scope->front() != '|') { return std::nullopt; }
+    const auto separator = scope->find('|', 1);
+    return separator == npos ? string_o() : scope->substr(separator);
 }
 
-void josaic::engine::create_parameter(const tokens_t& s, param_map& parameters, string_o subc) {
-    if (s.size() < 2) { fail::declaration(Misc::vector_to_string(s)); }
-    for (const auto& assignment : parameter_assignments(s, 1)) {
-        Parameter temp;
-        temp.set_expression(assignment.second);
-        const ParameterName name(assignment.first, subc);
-        if (parameters.count(name)) {
-            warn::with("Parsing", "Expression duplication: " + Misc::vector_to_string(s) + "\nReplacing.");
-        }
-        parameters[name] = temp;
+void create_parameter(const tokens_t& line, param_map& parameters, const string_o& scope) {
+    if (line.size() < 2) { fail::declaration(Misc::vector_to_string(line)); }
+    for (const auto& [name, expression] : parameter_assignments(line, 1)) {
+        const ParameterName full(name, scope);
+        if (parameters.count(full) != 0) { warn::with("Parsing", "Expression duplication: " + Misc::vector_to_string(line) + "\nReplacing."); }
+        parameters[full] = {expression, std::nullopt};
     }
 }
 
-// Possible functions that can be called
-const std::vector<std::string> funcs = {"COS",
-                                        "SIN",
-                                        "TAN",
-                                        "ACOS",
-                                        "ASIN",
-                                        "ATAN",
-                                        "COSH",
-                                        "SINH",
-                                        "TANH",
-                                        "ACOSH",
-                                        "ASINH",
-                                        "ATANH",
-                                        "EXP",
-                                        "LOG",
-                                        "LOG10",
-                                        "SQRT",
-                                        "CBRT"};
-
-int64_t                        josaic::engine::precedence_lvl(const std::string& op) {
-    switch (op.at(0)) {
-            // + and - are lowest level
-        case '+':
-        case '-':
-            return 1;
-            // * and / are higher level
-        case '*':
-        case '/':
-            return 2;
-            // ^ (pow) is highest level
-        case '^':
-            return 3;
-            // default (functions) are max level
-        default: return 4;
+double_o try_parse_param(const std::string& expression, const param_map& parameters, const string_o& scope) {
+    // Most values are plain numbers, perhaps with a suffix.
+    if (!expression.empty() && (digit(expression[0]) || std::string(".+-").find(expression[0]) != npos)) {
+        if (const auto number = Misc::number(expression); number && std::isfinite(*number)) { return number; }
     }
-    return 4;
+    return Expression(expression, parameters, scope).value();
 }
 
-double josaic::engine::parse_param(const std::string& expr, const param_map& params, string_o subc, bool single) {
-    // Most component values are bare literals with an optional engineering
-    // suffix. Avoid the general parameter lookup and RPN machinery for those.
-    if (!expr.empty()) {
-        const auto first = static_cast<unsigned char>(expr.front());
-        if (std::isdigit(first) || first == '.' || first == '+' || first == '-') {
-            const bool space = std::any_of(expr.begin(), expr.end(),
-                [](unsigned char c) { return std::isspace(c) != 0; });
-            if (!space) {
-                char* end = nullptr;
-                const double number = std::strtod(expr.c_str(), &end);
-                if (end != expr.c_str()) {
-                    const char* suffix = end;
-                    bool alphabetic = true;
-                    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(suffix); *p; ++p) {
-                        if (!std::isalpha(*p)) { alphabetic = false; break; }
-                    }
-                    if (alphabetic && (*suffix == '\0'
-                        || std::toupper(static_cast<unsigned char>(*suffix)) != 'E')) {
-                        double value = number;
-                        if (*suffix != '\0') {
-                            switch (std::toupper(static_cast<unsigned char>(suffix[0]))) {
-                                case 'X': value *= 1E6; break;
-                                case 'M':
-                                    if (suffix[1] != '\0' && suffix[2] != '\0'
-                                        && std::toupper(static_cast<unsigned char>(suffix[1])) == 'E'
-                                        && std::toupper(static_cast<unsigned char>(suffix[2])) == 'G') {
-                                        value *= 1E6;
-                                    } else { value *= 1E-3; }
-                                    break;
-                                case 'U': value *= 1E-6; break;
-                                case 'N': value *= 1E-9; break;
-                                case 'P': value *= 1E-12; break;
-                                case 'F': value *= 1E-15; break;
-                                case 'K': value *= 1E3; break;
-                                case 'G': value *= 1E9; break;
-                                case 'T': value *= 1E12; break;
-                                default: break;
-                            }
-                        }
-                        if (std::isfinite(value)) { return value; }
-                    }
-                }
-            }
-        }
-    }
-    std::string text = expr;
-    text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char c) { return std::isspace(c); }), text.end());
-    if (text.empty()) { fail::expression(expr); }
-    auto uppercase = [](std::string name) {
-        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::toupper(c); });
-        return name;
-    };
-    auto parameter = [&](const std::string& name) {
-        auto scope = subc;
-        const auto upper = uppercase(name);
-        for (;;) {
-            auto found = params.find(ParameterName(name, scope));
-            if (found == params.end() && upper != name) { found = params.find(ParameterName(upper, scope)); }
-            if (found != params.end() || !scope) { return found; }
-            scope = parent_parameter_scope(scope);
-        }
-    };
-    auto resolved = [&](const Parameter& value) {
-        if (!value.get_value()) {
-            if (!single) { return std::numeric_limits<double>::quiet_NaN(); }
-            fail::unknown_variables(expr);
-        }
-        if (!std::isfinite(value.get_value().value())) { fail::expression(expr); }
-        return value.get_value().value();
-    };
-    // Preserve exact whole-parameter lookup, including names supplied directly
-    // by embedding callers, before interpreting an expression's operators.
-    auto whole = parameter(text);
-    if (whole != params.end()) { return resolved(whole->second); }
-
-    struct Token {
-        std::string op;
-        double value;
-    };
-    std::vector<Token> output;
-    std::vector<std::string> operators;
-    bool operand = true;
-    auto function = [](const std::string& name) { return std::find(funcs.begin(), funcs.end(), name) != funcs.end(); };
-    auto opening = [](const std::string& token) { return token.size() == 1 && std::string("([{").find(token[0]) != std::string::npos; };
-    auto priority = [](const std::string& op) { return op == "U-" || op == "U+" ? int64_t(3) : precedence_lvl(op); };
-    auto emit = [&] { output.push_back({operators.back(), 0.0}); operators.pop_back(); };
-    const std::string delimiters = "+-*/^()[]{}";
-    size_t position = 0;
-    while (position < text.size()) {
-        const char c = text[position];
-        if (std::isdigit(static_cast<unsigned char>(c))
-            || (c == '.' && position + 1 < text.size() && std::isdigit(static_cast<unsigned char>(text[position + 1])))) {
-            if (!operand) { fail::expression(expr); }
-            size_t numeric = 0;
-            try { std::stod(text.substr(position), &numeric); }
-            catch (const std::exception&) { fail::number(text.substr(position)); }
-            // std::stod identifies exponent signs as part of the number. Only
-            // subsequent operators delimit its optional engineering/unit suffix.
-            size_t end = text.find_first_of(delimiters, position + numeric);
-            if (end == std::string::npos) { end = text.size(); }
-            const auto literal = text.substr(position, end - position);
-            const auto suffix = literal.substr(numeric);
-            if ((!suffix.empty() && (suffix.front() == 'E' || suffix.front() == 'e'))
-                || std::any_of(suffix.begin(), suffix.end(), [](unsigned char ch) { return !std::isalpha(ch); })) {
-                fail::expression(expr);
-            }
-            const double value = Misc::modifier(literal);
-            if (!std::isfinite(value)) { fail::expression(expr); }
-            output.push_back({"", value});
-            position = end;
-            operand = false;
-            continue;
-        }
-        if (c == '(' || c == '[' || c == '{') {
-            if (!operand) { fail::expression(expr); }
-            operators.emplace_back(1, c);
-            ++position;
-            continue;
-        }
-        if (c == ')' || c == ']' || c == '}') {
-            if (operand) { fail::expression(expr); }
-            while (!operators.empty() && !opening(operators.back())) { emit(); }
-            if (operators.empty()
-                || std::string("([{").find(operators.back()[0]) != std::string(")]}").find(c)) {
-                fail::parenthesis(expr);
-            }
-            operators.pop_back();
-            if (!operators.empty() && function(operators.back())) { emit(); }
-            ++position;
-            operand = false;
-            continue;
-        }
-        if (std::string("+-*/^").find(c) != std::string::npos) {
-            if (operand) {
-                if (c != '+' && c != '-') { fail::expression(expr); }
-                // Unary signs bind after exponentiation but before products;
-                // pushing them directly also permits a signed exponent.
-                operators.push_back(c == '-' ? "U-" : "U+");
-            } else {
-                const std::string op(1, c);
-                while (!operators.empty() && !opening(operators.back())
-                       && (priority(operators.back()) > priority(op)
-                           || (priority(operators.back()) == priority(op) && c != '^'))) { emit(); }
-                operators.push_back(op);
-                operand = true;
-            }
-            ++position;
-            continue;
-        }
-        if (!operand) { fail::expression(expr); }
-        size_t end = text.find_first_of(delimiters, position);
-        if (end == std::string::npos) { end = text.size(); }
-        const auto name = text.substr(position, end - position);
-        auto found = parameter(name);
-        if (found != params.end()) {
-            const double value = resolved(found->second);
-            if (std::isnan(value)) { return value; }
-            output.push_back({"", value});
-            operand = false;
-        } else {
-            const auto canonical = uppercase(name);
-            if (function(canonical)) {
-                if (end == text.size() || std::string("([{").find(text[end]) == std::string::npos) {
-                    fail::expression(expr);
-                }
-                operators.push_back(canonical);
-            } else if (Misc::string_constant(canonical) != 0.0) {
-                output.push_back({"", Misc::string_constant(canonical)});
-                operand = false;
-            } else {
-                if (!single) { return std::numeric_limits<double>::quiet_NaN(); }
-                fail::unknown_variables(expr);
-            }
-        }
-        position = end;
-    }
-    if (operand) { fail::expression(expr); }
-    while (!operators.empty()) {
-        if (opening(operators.back())) { fail::parenthesis(expr); }
-        emit();
-    }
-    std::vector<double> values;
-    for (const auto& token : output) {
-        if (token.op.empty()) { values.push_back(token.value); continue; }
-        const bool sign = token.op == "U-" || token.op == "U+";
-        const int64_t arity = sign || function(token.op) ? 1 : 2;
-        if (values.size() < static_cast<size_t>(arity)) { fail::expression(expr); }
-        const double right = values.back();
-        values.pop_back();
-        double result;
-        if (sign) { result = token.op == "U-" ? -right : right; }
-        else {
-            double left = 0.0;
-            if (arity == 2) { left = values.back(); values.pop_back(); }
-            int64_t consumed = 0;
-            result = parse_operator(token.op, left, right, consumed);
-            if (consumed != arity) { fail::expression(expr); }
-        }
-        if (!std::isfinite(result)) { fail::expression(expr); }
-        values.push_back(result);
-    }
-    if (values.size() != 1) { fail::expression(expr); }
-    return values.back();
+double parse_param(const std::string& expression, const param_map& parameters, const string_o& scope) {
+    const auto value = try_parse_param(expression, parameters, scope);
+    if (!value) { fail::unknown_variables(expression); }
+    return *value;
 }
 
-
-double josaic::engine::parse_operator(const std::string& op, double val1, double val2, int64_t& popCount) {
-    if (std::find(funcs.begin(), funcs.end(), op) != funcs.end()) {
-        popCount = 1;
-        if (op == "SIN") {
-            return sin(val2);
-        } else if (op == "COS") {
-            return cos(val2);
-        } else if (op == "TAN") {
-            return tan(val2);
-        } else if (op == "ASIN") {
-            return asin(val2);
-        } else if (op == "ACOS") {
-            return acos(val2);
-        } else if (op == "ATAN") {
-            return atan(val2);
-        } else if (op == "SINH") {
-            return sinh(val2);
-        } else if (op == "COSH") {
-            return cosh(val2);
-        } else if (op == "TANH") {
-            return tanh(val2);
-        } else if (op == "ASINH") {
-            return asinh(val2);
-        } else if (op == "ACOSH") {
-            return acosh(val2);
-        } else if (op == "ATANH") {
-            return atanh(val2);
-        } else if (op == "EXP") {
-            return exp(val2);
-        } else if (op == "LOG") {
-            return log(val2);
-        } else if (op == "LOG10") {
-            return log10(val2);
-        } else if (op == "SQRT") {
-            return sqrt(val2);
-        } else if (op == "CBRT") {
-            return cbrt(val2);
-        }
-    } else {
-        popCount = 2;
-        switch (op.at(0)) {
-            case '+': return val1 + val2;
-            case '-': return val1 - val2;
-            case '*': return val1 * val2;
-            case '/': return val1 / val2;
-            case '^': return pow(val1, val2);
-        }
-    }
-    return 0.0;
-}
-
-void josaic::engine::parse_parameters(param_map& parameters) {
+void parse_parameters(param_map& parameters) {
     std::vector<ParameterName> names;
     for (const auto& parameter : parameters) { names.push_back(parameter.first); }
     parse_parameters(parameters, names);
 }
 
-void josaic::engine::parse_parameters(param_map& parameters, const std::vector<ParameterName>& names) {
+void parse_parameters(param_map& parameters, const std::vector<ParameterName>& names) {
     std::vector<ParameterName> pending;
     for (const auto& name : names) {
-        if (!parameters.at(name).get_value()) { pending.push_back(name); }
+        if (!parameters.at(name).value) { pending.push_back(name); }
     }
     while (!pending.empty()) {
-        const auto previous = pending.size();
+        const auto before = pending.size();
         pending.erase(std::remove_if(pending.begin(), pending.end(), [&](const ParameterName& name) {
             auto& parameter = parameters.at(name);
-            const double value = parse_param(parameter.get_expression(), parameters, name.subcircuit(), false);
-            if (std::isnan(value)) { return false; }
-            parameter.set_value(value);
-            return true;
+            parameter.value = try_parse_param(parameter.expression, parameters, name.scope);
+            return parameter.value.has_value();
         }), pending.end());
-        if (pending.size() == previous) {
+        if (pending.size() == before) {
             std::string unknown;
-            for (const auto& name : pending) { unknown += name.name() + " " + name.subcircuit().value_or("") + "\n"; }
+            for (const auto& name : pending) { unknown += name.name + " " + name.scope.value_or("") + "\n"; }
             fail::unknown_variables(unknown);
         }
     }
 }
 
-void josaic::engine::update_parameters(param_map& parameters) {
-    for (auto& parameter : parameters) { parameter.second.reset_value(); }
+void update_parameters(param_map& parameters) {
+    for (auto& parameter : parameters) { parameter.second.value.reset(); }
     parse_parameters(parameters);
 }
 
-void josaic::engine::expand_inline_parameters(std::pair<tokens_t, string_o>& s, param_map& parameters) {
-    int_o oPos, cPos;
-    // Loop through all the provided tokens, expanding any parameters
-    for (auto i = 0; i < s.first.size(); ++i) {
-        // If there exists a opening curly parenthesis, an expression exists
-        if (s.first.at(i).find("{") != std::string::npos) { oPos = i; }
-        // If there exists a closing curly parenthesis, an expression exists
-        if (s.first.at(i).find("}") != std::string::npos) { cPos = i; }
-    }
-    // If an expression opening was found
-    if (oPos) {
-        //  Then a closing brace must exist
-        if (!cPos) {
-            // Complain if it doesn't
-            fail::declaration(Misc::vector_to_string(s.first));
+void expand_inline_parameters(tokens_t& line, const string_o& scope, const param_map& parameters) {
+    for (size_t i = 0; i < line.size(); ++i) {
+        const auto count = [&](char c) { return std::count(line[i].begin(), line[i].end(), c); };
+        if (line[i].find_first_of("{}") == npos) { continue; }
+        while (count('{') > count('}') && i + 1 < line.size()) {
+            line[i] += line[i + 1];
+            line.erase(line.begin() + static_cast<std::ptrdiff_t>(i) + 1);
         }
-        if (cPos.value() != oPos.value()) {
-            s.first.at(oPos.value()) = Misc::vector_to_string(
-                    tokens_t{s.first.begin() + oPos.value(), s.first.begin() + cPos.value() + 1}, "");
-            s.first.erase(s.first.begin() + oPos.value() + 1, s.first.begin() + cPos.value() + 1);
-        }
-        tokens_t temp  = Misc::tokenize(s.first.at(oPos.value()), "{}", true, true, 2);
-        double   value = parse_param(temp.back(), parameters, s.second, false);
-        // If the returned value is not NaN
-        if (std::isnan(value)) {
-            // Complain of invalid parameter expression
-            fail::unknown_variables(Misc::vector_to_string(s.first));
-        }
-        // Erase the expression part of the tokens
-        s.first.erase(s.first.begin() + oPos.value(), s.first.begin() + oPos.value() + 1);
-        if (temp.size() > 1) {
-            // Insert the double value in the place of the expression
-            s.first.insert(s.first.begin() + oPos.value(),
-                           Misc::vector_to_string(tokens_t{temp.front(), Misc::precise_to_string(value)}, ""));
-        } else {
-            s.first.insert(s.first.begin() + oPos.value(), Misc::precise_to_string(value));
-        }
-    }
-    // If an expression closing was found
-    if (cPos) {
-        //  Then a opening brace must exist
-        if (!oPos) {
-            // Complain if it doesn't
-            fail::declaration(Misc::vector_to_string(s.first));
+        if (count('{') != count('}')) { fail::declaration(Misc::vector_to_string(line)); }
+        for (size_t open = 0; (open = line[i].find('{', open)) != npos;) {
+            size_t end   = open;
+            int    depth = 0;
+            do { depth += (line[i][end] == '{') - (line[i][end] == '}'); } while (++end < line[i].size() && depth > 0);
+            const auto value = try_parse_param(line[i].substr(open + 1, end - open - 2), parameters, scope);
+            if (!value) { fail::unknown_variables(Misc::vector_to_string(line)); }
+            const auto text = Misc::precise_to_string(*value);
+            line[i].replace(open, end - open, text);
+            open += text.size();
         }
     }
 }
+
+} // namespace josaic::engine

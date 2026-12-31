@@ -3,6 +3,9 @@
 
 #include "RelevantTrace.hpp"
 
+#include "Errors.hpp"
+#include "Misc.hpp"
+
 #include "Input.hpp"
 #include "Matrix.hpp"
 

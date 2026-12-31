@@ -403,9 +403,9 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
             const auto positive = device.port.positive, negative = device.port.negative;
             const double voltage = difference(state, positive, negative);
             const double phase = difference(phases, positive, negative);
-            if (device.model.rtype() != 0) { device.update_value(voltage); }
+            if (device.model.conduction != Conduction::Constant) { device.update_value(voltage); }
             const double gateVoltage = device.gate ? state[*device.gate] : 0.0;
-            const double gate = std::clamp(1.0 - std::abs(gateVoltage) / device.model.gwidth(), 0.0, 1.0);
+            const double gate = std::clamp(1.0 - std::abs(gateVoltage) / device.model.gate_width(), 0.0, 1.0);
             const auto criticalNoise = device.icNoise ? sample(*device.icNoise) : std::make_pair(0.0, 0.0);
             const double noise = std::max(-0.99, criticalNoise.first);
             const double scale = gate * (1.0 + noise);
@@ -414,7 +414,7 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
             system.add(count + device.variable, count + device.variable, 1.0);
             system.add(row, row, -1.0);
             system.difference(row, positive, negative, device.conductance);
-            system.difference(row, positive, negative, device.model.c() / stepSize_, count);
+            system.difference(row, positive, negative, device.model.c / stepSize_, count);
             system.rhs[row] = -device.supercurrent(phase, scale) - device.offset;
             if (device.noise) {
                 auto thermal = sample(*device.noise);
@@ -427,19 +427,19 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
                 if (negative) { system.rhs[*negative] += thermal.first; system.rhs[count + *negative] += thermal.second; }
             }
             const auto curvature = voltage_curvature(positive, negative);
-            if (device.model.c() == 0 || curvature) {
+            if (device.model.c == 0 || curvature) {
                 const auto derivativeRow = count + row;
                 system.add(derivativeRow, derivativeRow, -1.0);
                 system.difference(derivativeRow, positive, negative, device.conductance, count);
                 const double derivative = (device.supercurrent(phase + 1e-6, scale)
                                          - device.supercurrent(phase - 1e-6, scale)) / 2e-6;
                 system.difference(derivativeRow, positive, negative, stepSize_ * derivative / Constants::SIGMA);
-                if (curvature) { system.rhs[derivativeRow] = -(device.model.c() / stepSize_) * *curvature; }
+                if (curvature) { system.rhs[derivativeRow] = -(device.model.c / stepSize_) * *curvature; }
                 const double direction = gateVoltage != 0 ? gateVoltage
                     : (device.gate ? state[count + *device.gate] : 0.0);
                 if (device.gate && gate > 0 && direction != 0) {
                     system.add(derivativeRow, count + *device.gate,
-                        -device.supercurrent(phase, 1.0 + noise) * std::copysign(1.0, direction) / device.model.gwidth());
+                        -device.supercurrent(phase, 1.0 + noise) * std::copysign(1.0, direction) / device.model.gate_width());
                 }
                 if (criticalNoise.first > -0.99 || (criticalNoise.first == -0.99 && criticalNoise.second > 0)) {
                     system.rhs[derivativeRow] -= device.supercurrent(phase, gate) * criticalNoise.second;
@@ -463,7 +463,7 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
         }
         for (auto index : components.of<JJ>()) {
             const auto& device = components.get<JJ>(index);
-            if (device.model.c() > 0) { initial_voltage(device, 0.0, false); }
+            if (device.model.c > 0) { initial_voltage(device, 0.0, false); }
         }
         auto solved = independent.solve(required);
         double change = 0.0;

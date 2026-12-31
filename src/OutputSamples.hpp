@@ -19,43 +19,43 @@ namespace josaic::engine::detail {
 
 // Steps on either side of a row that the output filter covers; 0 without a filter.
 inline int64_t half_filter(const Transient& tran) {
-    const double window = std::min(tran.prfirwindow(), tran.tstop());
-    return static_cast<int64_t>(window <= 0. ? 0 : .5 * window / tran.tstep());
+    const double window = std::min(tran.prfirwindow, tran.tstop);
+    return static_cast<int64_t>(window <= 0. ? 0 : .5 * window / tran.tstep);
 }
 
 
 // For each row of the output, the first step that reaches its print point.
 inline std::vector<int64_t> output_rows(const Transient& tran, int64_t steps) {
-    const auto time = [&](int64_t i) { return static_cast<double>(i) * tran.tstep(); };
+    const auto time = [&](int64_t i) { return static_cast<double>(i) * tran.tstep; };
     const auto reaches_print_point = [&](double sample, double requested) {
         // Treat roundoff at an exact grid tie consistently. The tolerance is
         // a few ulps of time, not a fraction of the physical timestep.
-        const double scale = std::max({std::abs(sample), std::abs(requested), tran.tstep()});
+        const double scale = std::max({std::abs(sample), std::abs(requested), tran.tstep});
         return sample >= requested - 8 * std::numeric_limits<double>::epsilon() * scale;
     };
     // The first step from i on that reaches a print point. Steps well before it need not be looked at.
     const auto seek = [&](int64_t i, double requested) {
-        const double guess = requested / tran.tstep() - 2;
+        const double guess = requested / tran.tstep - 2;
         if (guess > static_cast<double>(i) && guess < 1e14) { i = std::min(steps, static_cast<int64_t>(guess)); }
         while (i < steps && !reaches_print_point(time(i), requested)) { ++i; }
         return i;
     };
     std::vector<int64_t> rows;
-    int64_t i = seek(0, tran.prstart());
+    int64_t i = seek(0, tran.prstart);
     if (i == steps) { return rows; }
     // Ask for all the memory at once: a request that can never be met must fail here and not bring the machine down.
-    const double most = static_cast<double>(steps - i), spacing = tran.prstep() / tran.tstep();
+    const double most = static_cast<double>(steps - i), spacing = tran.prstep / tran.tstep;
     rows.reserve(static_cast<size_t>(spacing > 1 ? std::min(most, most / spacing + 2) : most));
     while (i < steps) {
         rows.push_back(i);
-        i = seek(i + 1, std::fma(static_cast<double>(rows.size()), tran.prstep(), tran.prstart()));
+        i = seek(i + 1, std::fma(static_cast<double>(rows.size()), tran.prstep, tran.prstart));
     }
     return rows;
 }
 
 // Every step that some row reads, in ascending order. Empty: all steps.
 inline std::vector<int64_t> output_steps(const Transient& tran, int64_t steps, const std::vector<RelevantTrace>& traces) {
-    if (tran.prstart() == 0 && tran.prstep() == tran.tstep()) { return {}; }
+    if (tran.prstart == 0 && tran.prstep == tran.tstep) { return {}; }
     bool past = false; // a derivative reads two steps before its own
     for_each_signal(traces, [&](const Signal& signal) { past = past || std::holds_alternative<VoltageAcross>(signal); });
     const int64_t half = half_filter(tran);

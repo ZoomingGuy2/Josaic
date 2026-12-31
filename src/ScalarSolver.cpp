@@ -27,7 +27,7 @@ bool all_finite(const std::vector<double>& values) {
 
 bool josaic::engine::general_junction(const JJ& d) {
     const auto& m = d.model;
-    return d.tunnel || m.rtype() == 2 || d.shot || d.icNoise || d.gate || m.tDep() || m.cpr_view().size() != 1;
+    return d.tunnel || m.conduction == Conduction::Smooth || d.shot || d.icNoise || d.gate || m.tDep || m.cpr.size() != 1;
 }
 
 CompactJunction josaic::engine::compact_junction(JJ& d) {
@@ -35,23 +35,23 @@ CompactJunction josaic::engine::compact_junction(JJ& d) {
     CompactJunction j;
     j.variable           = d.variable;
     j.current            = d.current;
-    j.variableResistance = m.rtype() == 1;
-    j.critical           = m.ic();
-    j.harmonic           = m.cpr_view().front();
-    j.offset             = m.phiOff();
-    j.capacitance        = m.c();
+    j.variableResistance = m.conduction == Conduction::Stepped;
+    j.critical           = m.ic;
+    j.harmonic           = m.cpr.front();
+    j.offset             = m.phiOff;
+    j.capacitance        = m.c;
     j.lower              = d.lower;
     j.upper              = d.upper;
-    j.transitionCurrent  = d.lower * ((1 / m.r0()) - d.gLarge);
-    j.subgap             = d.entry(1 / m.r0());
+    j.transitionCurrent  = d.lower * ((1 / m.r0) - d.gLarge);
+    j.subgap             = d.entry(1 / m.r0);
     j.transition         = d.entry(d.gLarge);
-    j.normal             = d.entry(1 / m.rn());
+    j.normal             = d.entry(1 / m.rn);
     j.stamp              = d.stamp.values.back();
     if (!d.noise) { return j; }
     const auto   amplitude  = [&](double resistance) { return Noise::determine_spectral_amplitude(resistance, *d.temperature); };
-    const double subgap     = amplitude(m.r0());
-    const double transition = m.rtype() == 1 ? amplitude(d.gLarge == 0 ? std::numeric_limits<double>::infinity() : 1.0 / d.gLarge) : subgap;
-    j.noise = {d.noise.get(), {subgap, transition, amplitude(m.rn())}};
+    const double subgap     = amplitude(m.r0);
+    const double transition = m.conduction == Conduction::Stepped ? amplitude(d.gLarge == 0 ? std::numeric_limits<double>::infinity() : 1.0 / d.gLarge) : subgap;
+    j.noise = {d.noise.get(), {subgap, transition, amplitude(m.rn)}};
     return j;
 }
 
@@ -261,7 +261,7 @@ bool Simulation::generic_junctions(Matrix& mObj, double time, bool checkAdvance)
         d.phase = past + ((1.0 / Constants::SIGMA) * ((2.0 * stepSize_) / 3.0)) * predicted;
         if (checkAdvance && std::abs(d.phase - latest) > 0.20 * Constants::TWO_PI) { return false; }
         b_[static_cast<size_t>(d.variable)] = past;
-        if (m.rtype() != 0 && d.update_value(predicted)) {
+        if (m.conduction != Conduction::Constant && d.update_value(predicted)) {
             mObj.update_coefficient(static_cast<size_t>(index), d.stamp.values.size() - 1, d.stamp.values.back());
             needsLU_ = true;
         }
@@ -272,14 +272,14 @@ bool Simulation::generic_junctions(Matrix& mObj, double time, bool checkAdvance)
             const double signal = x_[static_cast<size_t>(*d.gate)];
             const double control = Constants::SIGMA * (3.0 * signal - 4.0 * d.gatePhases[0] + d.gatePhases[1]) / (2.0 * stepSize_);
             d.gatePhases = {signal, d.gatePhases[0]};
-            gate = std::clamp(1.0 - std::abs(control) / m.gwidth(), 0.0, 1.0);
+            gate = std::clamp(1.0 - std::abs(control) / m.gate_width(), 0.0, 1.0);
         }
         // Fractional noise of the critical current. It cannot turn its sign.
         const double drift = d.icNoise ? std::max(-0.99, d.icNoise->value(time)) : 0.0;
-        const double supercurrent = d.tunnel ? m.ic() * (d.past.advance(*d.tunnel, latest, d.phase) + drift * std::sin(d.phase))
+        const double supercurrent = d.tunnel ? m.ic * (d.past.advance(*d.tunnel, latest, d.phase) + drift * std::sin(d.phase))
                                              : d.supercurrent(d.phase, gate * (1.0 + drift));
-        b_[static_cast<size_t>(d.current)] = d.stamp.values.back() * (supercurrent - ((2.0 * m.c()) / stepSize_) * voltage
-                                                                      + (m.c() / (2.0 * stepSize_)) * d.lastVoltage + d.offset);
+        b_[static_cast<size_t>(d.current)] = d.stamp.values.back() * (supercurrent - ((2.0 * m.c) / stepSize_) * voltage
+                                                                      + (m.c / (2.0 * stepSize_)) * d.lastVoltage + d.offset);
         d.voltageBefore = std::exchange(d.lastVoltage, voltage);
     }
     return true;

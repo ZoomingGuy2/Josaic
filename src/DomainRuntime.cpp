@@ -1750,7 +1750,7 @@ Simulation::Outcome Simulation::run_domains(Matrix& matrix) {
         if (source.stochastic()) { return declined("random source"); }
         quiet = quiet && source.zero_before_start();
     }
-    for (const auto k : c.of<JJ>()) { quiet = quiet && c.get<JJ>(k).model.phiOff() == 0; }
+    for (const auto k : c.of<JJ>()) { quiet = quiet && c.get<JJ>(k).model.phiOff == 0; }
     domains::Request request;
     request.threads = static_cast<int>(std::clamp(options_.stepThreads, 1u, 1024u));
     request.threadsVary = options_.stepThreadsVary;

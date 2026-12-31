@@ -1,267 +1,88 @@
 // Copyright (c) 2025 Johannes Delport
 // This code is licensed under MIT license (see LICENSE for details)
-
 #include "Misc.hpp"
 
-#include "Constants.hpp"
-#include "Rng.hpp"
+#include "Errors.hpp"
 
-#include <cassert>
+#include <algorithm>
 #include <cctype>
-#include <cfloat>
-#include <cmath>
-#include <fstream>
-#include <random>
+#include <cerrno>
+#include <cstdlib>
+#include <iomanip>
+#include <limits>
+#include <sstream>
 
-using namespace josaic::engine;
+namespace josaic::engine {
+namespace {
 
-double Misc::string_constant(const std::string& s) {
-    if (s == "PI") {
-        return Constants::PI;
-    } else if (s == "PHI_ZERO") {
-        return Constants::PHI_ZERO;
-    } else if (s == "BOLTZMANN") {
-        return Constants::BOLTZMANN;
-    } else if (s == "EV") {
-        return Constants::EV;
-    } else if (s == "HBAR") {
-        return Constants::HBAR;
-    } else if (s == "C") {
-        return Constants::C;
-    } else if (s == "MU0") {
-        return Constants::MU0;
-    } else if (s == "EPS0") {
-        return Constants::EPS0;
-    } else if (s == "SIGMA") {
-        return Constants::SIGMA;
-    }
-    return 0.0;
-}
+char capital(char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); }
 
-bool        Misc::isclose(const double& a, const double& b) { return fabs(a - b) < DBL_EPSILON; }
-
-std::string Misc::file_from_path(const std::string& path) {
-    auto posLastSlash = path.find_last_of("/\\");
-    if (posLastSlash == std::string::npos) {
-        posLastSlash = 0;
-        return path.substr(posLastSlash);
-    } else {
-        return path.substr(posLastSlash + 1);
+double scale_of(const char* suffix) {
+    switch (capital(*suffix)) {
+        case 'T': return 1E12;
+        case 'G': return 1E9;
+        case 'X': return 1E6;
+        case 'K': return 1E3;
+        case 'M': return capital(suffix[1]) == 'E' && capital(suffix[2]) == 'G' ? 1E6 : 1E-3;
+        case 'U': return 1E-6;
+        case 'N': return 1E-9;
+        case 'P': return 1E-12;
+        case 'F': return 1E-15;
+        default: return 1;
     }
 }
 
-bool Misc::has_suffix(const std::string& str, const std::string& suffix) {
-    return str.size() >= suffix.size() && str.compare(str.size() - suffix.size(), suffix.size(), suffix) == 0;
+} // namespace
+
+std::string Misc::upper(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), capital);
+    return text;
 }
 
-bool Misc::starts_with(const std::string& input, char test) {
-    for (const auto i : input) {
-        if (i != ' ') { return i == test; }
-    }
-    return false;
+std::string Misc::trim(const std::string& text) {
+    const char* blanks = " \t\n\v\f\r";
+    const auto  first  = text.find_first_not_of(blanks);
+    return first == std::string::npos ? "" : text.substr(first, text.find_last_not_of(blanks) - first + 1);
 }
 
-std::string Misc::vector_to_string(const tokens_t& s, std::string d) {
-    std::stringstream ss;
-    for (const auto& i : s) { ss << i << d; }
-    return ss.str();
+std::string Misc::vector_to_string(const tokens_t& words) {
+    std::string text;
+    for (const auto& word : words) { text += word + " "; }
+    return text;
 }
 
-tokens_t Misc::tokenize(const std::string& c, std::string d, bool trimEmpty, bool trimSpaces, int64_t count) {
-    // Create a position token to point to the found delimiter
-    size_t   pos = 0, lastPos = 0;
-    // Tokens to return
+tokens_t Misc::tokenize(const std::string& text, const char* separators) {
     tokens_t tokens;
-    // Counter to count times delimiter was found
-    int64_t  counter = 0;
-    // If times to delimit is 0 then delimit as much as we can
-    if (count == 0) { count = c.length(); }
-    // While the delimiter can be found in the string
-    while ((pos = c.find_first_of(d, lastPos)) != std::string::npos) {
-        // If we reach the number of times to delimit
-        if (counter == count) {
-            // Break from the while loop
-            break;
-        }
-        // If trim empty tokens is enabled
-        if (trimEmpty) {
-            // Check if the substring represents an empty string
-            if (!c.substr(lastPos, pos - lastPos).empty()) {
-                // Store the string between the identified positions
-                tokens.emplace_back(c.substr(lastPos, pos - lastPos));
-            }
-            // If we want to keep empty tokens
-        } else {
-            // Store the string between the identified positions
-            tokens.emplace_back(c.substr(lastPos, pos - lastPos));
-        }
-        // If trim spaces is enabled
-        if (trimSpaces) {
-            if (!tokens.empty()) {
-                // Remove trailing, leading and duplicate spaces between tokens
-                Misc::normalize_spaces(tokens.back());
-            }
-        }
-        lastPos = pos + 1;
-        ++counter;
+    for (size_t begin = 0; (begin = text.find_first_not_of(separators, begin)) != std::string::npos;) {
+        const auto end = std::min(text.find_first_of(separators, begin), text.size());
+        tokens.push_back(text.substr(begin, end - begin));
+        begin = end;
     }
-    // If trim empty tokens is enabled
-    if (trimEmpty) {
-        // Check if the substring represents an empty string
-        if (!c.substr(lastPos).empty()) {
-            // Store the string between the identified positions
-            tokens.emplace_back(c.substr(lastPos));
-        }
-        // If we want to keep empty tokens
-    } else {
-        // Store the string between the identified positions
-        tokens.emplace_back(c.substr(lastPos));
-    }
-    // If trim spaces is enabled
-    if (trimSpaces) {
-        // Remove trailing, leading and duplicate spaces between tokens
-        Misc::normalize_spaces(tokens.back());
-    }
-    // Return the tokens
     return tokens;
 }
 
-void Misc::ltrim(std::string& s) {
-    s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](int ch) { return !std::isspace(ch); }));
+double_o Misc::number(const std::string& text) {
+    char*        suffix = nullptr;
+    const double value  = std::strtod(text.c_str(), &suffix);
+    if (suffix == text.c_str() || capital(*suffix) == 'E') { return std::nullopt; }
+    const auto letter = [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; };
+    if (!std::all_of(static_cast<const char*>(suffix), text.c_str() + text.size(), letter)) { return std::nullopt; }
+    return value * scale_of(suffix);
 }
 
-void Misc::normalize_spaces(std::string& s) {
-    size_t write=0;
-    bool space=false;
-    for(char c:s) {
-        if(c==' ') {
-            if(write==0 || space) { space=true; continue; }
-            s[write++]=' ';
-            space=true;
-        } else {
-            s[write++]=c;
-            space=false;
-        }
-    }
-    while(write>0 && s[write-1]==' ') { --write; }
-    s.resize(write);
+double Misc::modifier(const std::string& text) {
+    errno            = 0;
+    const auto value = number(text);
+    if (!value || errno == ERANGE) { fail::number(text); }
+    return *value;
 }
 
-void Misc::rtrim(std::string& s) {
-    s.erase(std::find_if(s.rbegin(), s.rend(), [](int ch) { return !std::isspace(ch); }).base(), s.end());
+std::string Misc::precise_to_string(double value) {
+    std::ostringstream out;
+    // At least the digits that give the same number when it is read again. On some platforms long double has no more.
+    constexpr int digits = std::max(std::numeric_limits<long double>::digits10 + 1, std::numeric_limits<double>::max_digits10);
+    out << std::uppercase << std::setprecision(digits) << value;
+    return out.str();
 }
 
-double Misc::modifier(const std::string& value) {
-    std::string::size_type sz;
-    double                 number;
-    try {
-        number = std::stod(value, &sz);
-    } catch (const std::invalid_argument&) {
-        fail::number(value);
-    } catch (std::exception&) { fail::number(value); }
-    std::string suffix = value.substr(sz);
-    std::transform(suffix.begin(), suffix.end(), suffix.begin(), [](unsigned char c) { return std::toupper(c); });
-    if (std::any_of(suffix.begin(), suffix.end(), [](unsigned char c) { return !std::isalpha(c); })
-        || (!suffix.empty() && suffix[0] == 'E')) {
-        fail::number(value);
-    }
-    switch (suffix.empty() ? '\0' : suffix[0]) {
-            /* mega */
-        case 'X':
-            return number * 1E6;
-            /* mega or milli */
-        case 'M':
-            /* mega */
-            if (suffix.rfind("MEG", 0) == 0) {
-                return number * 1E6;
-            }
-            /* milli */
-            else {
-                return number * 1E-3;
-            }
-            /* micro */
-        case 'U':
-            return number * 1E-6;
-            /* nano */
-        case 'N':
-            return number * 1E-9;
-            /* pico */
-        case 'P':
-            return number * 1E-12;
-            /* femto */
-        case 'F':
-            return number * 1E-15;
-            /* kilo */
-        case 'K':
-            return number * 1E3;
-            /* giga */
-        case 'G':
-            return number * 1E9;
-            /* tera */
-        case 'T':
-            return number * 1E12;
-            /* auto modifier */
-        case 'E': return std::stod(value);
-        default: return number;
-    }
-}
-
-void Misc::unique_push(std::vector<std::string>& vector, const std::string& string) {
-    if (std::find(vector.begin(), vector.end(), string) == vector.end()) { vector.push_back(string); }
-}
-
-int64_t Misc::index_of(const std::vector<std::string>& vector, const std::string& value) {
-    int64_t counter = 0;
-    for (const auto& i : vector) {
-        /* Value found, return counter */
-        if (value == vector.at(counter)) { return counter; }
-        counter++;
-    }
-    /* Value was not found, set counter equal to -1 and return */
-    counter = -1;
-    return counter;
-}
-
-std::string Misc::substring_after(const std::string& str, const std::string& whatpart) {
-    std::size_t pos = 0;
-    std::string substring;
-    if (str.find(whatpart) != std::string::npos) { pos = str.find(whatpart) + whatpart.size(); }
-    substring = str.substr(pos);
-    return substring;
-}
-
-std::string Misc::substring_before(const std::string& str, const std::string& whatpart) {
-    std::string substring;
-    if (str.find(whatpart) != std::string::npos) {
-        std::size_t pos = str.find(whatpart);
-        substring       = str.substr(0, pos);
-        return substring;
-    } else {
-        return str;
-    }
-}
-
-bool Misc::findX(const std::vector<std::string>& segment, std::string& theLine, int64_t& linePos) {
-    for (auto i = static_cast<size_t>(linePos); i < segment.size(); ++i) {
-        if (segment.at(i).at(0) == 'X') {
-            theLine = segment.at(i);
-            if (i < segment.size() - 1) {
-                linePos = i + 1;
-            } else {
-                linePos = segment.size() - 1;
-            }
-            return true;
-        }
-    }
-    return false;
-}
-
-int64_t Misc::numDigits(int64_t number) {
-    int64_t digits = 0;
-    if (number <= 0) { digits = 1; }
-    while (number) {
-        number /= 10;
-        digits++;
-    }
-    return digits;
-}
+} // namespace josaic::engine

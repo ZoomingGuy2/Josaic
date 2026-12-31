@@ -585,7 +585,7 @@ Run run(const std::string& circuit, const std::function<void(SimulationOptions&)
         input.accurateDelays = settings.exact;
         input.parse_input(file);
         input.netlist.expand_maindesign(input.parameters);
-        Transient::identify_simulation(input.controls, input.transSim, input.parameters);
+        read_transient(input.controls, input.transSim, input.parameters);
         Matrix matrix;
         matrix.create_matrix(input);
         find_relevant_traces(input, matrix);
@@ -598,7 +598,7 @@ Run run(const std::string& circuit, const std::function<void(SimulationOptions&)
         for (const auto k : matrix.components.of<JJ>()) { voltages[static_cast<size_t>(matrix.components.get<JJ>(k).variable)] = 1; }
         Simulation simulation(input, matrix, options);
         auto& results = simulation.results;
-        r.step = input.transSim.tstep();
+        r.step = input.transSim.tstep;
         r.steps = results.storedSteps;
         r.statistics = simulation.statistics();
         const auto keep = [&](const std::string& name, int64_t index) {

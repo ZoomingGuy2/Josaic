@@ -5,23 +5,14 @@
 
 #include "Input.hpp"
 #include "Matrix.hpp"
-#include "TypeDefines.hpp"
+#include "Simulation.hpp"
 
-#include <string>
-#include <vector>
+// What the option -V prints
+namespace josaic::engine::Verbose {
 
-namespace josaic::engine {
+void print_circuit(const Input& input, const Matrix& matrix);
+void print_run(const Input& input, const Simulation& simulation);
 
-namespace Verbose {
-    void handle_verbosity(const int64_t& vl, const Input& iObj, const Matrix& mObj);
-
-    void print_circuit_stats(const Input& iObj, const Matrix& mObj);
-
-    void print_parameters(const Input& iObj);
-
-    void print_expanded_netlist(const Input& iObj);
-} // namespace Verbose
-
-} // namespace josaic::engine
+} // namespace josaic::engine::Verbose
 
 #endif // JOSAIC_VERBOSE_HPP
