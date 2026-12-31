@@ -90,7 +90,7 @@ LineModel parse_line_model(const std::vector<std::string>& items, const tokens_t
         const auto   range = ranges.find(key);
         if (range == ranges.end()) { warn_unknown(line, key); continue; }
         const auto& [target, least, most, allowed] = range->second;
-        if (!(value >= least && value <= most)) { wrong(key + " must be " + allowed); }
+        if (std::isnan(value) || value < least || value > most) { wrong(key + " must be " + allowed); }
         m.*target = value;
     }
     // Above about Tc = e VG / 3.2 k there is no gap of this size.

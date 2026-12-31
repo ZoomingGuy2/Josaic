@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <optional>
 #include <string>
@@ -45,6 +46,12 @@ class Best {
 };
 
 // A part of the circuit once it is cut.
+template <class T> void put_bytes(std::string& to, const T& x) {
+    const size_t at = to.size();
+    to.resize(at + sizeof x);
+    std::memcpy(&to[at], &x, sizeof x);
+}
+
 struct Piece { bool pairs; std::vector<int> items, inner, boundary; };
 
 class Cutter {
@@ -164,43 +171,53 @@ class Cutter {
         Best best(std::move(gains));
         for (int v; (v = best.top()) >= 0;) { merge_around(v, best); }
     }
+    // What folding a small part into another one saves.
+    double fold_gain(const Part& small, const Part& other) const {
+        std::array<int, 5> count;
+        for (int k = 0; k < 5; ++k) { count[k] = small.count[k] + other.count[k]; }
+        int n = small.size, closed = 0;
+        for (const int w : boundary(other)) { if (home[w] == homeStamp) { closed += degree[w] == 2; } else { ++n; } }
+        return small.cost + other.cost - leaf_cost(count, n - closed) + reward * closed;
+    }
+    // The neighbour that saves the most, or -1.
+    int best_neighbour(int a) {
+        const Part& small = parts[a];
+        std::vector<int>& tried = some;
+        double most = 0;
+        int with = -1;
+        tried.clear();
+        stay_at(small);
+        for (const int v : boundary(small)) {
+            if (degree[v] > 64) { continue; }
+            for (const int b : at(v)) {
+                if (b == a || std::find(tried.begin(), tried.end(), b) != tried.end()) { continue; }
+                tried.push_back(b);
+                const double g = fold_gain(small, parts[b]);
+                if (g > most) { most = g; with = b; }
+            }
+        }
+        return with;
+    }
+    void fold(Part& small, int with) {
+        Part& p = parts[with];
+        absorb(p, small);
+        stay_at(p);
+        const int old = p.at, had = p.size;
+        p.at = static_cast<int>(ends.size());
+        for (int k = 0; k < small.size; ++k) { if (const int w = ends[small.at + k]; home[w] == homeStamp && --degree[w] == 1) { enclose(w, p); } }
+        for (int k = 0; k < had; ++k) { if (const int w = ends[old + k]; degree[w]) { ends.push_back(w); } }
+        for (int k = 0; k < small.size; ++k) { if (const int w = ends[small.at + k]; home[w] != homeStamp) { list_at(w, with); ends.push_back(w); } }
+        p.size = static_cast<int>(ends.size()) - p.at;
+        settle(p);
+    }
     // Also fold a small part into one neighbour when that alone pays off, typically a lone resistor to ground.
     void fold_small_parts() {
-        std::vector<int> order, &tried = some;
+        std::vector<int> order;
         for (size_t p = 0; p < parts.size(); ++p) { if (parts[p].alive && parts[p].size) { order.push_back(static_cast<int>(p)); } }
         std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return parts[a].items.size < parts[b].items.size; });
         for (const int a : order) {
-            Part& small = parts[a];
-            if (!small.alive || !small.size) { continue; }
-            double most = 0;
-            int with = -1;
-            tried.clear();
-            stay_at(small);
-            for (const int v : boundary(small)) {
-                if (degree[v] > 64) { continue; }
-                for (const int b : at(v)) {
-                    if (b == a || std::find(tried.begin(), tried.end(), b) != tried.end()) { continue; }
-                    tried.push_back(b);
-                    const Part& other = parts[b];
-                    std::array<int, 5> count;
-                    for (int k = 0; k < 5; ++k) { count[k] = small.count[k] + other.count[k]; }
-                    int n = small.size, closed = 0;
-                    for (const int w : boundary(other)) { if (home[w] == homeStamp) { closed += degree[w] == 2; } else { ++n; } }
-                    const double g = small.cost + other.cost - leaf_cost(count, n - closed) + reward * closed;
-                    if (g > most) { most = g; with = b; }
-                }
-            }
-            if (with < 0) { continue; }
-            Part& p = parts[with];
-            absorb(p, small);
-            stay_at(p);
-            const int old = p.at, had = p.size;
-            p.at = static_cast<int>(ends.size());
-            for (int k = 0; k < small.size; ++k) { if (const int w = ends[small.at + k]; home[w] == homeStamp && --degree[w] == 1) { enclose(w, p); } }
-            for (int k = 0; k < had; ++k) { if (const int w = ends[old + k]; degree[w]) { ends.push_back(w); } }
-            for (int k = 0; k < small.size; ++k) { if (const int w = ends[small.at + k]; home[w] != homeStamp) { list_at(w, with); ends.push_back(w); } }
-            p.size = static_cast<int>(ends.size()) - p.at;
-            settle(p);
+            if (!parts[a].alive || !parts[a].size) { continue; }
+            if (const int with = best_neighbour(a); with >= 0) { fold(parts[a], with); }
         }
     }
 
@@ -374,7 +391,7 @@ class Arranger {
     std::vector<int> first_kinds(int r) const {
         std::vector<int> which;
         for (const int k : {TunnelJunction, PlainJunction, PlainCapacitor, PlainResistor}) {
-            if (!rows[r][k].empty() && !(k == PlainJunction && !which.empty())) { which.push_back(k); }
+            if (!rows[r][k].empty() && (k != PlainJunction || which.empty())) { which.push_back(k); }
         }
         for (const int k : {FarLine, ShortLine, FarBetween, ShortBetween, LineSection}) {
             if (which.empty() && !rows[r][k].empty()) { which.push_back(k); }
@@ -485,7 +502,7 @@ struct Catalogue {
         }
         std::unordered_map<std::string, int> known;
         std::string content;
-        const auto put = [&](const auto& x) { content.append(reinterpret_cast<const char*>(&x), sizeof x); };
+        const auto put = [&](const auto& x) { put_bytes(content, x); };
         for (const auto& s : net.stamps) {
             std::array<int, 5> count{};
             type.push_back(-1);
@@ -556,60 +573,68 @@ class Planner : private Assembly {
         plan.leaves = std::move(leaves);
     }
 
+    // The bytes of the numbers that make two leaves alike.
+    struct Key {
+        std::string bytes;
+        template <class T> void put(const T& x) { put_bytes(bytes, x); }
+    };
+    // Pairs with the same mix of branches side by side, so that rows have few empty lanes.
+    void order_pairs(int i, Key& key) {
+        Leaf& leaf = plan.leaves[i];
+        std::vector<std::pair<Catalogue::Mix, int>> order;
+        for (const int k : leaf.stamps) { if (const int p = net.stamps[k].pair; p >= 0) { order.push_back({all.mix[p], k}); } }
+        std::sort(order.begin(), order.end());
+        if (order.size() > 400 || leaf.boundary.size() > maxRows) { throw NotCovered{"domain too large"}; }
+        key.put(static_cast<int>(order.size())); key.put(static_cast<int>(leaf.boundary.size())); key.put(static_cast<int>(leaf.inner.size()));
+        leaf.pairs.reserve(order.size());
+        for (const auto& o : order) {
+            const int p = net.stamps[o.second].pair;
+            key.put(all.type[o.second]); key.put(end_of(p, false)); key.put(end_of(p, true));
+            leaf.pairs.push_back(p);
+            leaf.branches.insert(leaf.branches.end(), all.branches[p].begin(), all.branches[p].end());
+            plan.leafOfPair[p] = i;
+        }
+    }
+    // The rest of the matrix, whatever the order and the direction of the inductors.
+    void put_matrix(const Leaf& leaf, Key& key) const {
+        std::vector<std::pair<int, real>> entries;
+        const int size = static_cast<int>(leaf.inner.size() + leaf.boundary.size());
+        for (const int k : leaf.stamps) {
+            if (net.stamps[k].pair >= 0) { continue; }
+            const auto& [vertices, matrix, none] = net.stamps[k];
+            for (size_t r = 0; r < vertices.size(); ++r) { for (size_t c = 0; c < vertices.size(); ++c) { if (const int x = local[vertices[r]], y = local[vertices[c]]; x <= y) { entries.push_back({x * size + y, matrix[r * vertices.size() + c]}); } } }
+        }
+        std::sort(entries.begin(), entries.end());
+        for (size_t k = 0; k < entries.size();) {
+            const int where = entries[k].first;
+            real sum = 0;
+            for (; k < entries.size() && entries[k].first == where; ++k) { sum += entries[k].second; }
+            key.put(where);
+            key.put(static_cast<double>(sum));
+        }
+    }
+    std::unique_ptr<Domain> domain_of(const Leaf& leaf) const {
+        auto domain = std::make_unique<Domain>();
+        domain->n = static_cast<int>(leaf.pairs.size());
+        domain->inner = static_cast<int>(leaf.inner.size());
+        domain->s = static_cast<int>(leaf.boundary.size());
+        for (int k = 0; k < domain->n; ++k) { for (const int b : all.branches[leaf.pairs[k]]) { domain->members.push_back(all.members[b]); domain->members.back().pair = k; } }
+        return domain;
+    }
     // Leaves with the same numbers share a domain.
     void build_domains() {
         std::unordered_map<std::string, int> known;
-        std::vector<std::pair<Catalogue::Mix, int>> order;
-        std::vector<std::pair<int, real>> entries;
-        std::string key;
-        const auto put = [&](int x) { key.append(reinterpret_cast<const char*>(&x), sizeof x); };
         plan.leafOfPair.assign(net.pairs.size(), -1);
         for (size_t i = 0; i < plan.leaves.size(); ++i) {
             Leaf& leaf = plan.leaves[i];
-            const int inner = static_cast<int>(leaf.inner.size()), s = static_cast<int>(leaf.boundary.size());
             number(leaf.inner, leaf.boundary);
-            // Pairs with the same mix of branches side by side, so that rows have few empty lanes.
-            order.clear();
-            for (const int k : leaf.stamps) { if (const int p = net.stamps[k].pair; p >= 0) { order.push_back({all.mix[p], k}); } }
-            std::sort(order.begin(), order.end());
-            const int n = static_cast<int>(order.size());
-            if (n > 400 || s > maxRows) { throw NotCovered{"domain too large"}; }
-            key.clear();
-            put(n); put(s); put(inner);
-            leaf.pairs.reserve(n);
-            for (const auto& o : order) {
-                const int p = net.stamps[o.second].pair;
-                put(all.type[o.second]); put(end_of(p, false)); put(end_of(p, true));
-                leaf.pairs.push_back(p);
-                leaf.branches.insert(leaf.branches.end(), all.branches[p].begin(), all.branches[p].end());
-                plan.leafOfPair[p] = static_cast<int>(i);
-            }
-            // The rest of the matrix, whatever the order and the direction of the inductors.
-            entries.clear();
-            for (const int k : leaf.stamps) {
-                if (net.stamps[k].pair >= 0) { continue; }
-                const auto& [vertices, matrix, none] = net.stamps[k];
-                for (size_t r = 0; r < vertices.size(); ++r) { for (size_t c = 0; c < vertices.size(); ++c) { if (const int x = local[vertices[r]], y = local[vertices[c]]; x <= y) { entries.push_back({x * (inner + s) + y, matrix[r * vertices.size() + c]}); } } }
-            }
-            std::sort(entries.begin(), entries.end());
-            for (size_t k = 0; k < entries.size();) {
-                const int where = entries[k].first;
-                real sum = 0;
-                for (; k < entries.size() && entries[k].first == where; ++k) { sum += entries[k].second; }
-                const double value = static_cast<double>(sum);
-                put(where);
-                key.append(reinterpret_cast<const char*>(&value), sizeof value);
-            }
-            const auto [it, fresh] = known.try_emplace(key, static_cast<int>(plan.domains.size()));
+            Key key;
+            order_pairs(static_cast<int>(i), key);
+            put_matrix(leaf, key);
+            const auto [it, fresh] = known.try_emplace(std::move(key.bytes), static_cast<int>(plan.domains.size()));
             leaf.domain = it->second;
-            if (fresh) {
-                auto domain = std::make_unique<Domain>();
-                domain->n = n; domain->inner = inner; domain->s = s;
-                for (int k = 0; k < n; ++k) { for (const int b : all.branches[leaf.pairs[k]]) { domain->members.push_back(all.members[b]); domain->members.back().pair = k; } }
-                plan.domains.push_back(std::move(domain));
-                example.push_back(static_cast<int>(i));
-            }
-            if (s) { blocks.push_back({leaf.boundary, -1, leaf.domain}); }
+            if (fresh) { plan.domains.push_back(domain_of(leaf)); example.push_back(static_cast<int>(i)); }
+            if (!leaf.boundary.empty()) { blocks.push_back({leaf.boundary, -1, leaf.domain}); }
         }
         for (const auto& p : loose) { // these belong to the separator equations
             for (const int k : p.items) { blocks.push_back({net.stamps[k].vertices, k}); }
@@ -617,6 +642,27 @@ class Planner : private Assembly {
         }
     }
 
+    // Everything that is left in one block.
+    Piece last_piece(const std::vector<int>& level) {
+        Piece p{};
+        for (size_t k = 0; k < level.size(); ++k) {
+            p.items.push_back(static_cast<int>(k));
+            for (const int v : blocks[level[k]].vertices) { if (!inside[v]) { inside[v] = 1; p.inner.push_back(v); } }
+        }
+        return p;
+    }
+    void add_upper(Piece&& p) {
+        if (p.inner.size() > maxSeparators || p.boundary.size() > maxSeparators) { throw NotCovered{"too many separators in one block"}; }
+        std::sort(p.inner.begin(), p.inner.end());
+        std::sort(p.boundary.begin(), p.boundary.end());
+        const int number = static_cast<int>(plan.uppers.size());
+        for (const int v : p.inner) { plan.upperOf[v] = number; }
+        if (!p.boundary.empty()) { blocks.push_back({p.boundary, -1, -1, number}); }
+        made.push_back(std::move(p.items));
+        plan.uppers.emplace_back();
+        plan.uppers.back().unknowns = std::move(p.inner);
+        plan.uppers.back().boundary = std::move(p.boundary);
+    }
     // Eliminate the separators level by level, each level a set of dense blocks.
     void build_uppers() {
         int left = static_cast<int>(std::count(inside.begin(), inside.end(), 0));
@@ -624,14 +670,11 @@ class Planner : private Assembly {
         plan.separators = left;
         plan.upperOf.assign(net.vertices, -1);
         std::vector<int> level(blocks.size());
-        for (size_t k = 0; k < level.size(); ++k) { level[k] = static_cast<int>(k); }
+        std::iota(level.begin(), level.end(), 0);
         while (left > 0) {
             std::vector<Piece> pieces;
-            if (left <= 32) { // the rest in one block
-                Piece p{};
-                for (size_t k = 0; k < level.size(); ++k) { p.items.push_back(static_cast<int>(k)); for (const int v : blocks[level[k]].vertices) { if (!inside[v]) { inside[v] = 1; p.inner.push_back(v); } } }
-                pieces.push_back(std::move(p));
-            } else {
+            if (left <= 32) { pieces.push_back(last_piece(level)); }
+            else {
                 Cutter cutter(net.vertices, false);
                 for (const int k : level) { cutter.add(blocks[k].vertices, {}); }
                 pieces = cutter.run(plan.weight, reward * std::max(insideReward, 0.15 * left), inside);
@@ -641,28 +684,20 @@ class Planner : private Assembly {
             for (auto& p : pieces) {
                 for (int& k : p.items) { k = level[k]; }
                 if (p.inner.empty()) { next.insert(next.end(), p.items.begin(), p.items.end()); continue; }
-                if (p.inner.size() > maxSeparators || p.boundary.size() > maxSeparators) { throw NotCovered{"too many separators in one block"}; }
                 gone += static_cast<int>(p.inner.size());
-                std::sort(p.inner.begin(), p.inner.end());
-                std::sort(p.boundary.begin(), p.boundary.end());
-                const int number = static_cast<int>(plan.uppers.size());
-                for (const int v : p.inner) { plan.upperOf[v] = number; }
-                if (!p.boundary.empty()) { next.push_back(static_cast<int>(blocks.size())); blocks.push_back({p.boundary, -1, -1, number}); }
-                made.push_back(std::move(p.items));
-                plan.uppers.emplace_back();
-                plan.uppers.back().unknowns = std::move(p.inner);
-                plan.uppers.back().boundary = std::move(p.boundary);
+                if (!p.boundary.empty()) { next.push_back(static_cast<int>(blocks.size())); }
+                add_upper(std::move(p));
             }
             level = std::move(next);
-            if (!gone) { reward *= 1.6; if (reward > 1e6) { throw NotCovered{"separators cannot be divided"}; } continue; }
-            reward = 1;
-            left -= gone;
-            ++plan.levels;
+            if (gone) { reward = 1; left -= gone; ++plan.levels; }
+            else if ((reward *= 1.6) > 1e6) { throw NotCovered{"separators cannot be divided"}; }
         }
     }
 
     // Eliminate the first `inner` unknowns of K: their inverse, their share of the others, and the equations left between the others.
-    static bool eliminate(int inner, int s, const std::vector<real>& K, std::vector<real>& inverse, std::vector<real>& share, std::vector<real>& schur) {
+    struct Eliminated { std::vector<real> &inverse, &share, &schur; };
+    static bool eliminate(int inner, int s, const std::vector<real>& K, const Eliminated& to) {
+        auto& [inverse, share, schur] = to;
         const int all = inner + s;
         inverse.resize(static_cast<size_t>(inner) * inner);
         for (int r = 0; r < inner; ++r) { std::copy_n(K.begin() + r * all, inner, inverse.begin() + r * inner); }
@@ -693,7 +728,7 @@ class Planner : private Assembly {
             number(leaf.inner, leaf.boundary);
             K.assign(static_cast<size_t>(size) * size, 0);
             for (const int s : leaf.stamps) { add(K, size, net.stamps[s].vertices, net.stamps[s].matrix); }
-            if (!eliminate(d.inner, d.s, K, d.inverse, d.share, d.schur)) { throw NotCovered{"singular domain"}; }
+            if (!eliminate(d.inner, d.s, K, {d.inverse, d.share, d.schur})) { throw NotCovered{"singular domain"}; }
             d.F.resize(static_cast<size_t>(d.n) * d.n);
             d.N.resize(static_cast<size_t>(d.n) * d.s);
             for (int j = 0; j < d.n; ++j) {
@@ -716,7 +751,7 @@ class Planner : private Assembly {
                 add(K, n + s, b.vertices, b.stamp >= 0 ? net.stamps[b.stamp].matrix : b.domain >= 0 ? plan.domains[b.domain]->schur : rest[b.upper]);
                 if (b.upper >= 0) { rest[b.upper] = {}; }
             }
-            if (!eliminate(n, s, K, inverse, share, rest[k])) { throw NotCovered{"singular separator block"}; }
+            if (!eliminate(n, s, K, {inverse, share, rest[k]})) { throw NotCovered{"singular separator block"}; }
             u.F.assign(static_cast<size_t>(n4 + s4) * n, 0);
             u.N.assign(static_cast<size_t>(n4) * std::max(s, 1), 0);
             for (int c = 0; c < n; ++c) {
@@ -920,52 +955,21 @@ struct PlanCache {
     }
 };
 
-// How large the leaves should be depends on the circuit. The weight of the dense operators in the cost of a cut steers
-// that, so try a few and take the cheapest plan.
-Plan& make_plan(const Network& net, bool reuseWeight, Plan& temporary, std::shared_ptr<PlanCache>* cache) {
-    const Catalogue catalogue(net);
-    static thread_local std::optional<DivisionChoice> last;
-    std::optional<DivisionKey> key;
-    if (!net.tunnels.empty()) { cache = nullptr; }
-    if (reuseWeight && net.tunnels.empty()) { key.emplace(catalogue); }
+namespace {
+// The plan that is kept from the last run of a circuit like this, with today's numbers.
+Plan& renew(PlanCache& kept, const Catalogue& catalogue) {
+    if (!kept.bind(catalogue)) { kept.assembly = Planner(catalogue, std::move(kept.assembly)).run(); return kept.assembly.plan; }
+    auto& plan = kept.assembly.plan;
+    // Recorded branch currents are selected afresh by the runtime.
+    for (auto& g : plan.groups) {
+        if (g.keep) { g.keep = false; g.layout = &layout_of(plan, g.key()); }
+    }
+    return plan;
+}
 
-    // Remove the old entry before updating it, including on an exception. A
-    // singular point must never leave a half-solved plan for the next call.
-    std::shared_ptr<PlanCache> next;
-    if (cache && key) {
-        next = std::move(*cache);
-        if (next && next->key == *key) {
-            try {
-                if (next->bind(catalogue)) {
-                    auto& plan = next->assembly.plan;
-                    // Recorded branch currents are selected afresh by the runtime.
-                    for (auto& g : plan.groups) {
-                        if (g.keep) { g.keep = false; g.layout = &layout_of(plan, g.key()); }
-                    }
-                } else {
-                    next->assembly = Planner(catalogue, std::move(next->assembly)).run();
-                }
-                *cache = next;
-                return next->assembly.plan;
-            } catch (const NotCovered&) { last.reset(); }
-        } else {
-            next = std::make_shared<PlanCache>(*key);
-            next->bind(catalogue);
-        }
-    }
-    const auto publish = [&](Assembly&& result) -> Plan& {
-        if (next) {
-            next->assembly = std::move(result);
-            *cache = next;
-            return next->assembly.plan;
-        }
-        temporary = std::move(result.plan);
-        return temporary;
-    };
-    if (key && last && last->key == *key) {
-        try { return publish(Planner(catalogue, last->weight).run()); }
-        catch (const NotCovered&) { last.reset(); }
-    }
+// How large the leaves should be depends on the circuit. The weight of the dense operators in the cost of a cut steers
+// that, so try a few and take the cheapest plan. ranked: whether every try succeeded, so that the choice is the best.
+Assembly cheapest(const Catalogue& catalogue, bool& ranked) {
     std::map<std::pair<double, int>, Planner> candidates;
     std::optional<NotCovered> problem;
     int tried = 0;
@@ -979,13 +983,52 @@ Plan& make_plan(const Network& net, bool reuseWeight, Plan& temporary, std::shar
     for (auto& candidate : candidates) {
         try {
             auto best = candidate.second.run();
-            // A lower-ranked fallback could change with numerical parameters.
-            if (key && !problem) { last = DivisionChoice{std::move(*key), best.plan.weight}; }
-            if (problem) { next.reset(); }
-            return publish(std::move(best));
+            ranked = !problem;
+            return best;
         } catch (const NotCovered& reason) { if (!problem) { problem = reason; } }
     }
     throw *problem;
+}
+} // namespace
+
+Plan& make_plan(const Network& net, bool reuseWeight, Plan& temporary, std::shared_ptr<PlanCache>* cache) {
+    const Catalogue catalogue(net);
+    static thread_local std::optional<DivisionChoice> last;
+    std::optional<DivisionKey> key;
+    if (reuseWeight && net.tunnels.empty()) { key.emplace(catalogue); }
+
+    // Remove the old entry before updating it, including on an exception. A
+    // singular point must never leave a half-solved plan for the next call.
+    std::shared_ptr<PlanCache> next;
+    if (cache && key) {
+        next = std::move(*cache);
+        if (next && next->key == *key) {
+            try {
+                auto& plan = renew(*next, catalogue);
+                *cache = next;
+                return plan;
+            } catch (const NotCovered&) { last.reset(); }
+        } else {
+            next = std::make_shared<PlanCache>(*key);
+            next->bind(catalogue);
+        }
+    }
+    std::optional<Assembly> chosen;
+    if (key && last && last->key == *key) {
+        try { chosen = Planner(catalogue, last->weight).run(); }
+        catch (const NotCovered&) { last.reset(); }
+    }
+    if (!chosen) {
+        bool ranked = false;
+        chosen = cheapest(catalogue, ranked);
+        // A lower-ranked fallback could change with numerical parameters.
+        if (key && ranked) { last = DivisionChoice{std::move(*key), chosen->plan.weight}; }
+        if (!ranked) { next.reset(); }
+    }
+    if (!next) { temporary = std::move(chosen->plan); return temporary; }
+    next->assembly = std::move(*chosen);
+    *cache = next;
+    return next->assembly.plan;
 }
 
 void keep_currents(Plan& plan, int group) {

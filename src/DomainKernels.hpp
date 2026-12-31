@@ -194,6 +194,7 @@ template <int M> JOSAIC_INLINE V sums(const Packets<M>& a) { // the horizontal s
 // A stack multiplies packet by packet; otherwise one number per column serves all four lanes.
 template <bool Stack> JOSAIC_INLINE V operand(const double* x, int j) { if constexpr (Stack) { return load(x + 4 * j); } else { return all(x[j]); } }
 // y = y0 + A x with M packet rows. Short columns are taken two at a time.
+// NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
 template <int M, bool Stack> JOSAIC_INLINE void product(const double* A, ptrdiff_t stride, const double* x, int n, const double* y0, double* y) {
     Packets<M> a;
     a.get(y0);
@@ -207,6 +208,7 @@ template <int M, bool Stack> JOSAIC_INLINE void product(const double* A, ptrdiff
     } else { for (; j < n; ++j, A += stride) { a.axpy(operand<Stack>(x, j), A, 4); } }
     a.put(y);
 }
+// NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
 template <bool Stack> JOSAIC_INLINE void multiply(const double* A, int M, const double* x, int n, const double* y0, double* y) {
     const ptrdiff_t stride = 4 * M;
     int d = 0;
@@ -220,11 +222,13 @@ template <bool Stack> JOSAIC_INLINE void multiply(const double* A, int M, const 
         default: break;
     }
 }
+// NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
 JOSAIC_KERNEL inline void combine(const double* A, int M, const double* x, int n, const double* y0, double* y) { multiply<false>(A, M, x, n, y0, y); }
 
 // Small groups driven by one to three signals (often clock phases) change
 // every step. Broadcast directly from the source table. Match product()'s
 // two accumulators for <= 6 packet rows and its single sum for 7 to 12.
+// NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
 JOSAIC_KERNEL inline void mix_few(const double* A, int M, const double* x, const int* indices, int n, double* y) {
     const V a = all(x[indices[0]]);
     const V b = n > 1 ? all(x[indices[1]]) : zero();
@@ -343,6 +347,7 @@ template <bool Odd, int Complex, int Real> JOSAIC_INLINE V tunnel_current(const 
 using RowFunction = V (JOSAIC_PACKET_CALL *)(V, const double*, double*, const double*, double*, int, Context*);
 // Four consecutive steps use four versions of each function, so that past phases can stay where they are: the phase of
 // n steps ago sits at position (Turn - n) & 3 of its row. `motion` sums up squares of how far junction phases move.
+// NOLINTNEXTLINE(readability-function-size): compiled once per kind of row, and most of it drops out of each
 template <unsigned K, int Turn> JOSAIC_KERNEL V JOSAIC_PACKET_CALL rows_of(V motion, const double* phase, double* current, const double* q, double* z, int rows, Context* c) {
     constexpr bool folded = K & Folded, driven = K & Driven, extra = K & Extra, shifted = K & Shifted, tunnel = K & Tunnel;
     constexpr int n1 = 4 * ((Turn + 3) & 3), n2 = 4 * ((Turn + 2) & 3), n3 = 4 * ((Turn + 1) & 3), n4 = 4 * (Turn & 3);
@@ -486,6 +491,7 @@ template <bool Stack> JOSAIC_INLINE V boundary_value(const double* X, const int*
 template <bool Stack, int M> JOSAIC_INLINE void boundary_values(Packets<M>& x, const double* X, const int* b, int k) {
     if constexpr (M > 0) { boundary_values<Stack>(x.rest, X, b, k); x.top = boundary_value<Stack>(X, b, k + M - 1); }
 }
+// NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
 template <bool Stack, int M> JOSAIC_INLINE void add_columns(const double* X, const int* b, int k, const double* N, double* y, int R) {
     Packets<M> x;
     boundary_values<Stack>(x, X, b, k);
@@ -551,6 +557,7 @@ inline auto solve_function(int R, bool stack) {
 
 // Noise that depends on the phase of a junction. It is evaluated before the rows are, at the phase they will use, and
 // reaches them as part of the current that drives the branch.
+// NOLINTNEXTLINE(readability-function-size): runs at every step
 JOSAIC_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int turn) {
     for (const UnsteadyRow* r = g.unsteady; r->data; ++r) {
         const double* z = g.state + 4 * r->state;
@@ -589,6 +596,7 @@ JOSAIC_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int t
 // The next numbers of the consecutive noise sources first ... last - 1, through the second-order stages of a filter that
 // shapes their spectrum. Sixteen sources pass all stages before the next ones do, and have their states next to each other.
 // Several threads may share the sources in any way: each source is rounded in the same way, alone or in a packet.
+// NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
 JOSAIC_KERNEL inline void shape(const NoiseStage* stages, size_t stageCount, double* x, double* states, size_t first, size_t last) {
     for (size_t k = first; k < last;) {
         const size_t lane = k % shapedAtOnce, here = std::min(last - k, shapedAtOnce - lane);
@@ -676,6 +684,7 @@ JOSAIC_KERNEL inline Motion moved(const double* phase, double* before, int R) {
 // Whether a step has left the state of a group as it was. That is the only sure sign of rest: phases that are the same
 // after many steps may have gone through a whole number of oscillations.
 JOSAIC_KERNEL inline void note_state(const double* state, const int* past, size_t count, double* before) { for (; count--; ++past, before += 4) { store(before, load(state + 4 * *past)); } }
+// NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
 JOSAIC_KERNEL inline bool repeats(const double* state, const int* rings, size_t ringCount, const int* past, size_t count, const double* before, double tolerance) {
     V widest = zero();
     for (; ringCount--; ++rings) {

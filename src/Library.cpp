@@ -295,7 +295,7 @@ Result Circuit::simulate(const std::vector<ParameterValue>& overrides, const Opt
             result->info.notFast  = simulation.statistics().domainsDeclined;
             exchangeStorage();
         };
-        engine::simulate_run(input, matrix, std::move(settings), [&] { return data_->expanded(overrides); }, finished, *output);
+        engine::simulate_run(input, matrix, std::move(settings), {[&] { return data_->expanded(overrides); }, finished}, *output);
     });
     result->output = output;
     for (size_t k = 1; k < output->traces.size(); ++k) {

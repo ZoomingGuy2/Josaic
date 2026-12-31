@@ -144,7 +144,7 @@ bool SymmetricSolve::eliminate(const Rows& matrix) {
         for(const auto& [j,position]:predecessors[k]) {
             const double multiplier=lower_[position]*diagonal_[j];
             work_[k]-=lower_[position]*multiplier;
-            for(auto p=position+1;p<offsets[j+1];++p) { work_[indices[p]]-=lower_[p]*multiplier; }
+            for(size_t p=position+1,end=offsets[j+1];p<end;++p) { work_[indices[p]]-=lower_[p]*multiplier; }
         }
         const double pivot=work_[k];
         if(!std::isfinite(pivot) || pivot<=0) { return false; }
@@ -187,6 +187,20 @@ std::vector<std::vector<int32_t>> SymmetricSolve::sweep_levels(bool forward) con
     return levels;
 }
 
+// The last of the rows is the widest.
+void SymmetricSolve::pack_terms(SweepPlan& plan,const std::array<int32_t,4>& rows,bool forward) const {
+    const size_t count=sweep_width(rows[3],forward);
+    for(size_t j=0;j<count;++j) {
+        LaneTerm term{};
+        for(size_t lane=0;lane<4;++lane) {
+            if(j<sweep_width(rows[lane],forward)) {
+                std::tie(term.indices[lane],term.coefficients[lane])=sweep_term(rows[lane],j,forward);
+            }
+        }
+        plan.terms.push_back(term);
+    }
+}
+
 // Groups rows of similar width within a level, and keeps the order of each row's terms.
 // False if too few rows find a group.
 bool SymmetricSolve::make_plan(SweepPlan& plan,bool forward) const {
@@ -201,16 +215,7 @@ bool SymmetricSolve::make_plan(SweepPlan& plan,bool forward) const {
             if(!job.packed) { ++i; }
             else {
                 std::copy_n(rows.begin()+i,4,job.rows.begin());
-                const size_t count=sweep_width(rows[i+3],forward);
-                for(size_t j=0;j<count;++j) {
-                    LaneTerm term{};
-                    for(size_t lane=0;lane<4;++lane) {
-                        if(j<sweep_width(job.rows[lane],forward)) {
-                            std::tie(term.indices[lane],term.coefficients[lane])=sweep_term(job.rows[lane],j,forward);
-                        }
-                    }
-                    plan.terms.push_back(term);
-                }
+                pack_terms(plan,job.rows,forward);
                 i+=4;
             }
             job.end=plan.terms.size();

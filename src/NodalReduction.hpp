@@ -52,6 +52,10 @@ class NodalReduction {
     std::vector<PacketTerm> reconstructionTerms_;
     std::vector<Formula> scalarReconstruction_;
     void make_layout_packets();
+    void pack_projection(const std::array<int32_t,4>& rows,size_t width);
+    void pack_reconstruction(const std::array<const Formula*,4>& formulas,size_t widthB,size_t widthX);
+    void replay(const std::vector<double>& input,const std::vector<double>& reduced,
+                const std::vector<size_t>& retained,std::vector<double>& output) const;
     void project_packets(const double* input,const double* scale,double* output) const;
     bool reconstruct_packets(const double* input,const double* reduced,double* output) const;
     static constexpr size_t shortRowMax_=8;

@@ -117,8 +117,9 @@ class Fitter {
     std::vector<complex> goal[2];
     std::vector<std::array<double, 2>> weight[2];
 
-    static void spread(std::vector<double>& to, double from, double end, int n, double origin, double sign) {
-        for (int k = 0; k < n; ++k) { to.push_back(origin + sign * from * std::pow(end / from, k / (n - 1.0))); }
+    // Points at growing distances from an origin, on the side that the sign gives.
+    void spread(double from, double end, int n, double origin, double sign) {
+        for (int k = 0; k < n; ++k) { x.push_back(origin + sign * from * std::pow(end / from, k / (n - 1.0))); }
     }
     complex pole(const std::vector<double>& v, int k) const { return {-std::exp(v[k]), v[nc + k]}; }
     double realPole(const std::vector<double>& v, int k) const { return -std::exp(v[2 * nc + k]); }
@@ -166,10 +167,10 @@ class Fitter {
 
   public:
     Fitter(double a, double s, int terms) : nc(terms / 2 + 1), nr(terms - nc), unknowns(2 * nc + nr), alpha(a), smoothing(s), critical(PI / 4 * std::tanh(bounded(a) / 2)) {
-        spread(x, s / 10, 0.45, 40, 0, 1);
-        spread(x, s / 20, 0.5, 50, 1, -1);
-        spread(x, s / 20, 1, 55, 1, 1);
-        spread(x, 2.08, 30, 34, 0, 1);
+        spread(s / 10, 0.45, 40, 0, 1);
+        spread(s / 20, 0.5, 50, 1, -1);
+        spread(s / 20, 1, 55, 1, 1);
+        spread(2.08, 30, 34, 0, 1);
         for (const double q : x) {
             const auto t = smoothed_amplitudes(q, a, s);
             goal[0].push_back(t.pair);

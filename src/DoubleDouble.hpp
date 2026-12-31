@@ -32,7 +32,8 @@ class DoubleDouble {
   public:
     constexpr DoubleDouble() = default;
     template <class T, class = std::enable_if_t<std::is_arithmetic_v<T>>>
-    constexpr DoubleDouble(T x) : high(static_cast<double>(x)) {}
+    constexpr DoubleDouble(T x) // NOLINT(google-explicit-constructor): a number like any other
+        : high(static_cast<double>(x)) {}
     explicit operator double() const { return high; }
 
     friend DoubleDouble operator-(DoubleDouble a) { return {-a.high, -a.low}; }

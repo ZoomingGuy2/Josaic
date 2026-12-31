@@ -505,33 +505,52 @@ void NodalReduction::bind_projection_layout(const std::vector<int64_t>& permutat
 }
 
 #ifdef JOSAIC_AVX2_AFFINE
+namespace {
+template<class Slots> bool contiguous(const Slots& slots) {
+    return slots[1]==slots[0]+1 && slots[2]==slots[0]+2 && slots[3]==slots[0]+3;
+}
+// term(lane) is the term of a lane.
+template<class Packed,class Source> Packed pack(Source term) {
+    Packed packed;
+    for (size_t lane=0;lane<4;++lane) {
+        packed.columns[lane]=static_cast<int32_t>(term(lane).index);
+        packed.weights[lane]=term(lane).value;
+    }
+    if(contiguous(packed.columns)) { packed.columns[0]=-1-packed.columns[0]; }
+    return packed;
+}
+} // namespace
+
+void NodalReduction::pack_projection(const std::array<int32_t,4>& rows,size_t width) {
+    const auto begin=projectionTerms_.size();
+    for (size_t j=0;j<width;++j) {
+        projectionTerms_.push_back(pack<PacketTerm>([&](size_t lane) { return layoutForward_[layoutOffsets_[rows[lane]]+j]; }));
+    }
+    projectionPackets_.push_back({rows,begin,projectionTerms_.size(),contiguous(rows)});
+}
+void NodalReduction::pack_reconstruction(const std::array<const Formula*,4>& formulas,size_t widthB,size_t widthX) {
+    ReconstructionPacket packet;
+    for (size_t lane=0;lane<4;++lane) { packet.variables[lane]=formulas[lane]->variable; }
+    packet.contiguous=contiguous(packet.variables);
+    packet.begin=reconstructionTerms_.size();
+    for (size_t j=0;j<widthB;++j) {
+        reconstructionTerms_.push_back(pack<PacketTerm>([&](size_t lane) { return reconstructB_[formulas[lane]->bBegin+j]; }));
+    }
+    packet.mid=reconstructionTerms_.size();
+    for (size_t j=0;j<widthX;++j) {
+        reconstructionTerms_.push_back(pack<PacketTerm>([&](size_t lane) { return layoutReconstructX_[formulas[lane]->xBegin+j]; }));
+    }
+    packet.end=reconstructionTerms_.size();
+    reconstructionPackets_.push_back(packet);
+}
 void NodalReduction::make_layout_packets() {
     projectionPackets_.clear(); projectionTerms_.clear(); scalarProjection_.clear();
     reconstructionPackets_.clear(); reconstructionTerms_.clear(); scalarReconstruction_.clear();
-    const auto contiguous=[](const auto& slots) {
-        return slots[1]==slots[0]+1 && slots[2]==slots[0]+2 && slots[3]==slots[0]+3;
-    };
     const auto width_at=[&](size_t row) { return layoutOffsets_[row+1]-layoutOffsets_[row]; };
-    const auto pack_projection=[&](const std::array<int32_t,4>& rows,size_t width) {
-        const auto begin=projectionTerms_.size();
-        for (size_t term=0;term<width;++term) {
-            PacketTerm packed;
-            for (size_t lane=0;lane<4;++lane) {
-                const auto& source=layoutForward_[layoutOffsets_[rows[lane]]+term];
-                packed.columns[lane]=static_cast<int32_t>(source.index);
-                packed.weights[lane]=source.value;
-            }
-            if(contiguous(packed.columns)) { packed.columns[0]=-1-packed.columns[0]; }
-            projectionTerms_.push_back(packed);
-        }
-        projectionPackets_.push_back({rows,begin,projectionTerms_.size(),contiguous(rows)});
-    };
     std::map<size_t,std::vector<int32_t>> scattered;
     for (int32_t row=0;row<static_cast<int32_t>(layoutRetained_.size());) {
         const auto width=width_at(row);
-        const bool adjacent=layoutRetained_.size()-row>=4 &&
-            width_at(row+1)==width && width_at(row+2)==width && width_at(row+3)==width;
-        if (adjacent) {
+        if (layoutRetained_.size()-row>=4 && width_at(row+1)==width && width_at(row+2)==width && width_at(row+3)==width) {
             pack_projection({row,row+1,row+2,row+3},width);
             row+=4;
         } else {
@@ -549,32 +568,10 @@ void NodalReduction::make_layout_packets() {
     for (const auto& formula:observed_) {
         widths[{formula.bEnd-formula.bBegin,formula.xEnd-formula.xBegin}].push_back(&formula);
     }
-    for (const auto& entry:widths) {
-        const auto& width=entry.first;
-        const auto& formulas=entry.second;
+    for (const auto& [width,formulas]:widths) {
         size_t i=0;
         for (;i+4<=formulas.size();i+=4) {
-            ReconstructionPacket packet;
-            for (size_t lane=0;lane<4;++lane) { packet.variables[lane]=formulas[i+lane]->variable; }
-            packet.contiguous=contiguous(packet.variables);
-            packet.begin=reconstructionTerms_.size();
-            const auto append=[&](size_t terms,const std::vector<Term>& from,size_t Formula::* offset) {
-                for (size_t j=0;j<terms;++j) {
-                    PacketTerm packed;
-                    for (size_t lane=0;lane<4;++lane) {
-                        const auto& term=from[(formulas[i+lane]->*offset)+j];
-                        packed.columns[lane]=static_cast<int32_t>(term.index);
-                        packed.weights[lane]=term.value;
-                    }
-                    if(contiguous(packed.columns)) { packed.columns[0]=-1-packed.columns[0]; }
-                    reconstructionTerms_.push_back(packed);
-                }
-            };
-            append(width.first,reconstructB_,&Formula::bBegin);
-            packet.mid=reconstructionTerms_.size();
-            append(width.second,layoutReconstructX_,&Formula::xBegin);
-            packet.end=reconstructionTerms_.size();
-            reconstructionPackets_.push_back(packet);
+            pack_reconstruction({formulas[i],formulas[i+1],formulas[i+2],formulas[i+3]},width.first,width.second);
         }
         for (;i<formulas.size();++i) { scalarReconstruction_.push_back(*formulas[i]); }
     }
@@ -603,7 +600,6 @@ void NodalReduction::project_packets(const double* input,const double* scale,dou
             const auto start=packet.rows[0];
             _mm256_storeu_pd(output+start,_mm256_mul_pd(value,_mm256_loadu_pd(scale+start)));
         } else {
-            const auto rows=_mm_loadu_si128(reinterpret_cast<const __m128i*>(packet.rows.data()));
             alignas(32) double results[4];
             _mm256_store_pd(results,_mm256_mul_pd(value,load_indexed(scale,packet.rows)));
             for (size_t lane=0;lane<4;++lane) { output[packet.rows[lane]]=results[lane]; }
@@ -671,6 +667,34 @@ void NodalReduction::project_scaled(const std::vector<double>& input,const std::
 void NodalReduction::expand(std::vector<double>& full,bool reconstructAll) const {
     expand_into(input_,full,reconstructAll);
 }
+// Replays the recorded eliminations numerically for full-state checks. This
+// avoids compiling affine formulas for variables that normal runs never
+// request while still validating every original equation.
+void NodalReduction::replay(const std::vector<double>& input,const std::vector<double>& reduced,
+                            const std::vector<size_t>& retained,std::vector<double>& output) const {
+    std::vector<double> values(input);
+    for(const auto& op:operations_) {
+        if(op.swap) { std::swap(values[op.pivot],values[op.other]); continue; }
+        values[op.pivot]*=op.inverse;
+        const double pivot=values[op.pivot];
+        for(size_t j=op.incomingBegin;j<op.incomingEnd;++j) {
+            const auto& term=incoming_[j];
+            values[term.index]-=term.value*pivot;
+        }
+    }
+    for(size_t i=0;i<retained.size();++i) { output[retained[i]]=reduced[i]; }
+    for(size_t k=operations_.size();k-->0;) {
+        const auto& op=operations_[k];
+        if(op.swap) { continue; }
+        double value=values[op.pivot];
+        for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
+            const auto& term=outgoing_[j];
+            value-=term.value*output[term.index];
+        }
+        output[op.pivot]=value;
+    }
+}
+
 bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<double>& output,
                                 bool reconstructAll,const std::vector<double>* layoutRhs) const {
     const auto& reduced=layoutRhs?*layoutRhs:rhs;
@@ -689,36 +713,10 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
         certified=!reconstructAll && std::isfinite(limit)
             && reconstructB_.size()<roundingHeadroomTerms && reconstructX_.size()<roundingHeadroomTerms;
     }
-    if(reconstructAll) {
-        // Replay the recorded eliminations numerically for full-state checks.
-        // This avoids compiling affine formulas for variables that normal runs
-        // never request while still validating every original equation.
-        std::vector<double> values(input);
-        for(const auto& op:operations_) {
-            if(op.swap) { std::swap(values[op.pivot],values[op.other]); continue; }
-            values[op.pivot]*=op.inverse;
-            const double pivot=values[op.pivot];
-            for(size_t j=op.incomingBegin;j<op.incomingEnd;++j) {
-                const auto& term=incoming_[j];
-                values[term.index]-=term.value*pivot;
-            }
-        }
-        for(size_t i=0;i<retained.size();++i) { output[retained[i]]=reduced[i]; }
-        for(size_t k=operations_.size();k-->0;) {
-            const auto& op=operations_[k];
-            if(op.swap) { continue; }
-            double value=values[op.pivot];
-            for(size_t j=op.outgoingBegin;j<op.outgoingEnd;++j) {
-                const auto& term=outgoing_[j];
-                value-=term.value*output[term.index];
-            }
-            output[op.pivot]=value;
-        }
-        return false;
-    }
+    if(reconstructAll) { replay(input,reduced,retained,output);return false; }
     bool observedFinite=true;
     const auto& selected=layoutRhs?layoutObservedRetained_:observedRetained_;
-    if (reconstructAll || selected.size()*4>=retained.size()*3) {
+    if (selected.size()*4>=retained.size()*3) {
         for(size_t i=0;i<retained.size();++i) { output[retained[i]]=reduced[i]; }
     } else {
         for(const auto& copy:selected) { output[copy.variable]=reduced[copy.slot]; }
@@ -741,6 +739,5 @@ bool NodalReduction::expand_into(const std::vector<double>& input,std::vector<do
         output[formula.variable]=value;
         if (!std::isfinite(value)) { observedFinite=false; }
     }
-    certified=certified && observedFinite;
-    return certified;
+    return certified && observedFinite;
 }

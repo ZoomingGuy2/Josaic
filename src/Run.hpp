@@ -18,8 +18,11 @@ void prepare_run(Input& input, Matrix& matrix, const std::function<void()>& buil
 
 // The netlist is the largest thing that only a retry with a smaller timestep needs. It is released, and expand_again()
 // returns it if it is needed after all. Without that function it stays.
-void simulate_run(Input& input, Matrix& matrix, SimulationOptions options, const std::function<Input()>& expand_again,
-                  const std::function<void(const Simulation&)>& finished, Output& output);
+struct RunSteps {
+    std::function<Input()>                 expand_again;
+    std::function<void(const Simulation&)> finished;
+};
+void simulate_run(Input& input, Matrix& matrix, SimulationOptions options, const RunSteps& steps, Output& output);
 
 } // namespace josaic::engine
 

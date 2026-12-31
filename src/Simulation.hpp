@@ -153,6 +153,8 @@ class Simulation {
     bool                 minOut_ = false, startup_ = false;
     std::vector<size_t>  retainedIndices_;
     std::vector<char>    requested_; // by unknown; empty: every history that is kept is an output
+    std::vector<int64_t> requested_columns() const;
+    void                 drop_unrequested(); // the histories that only some solvers need
     size_t               nextStored_ = 0; // position in results.storedSteps
 
     void    setup(Input& iObj, Matrix& mObj);

@@ -128,14 +128,25 @@ void Simulation::select_outputs(const Matrix& mObj) {
     }
 }
 
+std::vector<int64_t> Simulation::requested_columns() const {
+    std::vector<int64_t> columns;
+    for (const auto k : retainedIndices_) {
+        if (requested_.empty() || requested_[k]) { columns.push_back(static_cast<int64_t>(k)); }
+    }
+    return columns;
+}
+void Simulation::drop_unrequested() {
+    for (const auto k : retainedIndices_) {
+        if (!requested_.empty() && !requested_[k]) { results.xVector[k].reset(); }
+    }
+}
+
 // Asks for all the memory of the results at once, so that a run that can never fit fails here and not at its end.
 void Simulation::reserve_outputs() {
     const auto samples = results.storedSteps.empty() ? static_cast<size_t>(simSize_) : results.storedSteps.size();
     try {
         results.timeAxis.reserve(samples);
-        for (const auto k : retainedIndices_) {
-            if (requested_.empty() || requested_[k]) { results.xVector[k]->reserve(samples); }
-        }
+        for (const auto k : requested_columns()) { results.xVector[k]->reserve(samples); }
         for (auto& history : results.sourceCurrents) {
             if (history) { history->reserve(samples); }
         }

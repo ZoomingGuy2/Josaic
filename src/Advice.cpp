@@ -50,14 +50,16 @@ class Surroundings {
             ways[*from].push_back({to.value_or(-1), passes, value, device});
         }
     }
-    double from(int64_t node, size_t self, size_t before, double inductance, double omega, int depth) const {
+    // Seen from a node, for the junction `self`: without the device that led here, behind this inductance.
+    struct Junction { size_t self; double omega; };
+    double from(int64_t node, const Junction& j, size_t before, double inductance, int depth) const {
         constexpr size_t supply = 16; // more devices than that at one node
         if (static_cast<size_t>(node) >= ways.size()) { return 0; }
         double sum = 0;
         for (const auto& w : ways[node]) {
-            if (w.device == self || w.device == before) { continue; }
-            if (!w.passes) { sum += std::real(1.0 / std::complex<double>(w.value, omega * inductance)); }
-            else if (depth > 0 && w.to >= 0 && ways[w.to].size() <= supply) { sum += from(w.to, self, w.device, inductance + w.value, omega, depth - 1); }
+            if (w.device == j.self || w.device == before) { continue; }
+            if (!w.passes) { sum += std::real(1.0 / std::complex<double>(w.value, j.omega * inductance)); }
+            else if (depth > 0 && w.to >= 0 && ways[w.to].size() <= supply) { sum += from(w.to, j, w.device, inductance + w.value, depth - 1); }
         }
         return sum;
     }
@@ -79,7 +81,7 @@ class Surroundings {
     // Conductance across a junction, at a frequency
     double damping(const JJ& d, size_t index, double omega) const {
         double sum = d.leak();
-        for (const auto& node : {d.port.positive, d.port.negative}) { if (node) { sum += from(*node, index, index, 0, omega, 2); } }
+        for (const auto& node : {d.port.positive, d.port.negative}) { if (node) { sum += from(*node, {index, omega}, index, 0, 2); } }
         return sum;
     }
 };

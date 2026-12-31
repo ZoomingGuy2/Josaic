@@ -212,69 +212,78 @@ class Reduction {
         branchNoise[branch].push_back({noiseOf[device], -sign});
     }
 
+    // What a junction with a gap does beyond it.
+    void add_gap(Branch& b, const JJ& d) {
+        const auto& model = d.model;
+        if (!(d.lower > 0)) { throw NotCovered{"junction without a subgap region"}; }
+        b.subgap = static_cast<double>(d.lower * phasePerVolt);
+        b.normal = static_cast<double>(d.upper * phasePerVolt);
+        b.beyond[0] = {static_cast<double>((d.gLarge - 1 / model.r0) / phasePerVolt), d.lower * (1 / model.r0 - d.gLarge), 0};
+        b.beyond[1] = {static_cast<double>((1 / model.rn - 1 / model.r0) / phasePerVolt), 0, 0};
+        if (!d.noise) { return; }
+        b.beyond[0].amplitude = Noise::determine_spectral_amplitude(d.gLarge == 0 ? std::numeric_limits<double>::infinity() : 1.0 / d.gLarge, *d.temperature);
+        b.beyond[1].amplitude = Noise::determine_spectral_amplitude(model.rn, *d.temperature);
+    }
+    Branch junction_branch(const JJ& d) {
+        const auto& model = d.model;
+        Branch b;
+        b.kind = BranchKind::Junction;
+        const double C = model.c;
+        b.Y = static_cast<real>((1 / model.r0) + ((3.0 * C) / (2.0 * h))) / phasePerVolt;
+        b.c1 = (real(2) * C / h) / phasePerVolt;
+        b.c2 = (real(C) / (real(2) * h)) / phasePerVolt;
+        b.critical = model.ic * model.cpr.front();
+        b.offset = model.phiOff;
+        if (d.tunnel) {
+            auto& known = net.tunnels;
+            b.tunnel = static_cast<int>(std::find(known.begin(), known.end(), d.tunnel) - known.begin());
+            if (b.tunnel == static_cast<int>(known.size())) { known.push_back(d.tunnel); }
+        }
+        if (model.conduction == Conduction::Stepped) { add_gap(b, d); }
+        if (model.conduction == Conduction::Smooth) {
+            b.smooth = d.smooth;
+            b.subgap = static_cast<double>(d.lower * phasePerVolt);
+        }
+        return b;
+    }
+    // Noise that depends on the voltage, or slow changes of the critical current.
+    void add_unsteady(size_t k, const JJ& d, const ColoredNoise* drift) {
+        Unsteady u;
+        u.branch = place[k].branch;
+        if (d.shot) {
+            u.source = noiseOf[k];
+            u.leak = 1 / d.model.r0;
+            if (d.shotNoise) { u.second = static_cast<int>(net.second.from.size()); add_numbers(net.second, *d.shotNoise); }
+            else {
+                u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temperature) / static_cast<double>(phasePerVolt);
+                u.curve = d.noiseCurve;
+                if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model.vg)); }
+            }
+        }
+        if (drift) { u.drift = *drift; }
+        net.unsteady.push_back(std::move(u));
+    }
     void add_junctions() {
         for (const auto k : c.of<JJ>()) {
             const auto& d = c.get<JJ>(k);
-            const auto& model = d.model;
             const auto* drift = d.icNoise ? std::get_if<ColoredNoise>(&d.icNoise->waveform) : nullptr;
-            const bool drifts = drift && drift->stream == NoiseStream::Flicker;
-            if ((d.icNoise && !drifts) || d.gate || model.tDep || model.cpr.size() != 1) { throw NotCovered{"general junction model"}; }
+            if (drift && drift->stream != NoiseStream::Flicker) { drift = nullptr; }
+            if ((d.icNoise && !drift) || d.gate || d.model.tDep || d.model.cpr.size() != 1) { throw NotCovered{"general junction model"}; }
             const int op = node(d.port.positive), on = node(d.port.negative);
             const bool fixed = root[op] == root[on]; // sources alone set its voltage; it still has a past
-            Branch b;
-            b.kind = BranchKind::Junction;
+            Branch b = junction_branch(d);
             b.positive = fixed ? ground : root[op];
             b.negative = fixed ? ground : root[on];
-            const double C = model.c;
-            b.Y = static_cast<real>((1 / model.r0) + ((3.0 * C) / (2.0 * h))) / phasePerVolt;
-            b.c1 = (real(2) * C / h) / phasePerVolt;
-            b.c2 = (real(C) / (real(2) * h)) / phasePerVolt;
-            b.critical = model.ic * model.cpr.front();
-            b.offset = model.phiOff;
-            if (d.tunnel) {
-                auto& known = net.tunnels;
-                b.tunnel = static_cast<int>(std::find(known.begin(), known.end(), d.tunnel) - known.begin());
-                if (b.tunnel == static_cast<int>(known.size())) { known.push_back(d.tunnel); }
-            }
-            if (model.conduction == Conduction::Stepped) {
-                if (!(d.lower > 0)) { throw NotCovered{"junction without a subgap region"}; }
-                b.subgap = static_cast<double>(d.lower * phasePerVolt);
-                b.normal = static_cast<double>(d.upper * phasePerVolt);
-                b.beyond[0] = {static_cast<double>((d.gLarge - 1 / model.r0) / phasePerVolt), d.lower * (1 / model.r0 - d.gLarge), 0};
-                b.beyond[1] = {static_cast<double>((1 / model.rn - 1 / model.r0) / phasePerVolt), 0, 0};
-                if (d.noise) {
-                    b.beyond[0].amplitude = Noise::determine_spectral_amplitude(d.gLarge == 0 ? std::numeric_limits<double>::infinity() : 1.0 / d.gLarge, *d.temperature);
-                    b.beyond[1].amplitude = Noise::determine_spectral_amplitude(model.rn, *d.temperature);
-                }
-            }
-            if (model.conduction == Conduction::Smooth) {
-                b.smooth = d.smooth;
-                b.subgap = static_cast<double>(d.lower * phasePerVolt);
-            }
             const Terms t = difference(op, on);
             if (!t.empty()) { b.phaseOffset = asSignals(t, SignalKind::Phase, 1); inject(b.positive, b.negative, b.phaseOffset, -b.Y); }
             const int p = b.positive, n = b.negative, id = add_branch(std::move(b));
             place[k].branch = id;
             if (t.empty() && !fixed) { junctionAt.try_emplace(between(p, n), id); }
             if (!d.noise) { continue; }
-            const bool unsteady = d.shot || drifts;
+            const bool unsteady = d.shot || drift;
             add_noise(k, *d.noise, Noise::determine_spectral_amplitude(d.leak_resistance(), *d.temperature), fixed && !unsteady ? -1 : id, 1);
             net.branches[id].noise = noiseOf[k];
-            if (!unsteady) { continue; }
-            Unsteady u;
-            u.branch = id;
-            if (d.shot) {
-                u.source = noiseOf[k];
-                u.leak = 1 / model.r0;
-                if (d.shotNoise) { u.second = static_cast<int>(net.second.from.size()); add_numbers(net.second, *d.shotNoise); }
-                else {
-                    u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temperature) / static_cast<double>(phasePerVolt);
-                    u.curve = d.noiseCurve;
-                    if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model.vg)); }
-                }
-            }
-            if (drifts) { u.drift = *drift; }
-            net.unsteady.push_back(std::move(u));
+            if (unsteady) { add_unsteady(k, d, drift); }
         }
     }
 
@@ -654,31 +663,37 @@ class Reduction {
         return vertexOf[k];
     }
 
-    void number_vertices() {
-        vertexOf.assign(nodes + 1, -1);
-        for (auto& b : net.branches) { b.positive = vertex(b.positive); b.negative = vertex(b.negative); }
+    // Branches between the same vertices share a pair, which has room for two plain junctions, two tunnel junctions and one
+    // with a phase offset.
+    bool fits(const Pair& pair, const Branch& b) const {
+        if (b.kind != BranchKind::Junction) { return true; }
+        const bool shifted = b.offset != 0;
+        const auto same = std::count_if(pair.branches.begin(), pair.branches.end(), [&](int q) {
+            const auto& other = net.branches[q];
+            return other.kind == BranchKind::Junction && (other.offset != 0) == shifted && (other.tunnel >= 0) == (b.tunnel >= 0); });
+        return same < (shifted ? 1 : 2);
+    }
+    void pair_branches() {
         std::unordered_map<uint64_t, int> shared;
         for (size_t k = 0; k < net.branches.size(); ++k) {
             auto& b = net.branches[k];
-            const bool alone = !b.phaseOffset.empty() || (b.positive < 0 && b.negative < 0), shifted = b.offset != 0;
-            const uint64_t key = between(b.positive + 1, b.negative + 1);
-            int at = -1;
-            if (!alone) { if (const auto it = shared.find(key); it != shared.end()) { at = it->second; } }
-            if (at >= 0 && b.kind == BranchKind::Junction) { // a pair has room for two plain junctions, two tunnel junctions and one with a phase offset
-                const auto same = std::count_if(net.pairs[at].branches.begin(), net.pairs[at].branches.end(), [&](int q) {
-                    return net.branches[q].kind == BranchKind::Junction && (net.branches[q].offset != 0) == shifted && (net.branches[q].tunnel >= 0) == (b.tunnel >= 0); });
-                if (same >= (shifted ? 1 : 2)) { at = -1; shared.erase(key); }
-            }
-            if (at < 0) {
-                at = static_cast<int>(net.pairs.size());
+            const bool alone = !b.phaseOffset.empty() || (b.positive < 0 && b.negative < 0);
+            const auto known = alone ? shared.end() : shared.find(between(b.positive + 1, b.negative + 1));
+            if (known != shared.end() && fits(net.pairs[known->second], b)) { b.pair = known->second; }
+            else {
+                b.pair = static_cast<int>(net.pairs.size());
                 net.pairs.push_back({b.positive, b.negative, {}});
-                if (!alone) { shared.emplace(key, at); }
+                if (!alone) { shared[between(b.positive + 1, b.negative + 1)] = b.pair; }
             }
-            b.pair = at;
-            net.pairs[at].branches.push_back(static_cast<int>(k));
-            if (net.pairs[at].positive != b.positive) { b.a = -b.a; }
+            net.pairs[b.pair].branches.push_back(static_cast<int>(k));
+            if (net.pairs[b.pair].positive != b.positive) { b.a = -b.a; }
         }
-        for (size_t b = 0; b < coils.size(); ++b) { if (!coils[b].known && !coils[b].folded && coils[b].p != coils[b].n) { vertex(coils[b].p); vertex(coils[b].n); } }
+    }
+    void number_vertices() {
+        vertexOf.assign(nodes + 1, -1);
+        for (auto& b : net.branches) { b.positive = vertex(b.positive); b.negative = vertex(b.negative); }
+        pair_branches();
+        for (const auto& b : coils) { if (!b.known && !b.folded && b.p != b.n) { vertex(b.p); vertex(b.n); } }
         hubVertex.assign(coils.size(), -1);
         for (size_t b = 0; b < coils.size(); ++b) { if (isHub[b]) { hubVertex[b] = net.vertices++; net.isCurrent.push_back(1); } }
         net.injected.resize(net.vertices);
@@ -904,33 +919,51 @@ class Reduction {
 
     static bool ideal(const decltype(Components::devices)::value_type& device) { return std::holds_alternative<VoltageSource>(device) || std::holds_alternative<PhaseSource>(device); }
 
+    struct End { int64_t device; bool far, negative; }; // device -1 - k: current source k
+    // Everything attached to a node.
+    std::vector<std::vector<End>> collect_ends() {
+        std::vector<std::vector<End>> ends(nodes + 1);
+        const auto attach = [&](const Port& port, int64_t device, bool far) {
+            const int p = node(port.positive), n = node(port.negative);
+            if (p != n) { ends[p].push_back({device, far, false}); ends[n].push_back({device, far, true}); }
+        };
+        for (size_t k = 0; k < c.devices.size(); ++k) {
+            if (tied[k] || ideal(c.devices[k])) { continue; }
+            std::visit([&](const auto& d) { attach(d.port, k, false); }, c.devices[k]);
+            if (const auto* line = std::get_if<TransmissionLine>(&c.devices[k])) { attach(line->port2, k, true); }
+        }
+        for (size_t k = 0; k < c.currentsources.size(); ++k) { attach(c.currentsources[k].port, -1 - static_cast<int64_t>(k), false); }
+        return ends;
+    }
+    // The current through a source or a short is what everything behind it draws.
+    void current_behind(Observation& o, int64_t k, const std::vector<std::vector<End>>& ends) {
+        if (behind[k] < 0) { throw NotCovered{"current around a loop of shorts"}; }
+        std::vector<int> inside{behind[k]};
+        for (size_t i = 0; i < inside.size(); ++i) { for (const auto& t : ties[inside[i]]) { if (above[t.other] == inside[i]) { inside.push_back(t.other); } } }
+        const int positive = std::visit([&](const auto& d) { return node(d.port.positive); }, c.devices[k]);
+        const real sign = std::find(inside.begin(), inside.end(), positive) != inside.end() ? -1 : 1;
+        for (const int i : inside) {
+            for (const auto& e : ends[i]) {
+                const real s = e.negative ? -sign : sign;
+                if (e.device >= 0) { device_current(o, e.device, e.far, s, true); }
+                else { add(o.sources, signal(c.currentsources[-1 - e.device].source, SignalKind::Value), s); }
+            }
+        }
+    }
+    enum class What { Current, FarCurrent, Voltage };
+    std::vector<std::pair<int64_t, What>> device_columns() const {
+        std::vector<std::pair<int64_t, What>> column(matrix.branchIndex, {-1, What::Current});
+        for (size_t k = 0; k < c.devices.size(); ++k) {
+            std::visit([&](const auto& d) { column[d.current] = {k, What::Current}; }, c.devices[k]);
+            if (const auto* line = std::get_if<TransmissionLine>(&c.devices[k])) { column[line->current2] = {k, What::FarCurrent}; }
+            if (const auto* junction = std::get_if<JJ>(&c.devices[k])) { column[junction->variable] = {k, What::Voltage}; }
+        }
+        return column;
+    }
     std::vector<Observation> observe() {
         std::vector<Observation> observed;
-        enum What { Current, FarCurrent, Voltage };
-        std::vector<std::pair<int64_t, What>> column(matrix.branchIndex, {-1, Current});
-        for (size_t k = 0; k < c.devices.size(); ++k) {
-            std::visit([&](const auto& d) {
-                using T = std::decay_t<decltype(d)>;
-                column[d.current] = {k, Current};
-                if constexpr (std::is_same_v<T, TransmissionLine>) { column[d.current2] = {k, FarCurrent}; }
-                if constexpr (std::is_same_v<T, JJ>) { column[d.variable] = {k, Voltage}; }
-            }, c.devices[k]);
-        }
-        struct End { int64_t device; bool far, negative; }; // device -1 - k: current source k
-        std::vector<std::vector<End>> ends;                 // everything attached to a node, collected when first needed
-        const auto collect = [&] {
-            ends.resize(nodes + 1);
-            const auto attach = [&](int_o p, int_o n, int64_t device, bool far) {
-                if (node(p) != node(n)) { ends[node(p)].push_back({device, far, false}); ends[node(n)].push_back({device, far, true}); } };
-            for (size_t k = 0; k < c.devices.size(); ++k) {
-                if (tied[k] || ideal(c.devices[k])) { continue; }
-                std::visit([&](const auto& d) {
-                    attach(d.port.positive, d.port.negative, k, false);
-                    if constexpr (std::is_same_v<std::decay_t<decltype(d)>, TransmissionLine>) { attach(d.port2.positive, d.port2.negative, k, true); }
-                }, c.devices[k]);
-            }
-            for (size_t k = 0; k < c.currentsources.size(); ++k) { attach(c.currentsources[k].port.positive, c.currentsources[k].port.negative, -1 - static_cast<int64_t>(k), false); }
-        };
+        const auto column = device_columns();
+        std::vector<std::vector<End>> ends; // collected when first needed
         for (const auto request : columns) {
             Observation o;
             if (request < nodes) {
@@ -939,27 +972,15 @@ class Reduction {
             } else {
                 const auto [k, what] = column[request];
                 if (k < 0) { throw NotCovered{"unknown column"}; }
-                if (what == Voltage) {
+                if (what == What::Voltage) {
                     BranchWeights w;
                     w.phase = 1 / static_cast<double>(phasePerVolt);
                     w.past = -w.phase;
                     o.inside.push_back({place[k].branch, w});
                 } else if (tied[k] || ideal(c.devices[k])) {
-                    // The current through a source or a short is what everything behind it draws.
-                    if (behind[k] < 0) { throw NotCovered{"current around a loop of shorts"}; }
-                    if (ends.empty()) { collect(); }
-                    std::vector<int> inside{behind[k]};
-                    for (size_t i = 0; i < inside.size(); ++i) { for (const auto& t : ties[inside[i]]) { if (above[t.other] == inside[i]) { inside.push_back(t.other); } } }
-                    const int positive = std::visit([&](const auto& d) { return node(d.port.positive); }, c.devices[k]);
-                    const real sign = std::find(inside.begin(), inside.end(), positive) != inside.end() ? -1 : 1;
-                    for (const int i : inside) {
-                        for (const auto& e : ends[i]) {
-                            const real s = e.negative ? -sign : sign;
-                            if (e.device >= 0) { device_current(o, e.device, e.far, s, true); }
-                            else { add(o.sources, signal(c.currentsources[-1 - e.device].source, SignalKind::Value), s); }
-                        }
-                    }
-                } else { device_current(o, k, what == FarCurrent, 1, false); }
+                    if (ends.empty()) { ends = collect_ends(); }
+                    current_behind(o, k, ends);
+                } else { device_current(o, k, what == What::FarCurrent, 1, false); }
             }
             clean(o.sources);
             clean(o.noise);

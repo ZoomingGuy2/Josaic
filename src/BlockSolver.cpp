@@ -22,6 +22,7 @@
 #include <deque>
 #include <exception>
 #include <limits>
+#include <functional>
 #include <map>
 #include <numeric>
 #include <optional>
@@ -653,22 +654,47 @@ class Division {
     }
 };
 
+// Runs jobs on up to this many threads, this one included. Returns the number that took part.
+size_t share_work(size_t workers, const std::function<void()>& work) {
+    std::vector<std::thread> threads;
+    try {
+        while (threads.size() + 1 < workers) { threads.emplace_back(work); }
+    } catch (const std::system_error&) { /* Existing workers and caller finish the queue. */ }
+    work();
+    for (auto& thread : threads) { thread.join(); }
+    return threads.size() + 1;
+}
+
+void count(SimulationStatistics& statistics, const std::deque<Block>& blocks) {
+    statistics.directLayout      = true;
+    statistics.independentBlocks = blocks.size();
+    statistics.solverUnknowns    = 0;
+    for (const auto& block : blocks) {
+        statistics.solverUnknowns += block.equations.dimension;
+        statistics.condensedBlocks += block.equations.condensed;
+        statistics.symmetricBlocks += block.equations.symmetric;
+        statistics.symmetricFallbacks += block.equations.symmetricFallbacks;
+        statistics.nodalFallbacks += block.equations.nodalFallbacks;
+        statistics.vectorizedJunctions += block.vectorized;
+    }
+}
+
 } // namespace
 
 Simulation::Outcome Simulation::run_blocks(Matrix& mObj) {
     if (!Division::covers(mObj)) { return Outcome::NotUsed; }
     prepare_elimination(mObj);
     Division            division(mObj, driven_, options_, simSize_);
-    std::vector<size_t> captures, before;
-    for (const auto k : retainedIndices_) { if (requested_.empty() || requested_[k]) { captures.push_back(k); } }
+    const auto          captures = requested_columns();
+    std::vector<size_t> before;
     for (const auto& history : results.phaseBefore) { before.push_back(static_cast<size_t>(history.first)); }
-    auto wanted = captures;
+    std::vector<size_t> wanted(captures.begin(), captures.end());
     wanted.insert(wanted.end(), before.begin(), before.end());
     statistics_.compactJunctions = mObj.components.of<JJ>().size();
     statistics_.compactResistors = mObj.components.of<Resistor>().size();
     auto blocks = division.divide(wanted);
     if (blocks.empty()) { return Outcome::NotUsed; }
-    for (const auto k : retainedIndices_) { if (!requested_.empty() && !requested_[k]) { results.xVector[k].reset(); } }
+    drop_unrequested();
     for (const auto k : captures) { blocks[division.owner_of(k)].captures.push_back(division.capture(k)); }
     for (const auto k : before) { blocks[division.owner_of(k)].before.push_back(division.capture(k)); }
     // What a source supplies is recorded by one block, even if none uses it.
@@ -696,28 +722,14 @@ Simulation::Outcome Simulation::run_blocks(Matrix& mObj) {
     };
     size_t workers = 1;
     if (options_.parallelBlocks) { workers = std::min<size_t>(blocks.size(), options_.maxWorkers ? options_.maxWorkers : available_cpus()); }
-    std::vector<std::thread> threads;
-    try {
-        while (threads.size() + 1 < workers) { threads.emplace_back(work); }
-    } catch (const std::system_error&) { /* Existing workers and caller finish the queue. */ }
-    work();
-    for (auto& thread : threads) { thread.join(); }
+    statistics_.workers = share_work(workers, work);
 
     // Errors and restart requests are inspected only after all workers join.
     for (const auto& block : blocks) { if (block.error) { std::rethrow_exception(block.error); } }
     if (std::any_of(blocks.begin(), blocks.end(), [](const Block& block) { return block.retry; })) { return Outcome::StepTooLarge; }
     progress.bar.complete();
-    statistics_.directLayout      = true;
-    statistics_.independentBlocks = blocks.size();
-    statistics_.workers           = threads.size() + 1;
-    statistics_.solverUnknowns    = 0;
+    count(statistics_, blocks);
     for (const auto& block : blocks) {
-        statistics_.solverUnknowns += block.equations.dimension;
-        statistics_.condensedBlocks += block.equations.condensed;
-        statistics_.symmetricBlocks += block.equations.symmetric;
-        statistics_.symmetricFallbacks += block.equations.symmetricFallbacks;
-        statistics_.nodalFallbacks += block.equations.nodalFallbacks;
-        statistics_.vectorizedJunctions += block.vectorized;
         for (const auto& capture : block.before) { results.phaseBefore[static_cast<int64_t>(capture.original)] = capture.phases; }
     }
     return Outcome::Complete;

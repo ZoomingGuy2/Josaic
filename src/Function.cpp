@@ -151,7 +151,8 @@ double WhiteNoise::value(NoiseTime& x) {
 }
 
 ColoredNoise::ColoredNoise(const Shape& shape, double constant, NoiseStream numbers) : offset(constant), stream(numbers), line{} {
-    const auto [amplitude, exponent, delay, interval, longest, count] = shape;
+    const double amplitude = shape.amplitude, exponent = shape.exponent, delay = shape.delay, interval = shape.interval, longest = shape.longest;
+    const int    count     = shape.processes;
     const double lowest = 1.0 / longest, highest = 0.5 / interval;
     if (!std::isfinite(lowest) || !std::isfinite(highest) || !(lowest > 0) || !(highest > lowest) || !std::isfinite(delay + interval)
         || !(delay + interval > delay)) {

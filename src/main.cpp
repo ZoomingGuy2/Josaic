@@ -48,8 +48,8 @@ void run(const CliOptions& options) {
         again         = [quiet] { return read(quiet); };
     }
     Output output;
-    simulate_run(input, matrix, SimulationOptions::standard(options.threads, options.engine), again,
-                 [&](const Simulation& simulation) { Verbose::print_run(input, simulation); }, output);
+    simulate_run(input, matrix, SimulationOptions::standard(options.threads, options.engine),
+                 {again, [&](const Simulation& simulation) { Verbose::print_run(input, simulation); }}, output);
     output.write_files(input);
 }
 

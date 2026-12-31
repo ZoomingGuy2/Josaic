@@ -14,7 +14,8 @@ template <class T> class Boxed {
 
   public:
     Boxed() = default;
-    Boxed(T value) : value_(std::make_unique<T>(std::move(value))) {}
+    Boxed(T value) // NOLINT(google-explicit-constructor): stands for the value
+        : value_(std::make_unique<T>(std::move(value))) {}
     Boxed(const Boxed& other) : value_(other.value_ ? std::make_unique<T>(*other.value_) : nullptr) {}
     Boxed(Boxed&&) noexcept = default;
     Boxed& operator=(Boxed other) noexcept {

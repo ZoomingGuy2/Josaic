@@ -54,6 +54,7 @@ class SymmetricSolve {
     size_t sweep_width(size_t row,bool forward) const;
     std::pair<int32_t,double> sweep_term(size_t row,size_t j,bool forward) const;
     std::vector<std::vector<int32_t>> sweep_levels(bool forward) const;
+    void pack_terms(SweepPlan& plan,const std::array<int32_t,4>& rows,bool forward) const;
     bool make_plan(SweepPlan& plan,bool forward) const;
     void place_plan(SweepPlan& plan,bool sortLanes) const;
   public:

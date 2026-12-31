@@ -14,14 +14,13 @@ void prepare_run(Input& input, Matrix& matrix, const std::function<void()>& buil
     find_relevant_traces(input, matrix);
 }
 
-void simulate_run(Input& input, Matrix& matrix, SimulationOptions options, const std::function<Input()>& expand_again,
-                  const std::function<void(const Simulation&)>& finished, Output& output) {
-    if (expand_again) {
-        options.reloadRetryData = [&expand_again](Input& retried) { retried.netlist.take_expansion(expand_again().netlist); };
+void simulate_run(Input& input, Matrix& matrix, SimulationOptions options, const RunSteps& steps, Output& output) {
+    if (steps.expand_again) {
+        options.reloadRetryData = [&steps](Input& retried) { retried.netlist.take_expansion(steps.expand_again().netlist); };
         input.netlist.release_retry_data();
     }
     Simulation simulation(input, matrix, std::move(options));
-    finished(simulation);
+    steps.finished(simulation);
     // The results have the requested histories. The rest makes room for the output.
     simulation.release_runtime_storage();
     matrix.release_simulation_storage();

@@ -137,7 +137,8 @@ class Function {
     Waveform waveform;
 
     Function() = default;
-    Function(Waveform w) : waveform(std::move(w)) {}
+    Function(Waveform w) // NOLINT(google-explicit-constructor): a waveform is a function
+        : waveform(std::move(w)) {}
     double value(double x) { return std::visit([x](auto& w) { return w.value(x); }, waveform); }
     double held_until(double x) const { return std::visit([x](const auto& w) { return w.held_until(x); }, waveform); }
     bool   zero_before_start() const { return std::visit([](const auto& w) { return w.zero_before_start(); }, waveform); }

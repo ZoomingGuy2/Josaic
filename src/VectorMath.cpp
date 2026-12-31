@@ -28,7 +28,7 @@ bool josaic::engine::detail::vector_sine_available() {
     return false;
 #endif
 }
-void josaic::engine::detail::sine_batch(const double* input,double* output,size_t count,bool vectorize) {
+void josaic::engine::detail::sine_batch(const double* input,double* output,size_t count,[[maybe_unused]] bool vectorize) {
     size_t i=0;
 #ifdef JOSAIC_HAVE_VECTOR_SINE
     if(vectorize && vector_sine_available()) {
@@ -67,6 +67,7 @@ JOSAIC_NORMALS V unit(__m256i r) {
 }
 // Four pairs in the order 0 2 1 3, and back.
 JOSAIC_NORMALS void fetch(const uint64_t* raw,V& u1,V& u2) {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): how the intrinsic wants it
     const __m256i a=_mm256_load_si256(reinterpret_cast<const __m256i*>(raw)),b=_mm256_load_si256(reinterpret_cast<const __m256i*>(raw+4));
     u1=unit(_mm256_unpacklo_epi64(a,b)); u2=unit(_mm256_unpackhi_epi64(a,b));
 }

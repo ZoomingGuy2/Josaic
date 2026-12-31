@@ -96,6 +96,7 @@ class NoiseAhead {
     int64_t since = 0, planned = 0;               // first step after the last tick; first step that is not planned yet
     const bool packed = detail::normal_pairs_available();
 
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the buffer holds bits before it holds numbers
     uint64_t* raw(Numbers& x) const { return reinterpret_cast<uint64_t*>(x.raw.get()); }
 
     void plan(Batch& b) {

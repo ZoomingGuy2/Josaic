@@ -386,24 +386,34 @@ class Engine {
     };
     std::vector<int> localScratch;
 
-    // Lines with the same delay share a ring, those with a delay between two steps one of their own. Their ports are numbered in the order in which they send.
-    std::vector<size_t> build_lines() {
+    // How a line is sent on: lossy lines first in one ring, then by delay.
+    bool same_ring(int a, int b) const {
+        const bool lossy = net.lineLoss[a].filter != nullptr;
+        return lossy == (net.lineLoss[b].filter != nullptr) && (lossy || (net.lineDelay[a] == net.lineDelay[b] && (net.lineShare[a] != 0) == (net.lineShare[b] != 0)));
+    }
+    // The lines in the order of their rings, and within a ring in the order in which their first port sends.
+    std::vector<int> ring_order() const {
         const size_t lines = net.lineDelay.size();
         std::vector<int> order(lines), first(lines, std::numeric_limits<int>::max());
         std::iota(order.begin(), order.end(), 0);
         int seen = 0;
-        for (int k = 0; k < plan.withLines; ++k) { for (const int i : plan.groups[k].leaves) { for (const int b : plan.leaves[i].branches) { if (const int port = net.branches[b].port; port >= 0) { int& f = first[port / 2]; f = std::min(f, seen++); } } } }
-        std::sort(order.begin(), order.end(), [&](int a, int b) { const auto rank = [&](int k) { return net.lineLoss[k].filter ? std::tuple(true, int64_t(0), false, first[k]) : std::tuple(false, net.lineDelay[k], net.lineShare[k] != 0, first[k]); }; return rank(a) < rank(b); });
-        std::vector<Port> place(2 * lines);
-        scratch = make_buffer(2 * lines + 8);
-        for (size_t b = 0; b < lines;) {
+        const auto note = [&](int port) { if (port >= 0) { int& f = first[port / 2]; f = std::min(f, seen++); } };
+        for (int k = 0; k < plan.withLines; ++k) { for (const int i : plan.groups[k].leaves) { for (const int b : plan.leaves[i].branches) { note(net.branches[b].port); } } }
+        const auto rank = [&](int k) { return net.lineLoss[k].filter ? std::tuple(true, int64_t(0), false, first[k]) : std::tuple(false, net.lineDelay[k], net.lineShare[k] != 0, first[k]); };
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return rank(a) < rank(b); });
+        return order;
+    }
+    // Lines with the same delay share a ring, those with a delay between two steps one of their own. Returns the place of every port.
+    std::vector<Port> build_waves() {
+        const auto order = ring_order();
+        std::vector<Port> place(2 * order.size());
+        scratch = make_buffer(2 * order.size() + 8);
+        for (size_t b = 0, e = 0; b < order.size(); b = e) {
+            while (e < order.size() && same_ring(order[b], order[e])) { ++e; }
             const int64_t delay = net.lineDelay[order[b]];
             const bool between = net.lineShare[order[b]] != 0;
-            const bool lossy = net.lineLoss[order[b]].filter != nullptr;
-            size_t e = lossy ? lines : b;
-            while (e < lines && !net.lineLoss[order[e]].filter && net.lineDelay[order[e]] == delay && (net.lineShare[order[e]] != 0) == between) { ++e; }
             Wave w{nullptr, static_cast<int>(2 * (e - b)), delay, between, scratch.get(), nullptr, nullptr};
-            if (lossy) {
+            if (net.lineLoss[order[b]].filter) {
                 losses.sent = make_buffer(w.ports + 4);
                 losses.heard = make_buffer(w.ports + 4);
                 w.out = losses.sent.get();
@@ -413,9 +423,13 @@ class Engine {
             for (size_t k = b; k < e; ++k) { for (const int side : {0, 1}) { place[2 * order[k] + side] = {static_cast<int>(waves.size()), static_cast<int>(2 * (k - b)) + side, static_cast<int>(2 * (k - b)) + 1 - side}; } }
             waves.push_back(w);
             ringAt.push_back(0);
-            b = e;
         }
         waves.push_back({nullptr, 2, 0, false, scratch.get(), nullptr, nullptr}); // for lanes without a port
+        return place;
+    }
+    // Where the ports of each group start.
+    std::vector<size_t> build_lines() {
+        const auto place = build_waves();
         std::vector<size_t> portsOf;
         for (const auto& p : plan.groups) {
             const size_t at = ports.size();
@@ -444,27 +458,48 @@ class Engine {
         if (groups[k].watch < 0) { groups[k].watch = static_cast<int>(watches.size()); watches.emplace_back(); }
         return watches[groups[k].watch];
     }
+    struct Row { int slot; const Observation* value; };
+    using RowsOf = std::map<int, std::vector<Row>>; // per leaf
+
+    // The phases that a value contains. Those within a leaf also depend directly on the sources there.
+    void observe_vertices(const Observation& value, int first, int& slots, Terms& sources, RowsOf& rowsOf) {
+        for (const auto& [v, c] : value.vertices) {
+            const int i = plan.innerOf[v];
+            if (i < 0) {
+                if (shared.empty() || shared.back().slot < first) { shared.push_back({slots++, {}}); }
+                shared.back().x.push_back({unknownAt[v], static_cast<double>(c)});
+                continue;
+            }
+            auto& rows = rowsOf[i];
+            if (rows.empty() || rows.back().value != &value) { rows.push_back({slots++, &value}); }
+            const Leaf& leaf = plan.leaves[i];
+            const Domain& d = *plan.domains[leaf.domain];
+            const LocalIndex local(*this, leaf);
+            for (int q = 0; q < d.inner; ++q) { for (const auto& t : net.injected[leaf.inner[q]]) { sources.push_back({t.signal, c * d.response(local[v], q, -1) * t.factor}); } }
+        }
+    }
+    void tap_leaf(int i, const std::vector<Row>& rows) {
+        const Leaf& leaf = plan.leaves[i];
+        const Domain& d = *plan.domains[leaf.domain];
+        const LocalIndex local(*this, leaf);
+        const int columns = d.n + d.s, count = static_cast<int>(rows.size());
+        LeafTap tap{laneOf[i], d.n, d.s, {}, make_buffer(4 * static_cast<size_t>(packets(count)) * columns), make_buffer(columns)};
+        for (int r = 0; r < count; ++r) { // four at a time have a matrix of their own, so that no value depends on how many others there are
+            double* to = tap.matrix.get() + 4 * columns * static_cast<size_t>(r / 4) + r % 4;
+            const auto sum = [&](auto part) { real x = 0; for (const auto& [v, c] : rows[r].value->vertices) { if (plan.innerOf[v] == i) { x += c * part(local[v]); } } return static_cast<double>(x); };
+            for (int j = 0; j < d.n; ++j) { to[4 * j] = sum([&](int v) { return d.response(v, local[net.pairs[leaf.pairs[j]].positive], local[net.pairs[leaf.pairs[j]].negative]); }); }
+            for (int b = 0; b < d.s; ++b) { to[4 * (d.n + b)] = sum([&](int v) { return d.follows(v, b); }); }
+            tap.slots.push_back(rows[r].slot);
+        }
+        watch(groupOf[i]).leaves.push_back(std::move(tap));
+    }
     void build_outputs(const std::vector<Observation>& observed) {
-        struct Row { int slot; const Observation* value; };
-        std::map<int, std::vector<Row>> rowsOf; // per leaf
+        RowsOf rowsOf;
         int slots = 0;
         for (const auto& value : observed) {
             Output out{slots, slots, {}, {}};
             Terms sources = value.sources;
-            for (const auto& [v, c] : value.vertices) {
-                const int i = plan.innerOf[v];
-                if (i < 0) {
-                    if (shared.empty() || shared.back().slot < out.first) { shared.push_back({slots++, {}}); }
-                    shared.back().x.push_back({unknownAt[v], static_cast<double>(c)});
-                    continue;
-                }
-                auto& rows = rowsOf[i];
-                if (rows.empty() || rows.back().value != &value) { rows.push_back({slots++, &value}); }
-                const Leaf& leaf = plan.leaves[i];
-                const Domain& d = *plan.domains[leaf.domain];
-                const LocalIndex local(*this, leaf);
-                for (int q = 0; q < d.inner; ++q) { for (const auto& t : net.injected[leaf.inner[q]]) { sources.push_back({t.signal, c * d.response(local[v], q, -1) * t.factor}); } }
-            }
+            observe_vertices(value, out.first, slots, sources, rowsOf);
             for (const auto& [branch, weights] : value.inside) {
                 const auto [k, x, m] = place_of(branch);
                 watch(k).branches.push_back({slots++, m.kind, x.row, x.lane, x.state, m.a, m.b, weights});
@@ -477,23 +512,7 @@ class Engine {
             for (const auto& t : value.noise) { if (net.noise[t.signal].amplitude != 0) { out.noise.push_back({t.signal, static_cast<double>(t.factor)}); } }
             outputs.push_back(std::move(out));
         }
-        for (const auto& entry : rowsOf) {
-            const int i = entry.first;
-            const auto& rows = entry.second;
-            const Leaf& leaf = plan.leaves[i];
-            const Domain& d = *plan.domains[leaf.domain];
-            const LocalIndex local(*this, leaf);
-            const int columns = d.n + d.s, count = static_cast<int>(rows.size());
-            LeafTap tap{laneOf[i], d.n, d.s, {}, make_buffer(4 * static_cast<size_t>(packets(count)) * columns), make_buffer(columns)};
-            for (int r = 0; r < count; ++r) { // four at a time have a matrix of their own, so that no value depends on how many others there are
-                double* to = tap.matrix.get() + 4 * columns * static_cast<size_t>(r / 4) + r % 4;
-                const auto sum = [&](auto part) { real x = 0; for (const auto& [v, c] : rows[r].value->vertices) { if (plan.innerOf[v] == i) { x += c * part(local[v]); } } return static_cast<double>(x); };
-                for (int j = 0; j < d.n; ++j) { to[4 * j] = sum([&](int v) { return d.response(v, local[net.pairs[leaf.pairs[j]].positive], local[net.pairs[leaf.pairs[j]].negative]); }); }
-                for (int b = 0; b < d.s; ++b) { to[4 * (d.n + b)] = sum([&](int v) { return d.follows(v, b); }); }
-                tap.slots.push_back(rows[r].slot);
-            }
-            watch(groupOf[i]).leaves.push_back(std::move(tap));
-        }
+        for (const auto& [leaf, rows] : rowsOf) { tap_leaf(leaf, rows); }
         slotValue.assign(slots, 0.0);
         sourceValue.assign(outputs.size(), 0.0);
         tape.resize(tapeRows * std::max<size_t>(outputs.size(), 1));
@@ -909,7 +928,7 @@ class Engine {
         stale[k] = 0;
         if (mixOf[k] >= 0) {
             const Mix& m = mixes[mixOf[k]];
-            double* const destination = const_cast<double*>(groups[k].source);
+            double* const destination = sourceVectors.get() + (groups[k].source - sourceVectors.get());
             const int n = static_cast<int>(m.signal.size());
             if (n <= 3 && m.rows <= 12) {
                 mix_few(m.packed, m.rows, signals.data(), m.signal.data(), n, destination);
@@ -1038,7 +1057,9 @@ class Engine {
             if (!quietArena) { throw std::bad_alloc(); }
             other = std::make_unique<Context>();
         }
-        double* quiet = reinterpret_cast<double*>((reinterpret_cast<uintptr_t>(quietArena.get()) + 63) & ~uintptr_t(63));
+        void* start = quietArena.get();
+        size_t room = (arenaSize + 8) * sizeof(double);
+        double* quiet = static_cast<double*>(std::align(64, arenaSize * sizeof(double), start, room));
         double* slot = quiet + (g.slot - arena.get());
         const auto spread = [&](int k) { for (int p = parentFirst[k]; p < parentFirst[k + 1]; ++p) { reached[parent[p]] = 1; } };
         for (int b = 0; b < g.s; ++b) { slot[g.stack ? 4 * b + q.lane : b] = g.N[4 * g.R * b + q.row]; }
@@ -1076,6 +1097,7 @@ class Engine {
     // which in turn changes their phases, through the circuit, by -W u. That leaves a few equations for u; the rest of
     // the circuit then follows from its response to these currents. The result is that of a matrix with the changed
     // conductances, without having to factor it. False: too many at once.
+    // NOLINTNEXTLINE(readability-function-size): runs at every step
     bool cross_gaps() {
         constexpr size_t most = 200, memory = size_t(1) << 26;
         if (crossings.size() > most) { return false; }
@@ -1173,6 +1195,7 @@ class Engine {
     }
 
     // recording: note what was recorded of the last step; next: this step will be recorded
+    // NOLINTNEXTLINE(readability-function-size): runs at every step
     int step_domains(int64_t step, bool recording, bool next) {
         constexpr int64_t checkEvery = 64;
         next = next || (step + 1) % checkEvery == 0; // for groups that may go to rest then
@@ -1282,6 +1305,56 @@ class Engine {
 
     static double nanoseconds() { return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
+    // Which noise drives what, by group.
+    void index_noise() {
+        const int count = static_cast<int>(groups.size());
+        std::vector<std::vector<int>> noiseInto(drives.size()), shotsIn(count);
+        for (size_t k = 0; k < into.size(); ++k) { if (into[k] >= 0) { noiseInto[into[k]].push_back(static_cast<int>(k)); } }
+        size_t q = 0;
+        for (int k = 0; k < count; ++k) {
+            loudFirst.push_back(static_cast<int>(loudDrive.size()));
+            for (; q < loud.size() && loud[q] < driveFirst[k + 1]; ++q) {
+                sourceFirst.push_back(static_cast<int>(sourceOf.size()));
+                loudDrive.push_back(loud[q]);
+                for (const int j : noiseInto[loud[q]]) { sourceOf.push_back(j); sourceGain.push_back(gain[j]); }
+            }
+        }
+        loudFirst.push_back(static_cast<int>(loudDrive.size()));
+        sourceFirst.push_back(static_cast<int>(sourceOf.size()));
+        for (size_t k = 0; k < shots.size(); ++k) { shotsIn[shots[k].group].push_back(static_cast<int>(k)); }
+        for (const auto& v : shotsIn) { shotFirst.push_back(static_cast<int>(shotAt.size())); shotAt.insert(shotAt.end(), v.begin(), v.end()); }
+        shotFirst.push_back(static_cast<int>(shotAt.size()));
+    }
+    // From whose cache lines each upper block reads, and how many.
+    void find_suppliers() {
+        const int count = static_cast<int>(groups.size()), blocks = static_cast<int>(uppers.size());
+        std::vector<int> writer(arenaSize / 8 + 1, -1), seen(arenaSize / 8 + 1, -1);
+        const auto writes = [&](int who, const double* from, int n) { for (int j = 0; j < n; ++j) { writer[static_cast<size_t>(from + j - arena.get()) / 8] = who; } };
+        for (int k = 0; k < count; ++k) { writes(k, groups[k].slot, 4 * groups[k].S); }
+        for (int k = 0; k < blocks; ++k) { writes(count + k, uppers[k].result, 4 * (uppers[k].R + uppers[k].S)); }
+        for (int k = 0; k < blocks; ++k) {
+            std::map<int, int> lines;
+            for (int j = uppers[k].first[0]; j < uppers[k].first[uppers[k].n]; ++j) { const int a = uppers[k].slot[j] / 8; if (seen[a] != k) { seen[a] = k; ++lines[writer[a]]; } }
+            suppliers.emplace_back(lines.begin(), lines.end());
+        }
+    }
+    void add_lane() {
+        const bool first = lanes.empty();
+        lanes.push_back(std::make_unique<Lane>());
+        Lane& l = *lanes.back();
+        l.context = context.get();
+        if (!first) {
+            l.own = std::make_unique<Context>(*context);
+            l.context = l.own.get();
+            l.scratch = make_buffer(2 * net.lineDelay.size() + 8);
+            l.waves = waves;
+            for (size_t w = 0; w < l.waves.size(); ++w) { if (w != lossyWave) { l.waves[w].out = l.scratch.get(); } }
+            l.ringAt.assign(l.waves.size(), 0);
+            l.context->waves = l.waves.data();
+        }
+        l.context->crossings = &l.crossings;
+        l.stateBefore = make_buffer(4 * widestPast);
+    }
     void start_team() {
         int size = request.threads;
         if (const auto processors = static_cast<int>(std::thread::hardware_concurrency()); processors && !request.threadsVary) { size = std::min(size, processors); }
@@ -1292,54 +1365,15 @@ class Engine {
         sample.assign(count, std::numeric_limits<double>::infinity());
         clockCost = 1e9;
         for (int k = 0; k < 100; ++k) { const double a = nanoseconds(), b = nanoseconds(); clockCost = std::min(clockCost, b - a); }
-        // Who drives what, by group
-        std::vector<std::vector<int>> into2(drives.size());
-        for (size_t k = 0; k < into.size(); ++k) { if (into[k] >= 0) { into2[into[k]].push_back(static_cast<int>(k)); } }
-        size_t q = 0;
-        for (int k = 0; k < count; ++k) {
-            loudFirst.push_back(static_cast<int>(loudDrive.size()));
-            for (; q < loud.size() && loud[q] < driveFirst[k + 1]; ++q) {
-                sourceFirst.push_back(static_cast<int>(sourceOf.size()));
-                loudDrive.push_back(loud[q]);
-                for (const int j : into2[loud[q]]) { sourceOf.push_back(j); sourceGain.push_back(gain[j]); }
-            }
-        }
-        loudFirst.push_back(static_cast<int>(loudDrive.size()));
-        sourceFirst.push_back(static_cast<int>(sourceOf.size()));
-        std::vector<std::vector<int>> shotsIn(count);
-        for (size_t k = 0; k < shots.size(); ++k) { shotsIn[shots[k].group].push_back(static_cast<int>(k)); }
-        for (const auto& v : shotsIn) { shotFirst.push_back(static_cast<int>(shotAt.size())); shotAt.insert(shotAt.end(), v.begin(), v.end()); }
-        shotFirst.push_back(static_cast<int>(shotAt.size()));
+        index_noise();
         due.assign(blocks, 1);
         tier.assign(blocks, 0);
         for (int k = 0; k < blocks; ++k) { for (int j = parentFirst[count + k]; j < parentFirst[count + k + 1]; ++j) { tier[parent[j]] = std::max(tier[parent[j]], tier[k] + 1); } }
-
         nearTime.assign(count, 0.0);
         laneOfGroup.assign(count, 0);
-        std::vector<int> writer(arenaSize / 8 + 1, -1), seen(arenaSize / 8 + 1, -1);
-        for (int k = 0; k < count; ++k) { for (int j = 0; j < 4 * groups[k].S; ++j) { writer[static_cast<size_t>(groups[k].slot + j - arena.get()) / 8] = k; } }
-        for (int k = 0; k < blocks; ++k) { for (int j = 0; j < 4 * (uppers[k].R + uppers[k].S); ++j) { writer[static_cast<size_t>(uppers[k].result + j - arena.get()) / 8] = count + k; } }
-        for (int k = 0; k < blocks; ++k) {
-            std::map<int, int> lines;
-            for (int j = uppers[k].first[0]; j < uppers[k].first[uppers[k].n]; ++j) { const int a = uppers[k].slot[j] / 8; if (seen[a] != k) { seen[a] = k; ++lines[writer[a]]; } }
-            suppliers.emplace_back(lines.begin(), lines.end());
-        }
-        for (int k = 0; k < size; ++k) {
-            lanes.push_back(std::make_unique<Lane>());
-            Lane& l = *lanes.back();
-            if (k) {
-                l.own = std::make_unique<Context>(*context);
-                l.context = l.own.get();
-                l.scratch = make_buffer(2 * net.lineDelay.size() + 8);
-                l.waves = waves;
-                for (size_t w = 0; w < l.waves.size(); ++w) { if (w != lossyWave) { l.waves[w].out = l.scratch.get(); } }
-                l.ringAt.assign(l.waves.size(), 0);
-                l.context->waves = l.waves.data();
-            } else { l.context = context.get(); }
-            l.context->crossings = &l.crossings;
-            l.stateBefore = make_buffer(4 * widestPast);
-        }
-        team = std::make_unique<Team>(size);                      // of which one is at work at first, see keep_pace()
+        find_suppliers();
+        for (int k = 0; k < size; ++k) { add_lane(); }
+        team = std::make_unique<Team>(size); // of which one is at work at first, see keep_pace()
     }
     void use_lanes(int count) {
         team->use(count);
@@ -1587,6 +1621,7 @@ class Engine {
         solve_upper(c, u);
     }
     // step_domains() and the upward half of solve_separators().
+    // NOLINTNEXTLINE(readability-function-size): runs at every step
     int step_together(int64_t step, bool recording, bool next) {
         constexpr int64_t checkEvery = 64;
         now.step = step;
@@ -1696,21 +1731,27 @@ class Engine {
     }
 
   public:
-    Engine(Network&& network, Plan& division, Buffers& storage, bool retainPlan, const std::vector<Observation>& observed, const std::vector<Function>& functions, Request& r)
-        : net(std::move(network)), plan(division), buffers(storage), arena(storage.arena), X(storage.X), request(r), h(r.h), tolerance(r.restTolerance), stirring(0.1 * tolerance * std::min(1.0, (h / 0.05e-12) * (h / 0.05e-12))), steps(static_cast<int64_t>(r.steps)) {
+    struct Setup {
+        Network&                        network;
+        const std::vector<Observation>& observed;
+        const std::vector<Function>&    functions;
+        bool                            retainPlan;
+    };
+    Engine(const Setup& setup, Plan& division, Buffers& storage, Request& r)
+        : net(std::move(setup.network)), plan(division), buffers(storage), arena(storage.arena), X(storage.X), request(r), h(r.h), tolerance(r.restTolerance), stirring(0.1 * tolerance * std::min(1.0, (h / 0.05e-12) * (h / 0.05e-12))), steps(static_cast<int64_t>(r.steps)) {
         groupOf.assign(plan.leaves.size(), -1);
         laneOf = groupOf;
         for (size_t k = 0; k < plan.groups.size(); ++k) { const auto& v = plan.groups[k].leaves; for (size_t q = 0; q < v.size(); ++q) { groupOf[v[q]] = static_cast<int>(k); laneOf[v[q]] = static_cast<int>(q); } }
-        for (const auto& value : observed) { for (const auto& x : value.inside) { if (const auto at = place_of(x.branch); !at.place.folded) { keep_currents(plan, at.group); } } }
+        for (const auto& value : setup.observed) { for (const auto& x : value.inside) { if (const auto at = place_of(x.branch); !at.place.folded) { keep_currents(plan, at.group); } } }
         build_memory();
-        build_outputs(observed);
-        build_sources(functions);
+        build_outputs(setup.observed);
+        build_sources(setup.functions);
         build_unsteady();
         build_noise();
         build_rest();
         build_gaps();
         // The time loop needs neither the matrices nor the bookkeeping that led to them.
-        if (!retainPlan) {
+        if (!setup.retainPlan) {
             plan.domains.clear();
             plan.uppers.clear();
             plan.leaves.clear();
@@ -1722,6 +1763,7 @@ class Engine {
         net.unsteady.clear();
     }
 
+    // NOLINTNEXTLINE(readability-function-size): runs at every step
     Ending run() {
         // Fading states must not turn into denormal numbers, which are slow.
         const FlushToZero guard;
@@ -1799,6 +1841,16 @@ std::string unsuited(const Matrix& matrix, const SimulationOptions& options, dou
     if (options.retainLineHistories && !c.of<TransmissionLine>().empty()) { return "records the histories of lines"; }
     return {};
 }
+domains::Request request_for(const Matrix& matrix, const SimulationOptions& options, double step) {
+    const auto& junctions = matrix.components.of<JJ>();
+    const bool  tunnels   = std::any_of(junctions.begin(), junctions.end(), [&](auto k) { return matrix.components.get<JJ>(k).tunnel != nullptr; });
+    domains::Request request;
+    request.threads = static_cast<int>(std::clamp(options.stepThreads, 1u, 1024u));
+    request.threadsVary = options.stepThreadsVary;
+    request.h = step;
+    request.restTolerance = options.restTolerance > 0 && tunnels ? std::max(options.restTolerance, options.tunnelRestTolerance) : options.restTolerance;
+    return request;
+}
 // Nothing can happen before the start.
 bool starts_quiet(const Matrix& matrix) {
     const auto& junctions = matrix.components.of<JJ>();
@@ -1810,20 +1862,11 @@ bool starts_quiet(const Matrix& matrix) {
 Simulation::Outcome Simulation::run_domains(Matrix& matrix) {
     const auto declined = [&](std::string why) { statistics_.domains = 0; statistics_.domainsDeclined = std::move(why); return Outcome::NotUsed; };
     if (auto why = unsuited(matrix, options_, stepSize_); !why.empty()) { return declined(std::move(why)); }
-    const auto& c = matrix.components;
-    domains::Request request;
-    request.threads = static_cast<int>(std::clamp(options_.stepThreads, 1u, 1024u));
-    request.threadsVary = options_.stepThreadsVary;
-    request.h = stepSize_;
+    auto request = request_for(matrix, options_, stepSize_);
     request.steps = static_cast<size_t>(simSize_);
-    request.restTolerance = options_.restTolerance;
-    if (request.restTolerance > 0 && std::any_of(c.of<JJ>().begin(), c.of<JJ>().end(), [&](const auto k) { return c.get<JJ>(k).tunnel != nullptr; })) {
-        request.restTolerance = std::max(request.restTolerance, options_.tunnelRestTolerance);
-    }
     if (!starts_quiet(matrix)) { request.startup = static_cast<size_t>(startup_steps()); }
     if (!results.storedSteps.empty()) { request.stored = &results.storedSteps; }
-    std::vector<int64_t> columns;
-    for (const auto k : retainedIndices_) { if (requested_.empty() || requested_[k]) { columns.push_back(static_cast<int64_t>(k)); } }
+    const auto columns = requested_columns();
     for (const auto k : columns) { request.histories.push_back(&results.xVector[k].value()); }
     if (request.startup) { request.before.resize(columns.size()); }
     for (size_t k = 0; k < results.sourceCurrents.size(); ++k) { if (results.sourceCurrents[k]) { request.sources.push_back({k, &results.sourceCurrents[k].value()}); } }
@@ -1839,9 +1882,9 @@ Simulation::Outcome Simulation::run_domains(Matrix& matrix) {
         statistics_.domains = plan.leaves.size();
         statistics_.domainGroups = plan.groups.size();
         statistics_.separators = static_cast<size_t>(plan.separators);
-        engine = std::make_unique<domains::Engine>(std::move(net), plan, workspace ? *workspace->buffers : local, &plan != &temporary, observed, matrix.sourcegen, request);
+        engine = std::make_unique<domains::Engine>(domains::Engine::Setup{net, observed, matrix.sourcegen, &plan != &temporary}, plan, workspace ? *workspace->buffers : local, request);
     } catch (const domains::NotCovered& reason) { return declined(reason.reason); }
-    for (const auto k : retainedIndices_) { if (!requested_.empty() && !requested_[k]) { results.xVector[k].reset(); } }
+    drop_unrequested();
     if (options_.releaseComponentsAfterPrepare) { matrix.release_devices(); }
     ProgressBar bar(!minOut_, "Simulating", request.steps);
     if (!minOut_) { request.bar = &bar; }

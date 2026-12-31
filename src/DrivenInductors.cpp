@@ -44,18 +44,11 @@ class DrivenInductors::Builder {
 
     // Nodes with anything but inductors and current sources.
     void block_nodes() {
+        const auto block = [&](int64_t column) { if (column >= 0 && column < n_) { blocked_[column] = true; } };
         for (const auto& variant : matrix_.components.devices) {
-            std::visit([&](const auto& device) {
-                using T = std::decay_t<decltype(device)>;
-                if constexpr (!std::is_same_v<T, Inductor>) {
-                    for (auto column : device.stamp.columns) {
-                        if (column >= 0 && column < n_) { blocked_[column] = true; }
-                    }
-                    if constexpr (std::is_same_v<T, JJ>) {
-                        if (device.gate) { blocked_[*device.gate] = true; }
-                    }
-                }
-            }, variant);
+            if (std::holds_alternative<Inductor>(variant)) { continue; }
+            std::visit([&](const auto& device) { std::for_each(device.stamp.columns.begin(), device.stamp.columns.end(), block); }, variant);
+            if (const auto* junction = std::get_if<JJ>(&variant)) { block(junction->gate.value_or(n_)); }
         }
     }
     void connect() {
