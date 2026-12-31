@@ -102,89 +102,105 @@ template <class Test> double round_number_below(double start, double floor, Test
 
 } // namespace
 
-std::string Advice::noise(const Components& c, const Input& iObj) {
-    std::string text;
-    const auto say = [&](const std::string& what) { text += (text.empty() ? "" : "\n") + what; };
-
-    // ---- temperatures
-    size_t noisy = 0, hot = 0;
+namespace {
+// Says so when temperatures look like thousands of kelvin. noisy: whether there is any noise.
+std::string hot_parts(const Components& c, bool& noisy) {
+    size_t hot = 0;
     double temperature = 0;
     std::string where;
-    const auto look = [&](const std::optional<double>& T, const std::string& label) {
-        if (!T || !(*T > 0)) { return; }
-        ++noisy;
-        if (*T < 1000) { return; }
-        if (!hot++) { where = label; temperature = *T; }
+    const auto look = [&](const auto& device) {
+        if (!device.temperature || !(*device.temperature > 0)) { return; }
+        noisy = true;
+        if (*device.temperature < 1000) { return; }
+        if (!hot++) { where = device.label; temperature = *device.temperature; }
     };
-    for (const auto k : c.of<JJ>()) { const auto& d = c.get<JJ>(k); look(d.temperature, d.label); }
-    for (const auto k : c.of<Resistor>()) { const auto& d = c.get<Resistor>(k); look(d.temperature, d.label); }
-    for (const auto k : c.of<TransmissionLine>()) { const auto& d = c.get<TransmissionLine>(k); if (d.loss) { look(d.temperature, d.label); } }
-    if (hot) { say("The noise of " + where + (hot > 1 ? " and " + std::to_string(hot - 1) + " more" : "") + " is that of a temperature of " + number(temperature) + " kelvin.\nA K after a number means a factor of 1000, so 4.2 kelvin are written as .temp 4.2 or TEMP=4.2."); }
-    const auto& kinds = iObj.noiseKinds;
-    if (!noisy) {
-        if (kinds.quantum || kinds.shot || kinds.flicker) { say("There is no noise, because .option noise= only chooses its kind and nothing in this netlist has a temperature.\nAdd .temp 4.2 for the noise at 4.2 K."); }
-        return text;
-    }
+    for (const auto k : c.of<JJ>()) { look(c.get<JJ>(k)); }
+    for (const auto k : c.of<Resistor>()) { look(c.get<Resistor>(k)); }
+    for (const auto k : c.of<TransmissionLine>()) { if (c.get<TransmissionLine>(k).loss) { look(c.get<TransmissionLine>(k)); } }
+    if (!hot) { return {}; }
+    return "The noise of " + where + (hot > 1 ? " and " + std::to_string(hot - 1) + " more" : "") + " is that of a temperature of " + number(temperature) + " kelvin.\nA K after a number means a factor of 1000, so 4.2 kelvin are written as .temp 4.2 or TEMP=4.2.";
+}
 
-    // ---- bandwidth and time step
-    const double step = iObj.transSim.tstep;
+// Whether the bandwidth of the noise and the timestep suit the junctions.
+class NoiseCheck {
+    const Components& c;
+    const Input&      input;
+    const double      step;
+    struct Worst {
+        size_t count = 0; const JJ* junction = nullptr; double share = 2, f = 0;
+        void note(const JJ& d, double kept, double frequency, double enough) {
+            if (kept >= enough) { return; }
+            ++count;
+            if (kept < share) { share = kept; junction = &d; f = frequency; }
+        }
+    } free, damped; // free: with little damping
     std::optional<Surroundings> around;
-    struct Worst { size_t count = 0; const JJ* junction = nullptr; double share = 2, f = 0; } free, damped;
     double fastest = 0, slowestLoss = 1e300, highest = 0;
     size_t all = 0;
-    for (const auto k : c.of<JJ>()) {
-        const auto& d = c.get<JJ>(k);
-        if (!d.temperature || !(*d.temperature > 0) || !(d.model.c > 0) || d.model.ic == 0) { continue; }
+
+    void look(int64_t k, const JJ& d) {
         ++all;
-        const double interval = Noise::determine_sampling_interval(d.bandwidth, step, kinds.quantum);
+        const double interval = Noise::determine_sampling_interval(d.bandwidth, step, input.noiseKinds.quantum);
         // The inductors of a circuit raise the frequency of a junction, typically by a factor of 1.6.
         const double omega = 1.6 * plasma_frequency(d);
         double conductance = d.leak();
         if (quality(d, conductance) > ringing) { if (!around) { around.emplace(c); } conductance = around->damping(d, k, omega); }
-        const auto note = [&](Worst& w, double share, double frequency, double enough) {
-            if (share >= enough) { return; }
-            ++w.count;
-            if (share < w.share) { w.share = share; w.junction = &d; w.f = frequency; }
-        };
         // With little damping, all of the noise that matters is at the junction's own frequency, and it builds up over many periods.
         const double Q = quality(d, conductance);
         if (Q > ringing) {
             const double loss = conductance / (2 * d.model.c), f = omega / (2 * Constants::PI);
-            note(free, kept(f, interval) / (1 + numerical_damping(omega, step) / loss), f, 0.93);
+            free.note(d, kept(f, interval) / (1 + numerical_damping(omega, step) / loss), f, 0.93);
             fastest = std::max(fastest, omega);
             slowestLoss = std::min(slowestLoss, loss);
         } else {
             const double f = std::min(1.0, Q) * plasma_frequency(d) / (2 * Constants::PI);
-            note(damped, kept(f, interval), f, 0.5);
+            damped.note(d, kept(f, interval), f, 0.5);
             highest = std::max(highest, f);
         }
     }
-    const auto percent = [](double share) { return share < 0.01 ? std::string("less than 1%") : "about " + number(std::round(100 * share)) + "%"; };
-    const auto advise = [&](double interval, double better) {
+    static std::string percent(double share) { return share < 0.01 ? std::string("less than 1%") : "about " + number(std::round(100 * share)) + "%"; }
+    // What to change, as " Better: ..." after a separator, if there is anything.
+    std::string remedy(const char* separator, double interval, double better) const {
         const double neb = 1 / (3 * interval);
         std::string s;
-        if (neb > 1 / (3 * std::max(step, 1 / (3 * iObj.neB))) * (1 + 1e-6)) { s = ".neb " + (neb < 0.999e12 ? number(neb / 1e9) + "G" : number(neb / 1e12) + "T"); }
+        if (neb > 1 / (3 * std::max(step, 1 / (3 * input.neB))) * (1 + 1e-6)) { s = ".neb " + (neb < 0.999e12 ? number(neb / 1e9) + "G" : number(neb / 1e12) + "T"); }
         if (better < step * (1 - 1e-6)) { s += (s.empty() ? "" : " and ") + std::string("a timestep of ") + number(better * 1e12) + " ps (first value of .tran)"; }
-        return s;
-    };
-    const auto intervalFor = [&](double f, double enough) { // that of a round .neb
+        return s.empty() ? s : separator + ("Better: " + s + ".");
+    }
+    static double interval_for(double f, double enough) { // that of a round .neb
         for (double decade = 1e9; decade < 1e18; decade *= 10) { for (const double digit : {1.0, 2.0, 5.0}) { if (kept(f, 1 / (3 * digit * decade)) >= enough) { return 1 / (3 * digit * decade); } } }
         return 1e-18;
-    };
-    if (free.count) {
-        const double interval = intervalFor(fastest / (2 * Constants::PI), 0.985);
-        const double better = round_number_below(std::min(step, interval), 1e-18, [&](double h) { return numerical_damping(fastest, h) <= 0.03 * slowestLoss; });
-        const std::string remedy = advise(interval, better);
-        say("Noise comes out too weak in " + std::to_string(free.count) + " of " + std::to_string(all) + " junctions. They have little damping, so nearly all of their noise is at their own frequency.\n"
-            + free.junction->label + ", at about " + number(free.f / 1e9) + " GHz, gets " + percent(free.share) + " of its noise power with these settings."
-            + (remedy.empty() ? "" : " Better: " + remedy + "."));
-    } else if (damped.count) {
-        const double interval = intervalFor(highest, 0.9), better = std::min(step, interval);
-        const std::string remedy = advise(interval, round_number_below(better, 1e-18, [](double) { return true; }));
-        say("The bandwidth of the noise is too small for " + std::to_string(damped.count) + " of " + std::to_string(all) + " junctions. " + damped.junction->label + ", for example, responds up to about "
-            + number(damped.f / 1e9) + " GHz, where " + percent(damped.share) + " of the noise power is left." + (remedy.empty() ? "" : "\nBetter: " + remedy + "."));
     }
-    return text;
+
+  public:
+    NoiseCheck(const Components& components, const Input& iObj) : c(components), input(iObj), step(iObj.transSim.tstep) {
+        for (const auto k : c.of<JJ>()) {
+            const auto& d = c.get<JJ>(k);
+            if (d.temperature && *d.temperature > 0 && d.model.c > 0 && d.model.ic != 0) { look(k, d); }
+        }
+    }
+    std::string text() const {
+        if (free.count) {
+            const double interval = interval_for(fastest / (2 * Constants::PI), 0.985);
+            const double better = round_number_below(std::min(step, interval), 1e-18, [&](double h) { return numerical_damping(fastest, h) <= 0.03 * slowestLoss; });
+            return "Noise comes out too weak in " + std::to_string(free.count) + " of " + std::to_string(all) + " junctions. They have little damping, so nearly all of their noise is at their own frequency.\n"
+                + free.junction->label + ", at about " + number(free.f / 1e9) + " GHz, gets " + percent(free.share) + " of its noise power with these settings." + remedy(" ", interval, better);
+        }
+        if (!damped.count) { return {}; }
+        const double interval = interval_for(highest, 0.9), better = round_number_below(std::min(step, interval), 1e-18, [](double) { return true; });
+        return "The bandwidth of the noise is too small for " + std::to_string(damped.count) + " of " + std::to_string(all) + " junctions. " + damped.junction->label + ", for example, responds up to about "
+            + number(damped.f / 1e9) + " GHz, where " + percent(damped.share) + " of the noise power is left." + remedy("\n", interval, better);
+    }
+};
+} // namespace
+
+std::string Advice::noise(const Components& c, const Input& iObj) {
+    bool noisy = false;
+    const auto hot = hot_parts(c, noisy);
+    const auto& kinds = iObj.noiseKinds;
+    if (!noisy && (kinds.quantum || kinds.shot || kinds.flicker)) { return "There is no noise, because .option noise= only chooses its kind and nothing in this netlist has a temperature.\nAdd .temp 4.2 for the noise at 4.2 K."; }
+    const auto weak = noisy ? NoiseCheck(c, iObj).text() : std::string();
+    return hot + (hot.empty() || weak.empty() ? "" : "\n") + weak;
 }
 
 // Delays are rounded to whole steps. That is harmless for a line of many steps, but it can stretch a chain of short
@@ -246,48 +262,54 @@ std::string Advice::short_lossy_lines(const Components& components, const Input&
 // An element reads its nodes, a value and a few attributes. Whatever else its line contains has no effect, although
 // "R1 1 0 2 * RX" and "I1 0 1 DC 1m * bias" look as if it had. Says so once, with the first few lines as examples.
 // NFREE after a resistance is a mark of some layout tools, like FCHECK after an inductance.
+namespace {
+struct Words { std::string used, unused; };
+
+// The words from the given one on, except these attributes.
+Words after(const tokens_t& tokens, size_t first, std::initializer_list<const char*> attributes) {
+    if (tokens.size() <= first) { return {}; }
+    Words words{tokens[first - 1], ""};
+    for (size_t k = first; k < tokens.size(); ++k) {
+        if (std::none_of(attributes.begin(), attributes.end(), [&](const char* name) { return tokens[k].rfind(name, 0) == 0; })) { words.unused += tokens[k] + " "; }
+    }
+    return words;
+}
+Words capacitor_words(const tokens_t& tokens) {
+    if (tokens.size() <= 4) { return {}; }
+    Words words{tokens[3], ""};
+    for (const auto& [name, value] : parameter_assignments(tokens, 4)) {
+        if (name != "IC" && name != "SPREAD") { words.unused += name + "=" + value + " "; }
+    }
+    return words;
+}
+Words source_words(const tokens_t& tokens) {
+    const SourceDefinition source(Misc::vector_to_string(tokens_t(tokens.begin() + 3, tokens.end())));
+    return {source.name.empty() ? source.values : source.name + "(...)", source.unused.empty() ? "" : source.unused + " "};
+}
+Words line_words(const tokens_t& tokens, const std::optional<std::string>& scope, const Models& models) {
+    auto words = after(tokens, 5, {"Z0=", "TD=", "TEMP=", "NEB="});
+    if (!words.unused.empty() && models.find<LineModel>(words.unused.substr(0, words.unused.size() - 1), scope)) { words.unused.clear(); }
+    words.used = "Z0=, TD= and a model of type PTL";
+    return words;
+}
+Words words_of(const tokens_t& tokens, const std::optional<std::string>& scope, const Models& models) {
+    switch (tokens.front().front()) {
+        case 'R': return after(tokens, 4, {"SPREAD=", "TEMP=", "NEB=", "NFREE"});
+        case 'K': return after(tokens, 4, {});
+        case 'E': case 'F': case 'G': case 'H': return after(tokens, 6, {});
+        case 'C': return capacitor_words(tokens);
+        case 'I': case 'P': case 'V': return source_words(tokens);
+        case 'T': return line_words(tokens, scope, models);
+        default: return {};
+    }
+}
+} // namespace
+
 std::string Advice::unused_words(const Input& iObj) {
     std::set<std::string> lines; // a line of a subcircuit counts once, however often the subcircuit is used
     std::string           examples;
-    for (const auto& element : iObj.netlist.expNetlist) {
-        const auto& tokens = element.first;
-        std::string used, unused;
-        const auto  words = [&](size_t first, std::initializer_list<const char*> attributes) {
-            if (tokens.size() <= first) { return; }
-            used = tokens[first - 1];
-            for (size_t k = first; k < tokens.size(); ++k) {
-                if (std::none_of(attributes.begin(), attributes.end(), [&](const char* name) { return tokens[k].rfind(name, 0) == 0; })) { unused += tokens[k] + " "; }
-            }
-        };
-        switch (tokens.front().front()) {
-            case 'R': words(4, {"SPREAD=", "TEMP=", "NEB=", "NFREE"}); break;
-            case 'K': words(4, {}); break;
-            case 'E':
-            case 'F':
-            case 'G':
-            case 'H': words(6, {}); break;
-            case 'C':
-                if (tokens.size() <= 4) { break; }
-                used = tokens[3];
-                for (const auto& attribute : parameter_assignments(tokens, 4)) {
-                    if (attribute.first != "IC" && attribute.first != "SPREAD") { unused += attribute.first + "=" + attribute.second + " "; }
-                }
-                break;
-            case 'I':
-            case 'P':
-            case 'V': {
-                const SourceDefinition source(Misc::vector_to_string(tokens_t(tokens.begin() + 3, tokens.end())));
-                used   = source.name.empty() ? source.values : source.name + "(...)";
-                unused = source.unused.empty() ? "" : source.unused + " ";
-                break;
-            }
-            case 'T':
-                words(5, {"Z0=", "TD=", "TEMP=", "NEB="});
-                if (!unused.empty() && iObj.netlist.models.find<LineModel>(unused.substr(0, unused.size() - 1), element.second)) { unused.clear(); }
-                used = "Z0=, TD= and a model of type PTL";
-                break;
-            default: break;
-        }
+    for (const auto& [tokens, scope] : iObj.netlist.expNetlist) {
+        auto [used, unused] = words_of(tokens, scope, iObj.netlist.models);
         // What follows a semicolon is meant as a comment.
         unused.erase(std::min(unused.find(';'), unused.size()));
         while (!unused.empty() && unused.back() == ' ') { unused.pop_back(); }

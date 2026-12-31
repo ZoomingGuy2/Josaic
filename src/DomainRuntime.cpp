@@ -209,18 +209,45 @@ class Engine {
     bool segmentsStale = true;
 
     // ------------------------------------------------------------------------------------------------ set-up
-    void build_memory() {
-        struct Packed { size_t F, N, coef, limits, run, check; };
-        struct Where { size_t phase, state, slot; };
-        std::map<std::array<int, 3>, Packed> packed;
-        const int count = static_cast<int>(plan.groups.size());
-        std::vector<Packed> use(count);
-        std::vector<Where> where(count);
-        std::vector<double> ops;
-        const auto room = [&](size_t n) { const size_t at = ops.size(); ops.resize(at + padded(n), 0.0); return at; };
-        size_t hot = 0, held = 0, rest = 0;
-        groups.resize(count);
-        for (int k = 0; k < count; ++k) {
+    // Where things are in the arena, among the operators and in the lists, until their addresses are known.
+    struct SharedPlace { size_t F, N, coef, limits, run, check; };
+    struct GroupPlace { SharedPlace shared; size_t phase, state, slot, boundary; };
+    struct UpperPlace { size_t result, F, N, slots, boundary; };
+    struct Places {
+        std::vector<double>     operators;
+        std::vector<GroupPlace> groups;
+        std::vector<UpperPlace> uppers;
+        size_t                  hot = 0; // of the arena
+        size_t room(size_t n) { const size_t at = operators.size(); operators.resize(at + padded(n), 0.0); return at; }
+        size_t keep(const std::vector<double>& v) { const size_t at = room(v.size()); std::copy(v.begin(), v.end(), operators.begin() + at); return at; }
+    };
+    static size_t result_size(const UpperBlock& u) { return 4 * static_cast<size_t>(packets(static_cast<int>(u.unknowns.size())) + packets(static_cast<int>(u.boundary.size()))); }
+
+    // Groups of the same domain and layout share these.
+    SharedPlace place_shared(Places& places, const GroupPlan& p) {
+        const Domain& d = *plan.domains[p.domain];
+        const Layout& l = *p.layout;
+        const size_t stride = 4 * static_cast<size_t>(l.R);
+        SharedPlace o{};
+        o.F = places.room(stride * d.n); o.N = places.room(stride * d.s); o.coef = places.keep(l.coef); o.limits = places.keep(l.limits);
+        o.run = runs.size(); runs.insert(runs.end(), l.runs.begin(), l.runs.end());
+        o.check = checks.size(); checks.insert(checks.end(), l.checks.begin(), l.checks.end());
+        const auto put = [&](size_t at, const std::vector<double>& from, int columns) {
+            for (int j = 0; j < columns; ++j) {
+                for (int r = 0; r < d.n; ++r) {
+                    const double x = from[j * d.n + r];
+                    if (p.stack) { std::fill_n(places.operators.begin() + at + stride * j + 4 * r, 4, x); } else { places.operators[at + stride * j + r] = x; }
+                }
+            }
+        };
+        put(o.F, d.F, d.n);
+        put(o.N, d.N, d.s);
+        return o;
+    }
+    void place_groups(Places& places) {
+        std::map<std::array<int, 3>, SharedPlace> known;
+        size_t held = 0, rest = 0;
+        for (size_t k = 0; k < plan.groups.size(); ++k) {
             const GroupPlan& p = plan.groups[k];
             const Domain& d = *plan.domains[p.domain];
             const Layout& l = *p.layout;
@@ -228,89 +255,86 @@ class Engine {
             g.stack = p.stack; g.n = static_cast<uint16_t>(d.n); g.R = static_cast<uint8_t>(l.R); g.s = static_cast<uint8_t>(d.s); g.S = static_cast<uint8_t>(p.stack ? d.s : packets(d.s));
             g.checks = static_cast<uint16_t>(l.checks.size()); g.alarm = l.alarm;
             g.solve = solve_function(l.R, p.stack); g.finish = finish_function(d.s, p.stack);
-            const auto [it, fresh] = packed.try_emplace(p.key());
-            if (fresh) {
-                Packed& o = it->second;
-                const size_t stride = 4 * static_cast<size_t>(l.R);
-                o.F = room(stride * d.n); o.N = room(stride * d.s); o.coef = room(l.coef.size()); o.limits = room(l.limits.size());
-                o.run = runs.size(); runs.insert(runs.end(), l.runs.begin(), l.runs.end());
-                o.check = checks.size(); checks.insert(checks.end(), l.checks.begin(), l.checks.end());
-                const auto put = [&](size_t column, int r, double x) { if (p.stack) { std::fill_n(ops.begin() + column + 4 * r, 4, x); } else { ops[column + r] = x; } };
-                for (int j = 0; j < d.n; ++j) { for (int r = 0; r < d.n; ++r) { put(o.F + stride * j, r, d.F[j * d.n + r]); } }
-                for (int b = 0; b < d.s; ++b) { for (int r = 0; r < d.n; ++r) { put(o.N + stride * b, r, d.N[b * d.n + r]); } }
-                std::copy(l.coef.begin(), l.coef.end(), ops.begin() + o.coef);
-                std::copy(l.limits.begin(), l.limits.end(), ops.begin() + o.limits);
-            }
-            use[k] = it->second;
-            where[k].phase = hot; hot += 4 * l.R;
-            where[k].state = hot; hot += 4 * static_cast<size_t>(l.state);
-            where[k].slot = hot; hot = padded(hot + 4 * g.S);
+            const auto [it, fresh] = known.try_emplace(p.key());
+            if (fresh) { it->second = place_shared(places, p); }
+            GroupPlace at{it->second, places.hot, places.hot + 4 * l.R, 0, 0};
+            at.slot = at.state + 4 * static_cast<size_t>(l.state);
+            places.hot = padded(at.slot + 4 * g.S);
+            places.groups.push_back(at);
             restAt.push_back(rest); rest += 4 * l.R;
-            if (k < plan.withLines) { heldAt.push_back(held); held += 8 * static_cast<size_t>(l.ports); }
+            if (static_cast<int>(k) < plan.withLines) { heldAt.push_back(held); held += 8 * static_cast<size_t>(l.ports); }
         }
-
-        const size_t blocks = plan.uppers.size();
-        std::vector<size_t> result(blocks), F(blocks), N(blocks), slotsOf(blocks), boundaryOf(blocks), groupBoundary(count);
-        const auto keep = [&](const std::vector<double>& v) { const size_t at = room(v.size()); std::copy(v.begin(), v.end(), ops.begin() + at); return at; };
+        heldWaves = make_buffer(held);
+        restPhases = make_buffer(tolerance > 0 ? rest : 0);
+    }
+    void place_uppers(Places& places) {
         unknownAt.assign(net.vertices, -1);
-        for (size_t k = 0; k < blocks; ++k) {
-            const auto& u = plan.uppers[k];
-            result[k] = hot;
-            hot = padded(hot + 4 * (packets(static_cast<int>(u.unknowns.size())) + packets(static_cast<int>(u.boundary.size()))));
-            F[k] = keep(u.F); N[k] = keep(u.N);
+        for (const auto& u : plan.uppers) {
+            const size_t F = places.keep(u.F), N = places.keep(u.N);
+            places.uppers.push_back({places.hot, F, N, 0, 0});
+            places.hot = padded(places.hot + result_size(u));
             for (size_t j = 0; j < u.unknowns.size(); ++j) { unknownAt[u.unknowns[j]] = unknowns + static_cast<int>(j); }
             unknowns += 4 * packets(static_cast<int>(u.unknowns.size()));
         }
-        auto& operators = buffers.operators;
-        Buffers::prepare(operators, buffers.operatorSize, ops.size(), false);
-        std::copy(ops.begin(), ops.end(), operators.get());
-        std::vector<double>().swap(ops);
-        Buffers::prepare(arena, buffers.arenaSize, hot);
-        arenaSize = hot;
-        heldWaves = make_buffer(held);
-        restPhases = make_buffer(tolerance > 0 ? rest : 0);
-        Buffers::prepare(X, buffers.solutionSize, unknowns + 4);
-
-        // Who contributes to which unknown, and who needs it.
+    }
+    // Who contributes to which unknown, and who needs it.
+    void connect(Places& places) {
         std::vector<std::vector<int>> slotsInto(net.vertices);
-        for (int k = 0; k < count; ++k) {
-            groupBoundary[k] = boundaryAt.size();
+        for (size_t k = 0; k < groups.size(); ++k) {
+            places.groups[k].boundary = boundaryAt.size();
             const auto& leaves = plan.groups[k].leaves;
             for (int b = 0; b < groups[k].s; ++b) {
                 for (size_t q = 0; q < leaves.size(); ++q) {
                     const int v = plan.leaves[leaves[q]].boundary[b];
                     boundaryAt.push_back(unknownAt[v]);
-                    slotsInto[v].push_back(static_cast<int>(where[k].slot + (groups[k].stack ? 4 * b + q : b)));
+                    slotsInto[v].push_back(static_cast<int>(places.groups[k].slot + (groups[k].stack ? 4 * b + q : b)));
                 }
             }
         }
-        for (size_t k = 0; k < blocks; ++k) {
+        for (size_t k = 0; k < plan.uppers.size(); ++k) {
             const auto& u = plan.uppers[k];
-            boundaryOf[k] = boundaryAt.size();
-            for (size_t j = 0; j < u.boundary.size(); ++j) { boundaryAt.push_back(unknownAt[u.boundary[j]]); slotsInto[u.boundary[j]].push_back(static_cast<int>(result[k] + 4 * packets(static_cast<int>(u.unknowns.size())) + j)); }
+            places.uppers[k].boundary = boundaryAt.size();
+            const size_t slot = places.uppers[k].result + 4 * packets(static_cast<int>(u.unknowns.size()));
+            for (size_t j = 0; j < u.boundary.size(); ++j) { boundaryAt.push_back(unknownAt[u.boundary[j]]); slotsInto[u.boundary[j]].push_back(static_cast<int>(slot + j)); }
         }
         slotFirst = {0};
-        for (size_t k = 0; k < blocks; ++k) {
-            slotsOf[k] = slotFirst.size() - 1;
+        for (size_t k = 0; k < plan.uppers.size(); ++k) {
+            places.uppers[k].slots = slotFirst.size() - 1;
             for (const int v : plan.uppers[k].unknowns) { slotAt.insert(slotAt.end(), slotsInto[v].begin(), slotsInto[v].end()); slotFirst.push_back(static_cast<int>(slotAt.size())); }
         }
+    }
+    void build_memory() {
+        groups.resize(plan.groups.size());
+        Places places;
+        place_groups(places);
+        place_uppers(places);
+        auto& operators = buffers.operators;
+        Buffers::prepare(operators, buffers.operatorSize, places.operators.size(), false);
+        std::copy(places.operators.begin(), places.operators.end(), operators.get());
+        std::vector<double>().swap(places.operators);
+        Buffers::prepare(arena, buffers.arenaSize, places.hot);
+        arenaSize = places.hot;
+        Buffers::prepare(X, buffers.solutionSize, unknowns + 4);
+        connect(places);
         const std::vector<size_t> portsOf = build_lines();
         size_t widest = 4096;
         for (const auto& g : groups) { widest = std::max<size_t>(widest, 4 * (g.R + g.S) + 8); }
-        for (const auto& u : plan.uppers) { widest = std::max<size_t>(widest, 4 * (packets(static_cast<int>(u.unknowns.size())) + packets(static_cast<int>(u.boundary.size())))); }
+        for (const auto& u : plan.uppers) { widest = std::max(widest, result_size(u)); }
         zeros = make_buffer(std::max(widest, 2 * net.lineDelay.size() + 8));
         for (size_t k = 0; k < waves.size(); ++k) { waves[k].in = waves[k].newer = k == lossyWave ? losses.heard.get() : zeros.get(); }
-        for (int k = 0; k < count; ++k) {
+        for (size_t k = 0; k < groups.size(); ++k) {
             Group& g = groups[k];
+            const GroupPlace& at = places.groups[k];
             const double* q = operators.get();
-            g.F = q + use[k].F; g.N = q + use[k].N; g.coef = q + use[k].coef; g.limits = q + use[k].limits;
-            g.run = runs.data() + use[k].run; g.check = checks.data() + use[k].check;
-            g.phase = arena.get() + where[k].phase; g.state = arena.get() + where[k].state; g.slot = arena.get() + where[k].slot;
-            g.boundary = boundaryAt.data() + groupBoundary[k]; g.port = ports.data() + portsOf[k]; g.source = zeros.get();
+            g.F = q + at.shared.F; g.N = q + at.shared.N; g.coef = q + at.shared.coef; g.limits = q + at.shared.limits;
+            g.run = runs.data() + at.shared.run; g.check = checks.data() + at.shared.check;
+            g.phase = arena.get() + at.phase; g.state = arena.get() + at.state; g.slot = arena.get() + at.slot;
+            g.boundary = boundaryAt.data() + at.boundary; g.port = ports.data() + portsOf[k]; g.source = zeros.get();
         }
-        for (size_t k = 0; k < blocks; ++k) {
+        for (size_t k = 0; k < plan.uppers.size(); ++k) {
+            const UpperPlace& at = places.uppers[k];
             const int n = static_cast<int>(plan.uppers[k].unknowns.size()), s = static_cast<int>(plan.uppers[k].boundary.size());
-            uppers.push_back({operators.get() + F[k], operators.get() + N[k], arena.get() + result[k], boundaryAt.data() + boundaryOf[k], slotFirst.data() + slotsOf[k], slotAt.data(), n, packets(n), packets(s), s, unknownAt[plan.uppers[k].unknowns[0]]});
+            uppers.push_back({operators.get() + at.F, operators.get() + at.N, arena.get() + at.result, boundaryAt.data() + at.boundary, slotFirst.data() + at.slots, slotAt.data(), n, packets(n), packets(s), s, unknownAt[plan.uppers[k].unknowns[0]]});
         }
         build_tunnels();
         context->X = X.get();
@@ -475,69 +499,80 @@ class Engine {
         tape.resize(tapeRows * std::max<size_t>(outputs.size(), 1));
     }
 
-    void build_sources(const std::vector<Function>& functions) {
+    // How the sources enter the right-hand sides of a group: one column of weights per signal.
+    struct MixBuilder {
+        Mix& mix;
+        std::map<int, size_t> column;
+        double* weights(int signal) {
+            const size_t stride = 4 * static_cast<size_t>(mix.rows);
+            const auto [it, fresh] = column.try_emplace(signal, mix.signal.size());
+            if (fresh) { mix.signal.push_back(signal); mix.weight.resize(mix.weight.size() + stride, 0.0); }
+            return mix.weight.data() + it->second * stride;
+        }
+    };
+    struct Seat { size_t group, lane; }; // of a leaf
+    double& cell(double* w, int r, const Seat& at) const { return plan.groups[at.group].stack ? w[4 * r + at.lane] : w[r]; }
+
+    // Currents into the vertices of a leaf.
+    void mix_injections(MixBuilder& mix, const Seat& at) {
+        const Group& g = groups[at.group];
+        const Domain& d = *plan.domains[plan.groups[at.group].domain];
+        const int i = plan.groups[at.group].leaves[at.lane];
+        const Leaf& leaf = plan.leaves[i];
+        const LocalIndex local(*this, leaf);
+        const auto inject = [&](int v, int q) { // into vertex v, which has index q
+            for (const auto& t : net.injected[v]) {
+                double* w = mix.weights(t.signal);
+                if (q >= d.inner) { cell(w + 4 * g.R, q - d.inner, at) += static_cast<double>(t.factor); continue; }
+                for (int r = 0; r < d.n; ++r) {
+                    const auto& pair = net.pairs[leaf.pairs[r]];
+                    cell(w, r, at) += static_cast<double>((d.response(local[pair.positive], q, -1) - d.response(local[pair.negative], q, -1)) * t.factor);
+                }
+                for (int b = 0; b < d.s; ++b) { cell(w + 4 * g.R, b, at) += static_cast<double>(d.share[q * d.s + b] * t.factor); }
+            }
+        };
+        for (int q = 0; q < d.inner; ++q) { inject(leaf.inner[q], q); }
+        for (int q = 0; q < d.s; ++q) { if (plan.seenBy[leaf.boundary[q]] == i) { inject(leaf.boundary[q], d.inner + q); } }
+    }
+    // Sources within the branches of a leaf.
+    void mix_branches(MixBuilder& mix, const Seat& at) {
+        const size_t k = at.group;
+        const GroupPlan& p = plan.groups[k];
+        const Leaf& leaf = plan.leaves[p.leaves[at.lane]];
+        for (size_t j = 0; j < leaf.branches.size(); ++j) {
+            const auto& b = net.branches[leaf.branches[j]];
+            const Place& x = p.layout->place[j];
+            for (const auto& t : b.phaseOffset) { cell(mix.weights(t.signal), plan.domains[p.domain]->members[j].pair, at) += static_cast<double>(t.factor); }
+            tilted[k] |= b.offset != 0;
+            if (!b.noisy && b.current.empty()) { continue; }
+            if (x.drive < 0) { throw NotCovered{"driven capacitor"}; }
+            driveOf[leaf.branches[j]] = static_cast<int>(drives.size());
+            for (const auto& t : b.current) { feeds[k].push_back({static_cast<int>(drives.size()), t.signal, static_cast<double>(b.a * t.factor)}); }
+            drives.push_back(groups[k].state + 4 * x.drive + (x.lane < 0 ? static_cast<int>(at.lane) : x.lane));
+            restless[k] |= b.noisy;
+        }
+    }
+    void build_mixes() {
         const size_t count = groups.size();
         mixOf.assign(count, -1);
-        feeds.resize(count);
-        restless.assign(count, 0);
-        tilted.assign(count, 0);
-        driveOf.assign(net.branches.size(), -1);
         std::vector<size_t> at(count, 0);
-        size_t room = 0;
+        size_t room = 0, weights = 0;
         for (size_t k = 0; k < count; ++k) {
             driveFirst.push_back(static_cast<int>(drives.size()));
-            const Group& g = groups[k];
-            const GroupPlan& p = plan.groups[k];
-            const Domain& d = *plan.domains[p.domain];
             Mix mix;
-            mix.rows = g.R + g.S;
-            const size_t stride = 4 * static_cast<size_t>(mix.rows);
-            std::map<int, size_t> column;
-            const auto weights = [&](int signal) {
-                const auto [it, fresh] = column.try_emplace(signal, mix.signal.size());
-                if (fresh) { mix.signal.push_back(signal); mix.weight.resize(mix.weight.size() + stride, 0.0); }
-                return mix.weight.data() + it->second * stride;
-            };
-            for (size_t lane = 0; lane < p.leaves.size(); ++lane) {
-                const int i = p.leaves[lane];
-                const Leaf& leaf = plan.leaves[i];
-                const LocalIndex local(*this, leaf);
-                const auto cell = [&](double* w, int r) -> double& { return p.stack ? w[4 * r + lane] : w[r]; };
-                const auto inject = [&](int v, int q) { // a current into vertex v, which has index q
-                    for (const auto& t : net.injected[v]) {
-                        double* w = weights(t.signal);
-                        if (q >= d.inner) { cell(w + 4 * g.R, q - d.inner) += static_cast<double>(t.factor); continue; }
-                        for (int r = 0; r < d.n; ++r) { cell(w, r) += static_cast<double>((d.response(local[net.pairs[leaf.pairs[r]].positive], q, -1) - d.response(local[net.pairs[leaf.pairs[r]].negative], q, -1)) * t.factor); }
-                        for (int b = 0; b < d.s; ++b) { cell(w + 4 * g.R, b) += static_cast<double>(d.share[q * d.s + b] * t.factor); }
-                    }
-                };
-                for (int q = 0; q < d.inner; ++q) { inject(leaf.inner[q], q); }
-                for (int q = 0; q < d.s; ++q) { if (plan.seenBy[leaf.boundary[q]] == i) { inject(leaf.boundary[q], d.inner + q); } }
-                for (size_t j = 0; j < leaf.branches.size(); ++j) {
-                    const auto& b = net.branches[leaf.branches[j]];
-                    const Place& x = p.layout->place[j];
-                    for (const auto& t : b.phaseOffset) { cell(weights(t.signal), d.members[j].pair) += static_cast<double>(t.factor); }
-                    tilted[k] |= b.offset != 0;
-                    if (!b.noisy && b.current.empty()) { continue; }
-                    if (x.drive < 0) { throw NotCovered{"driven capacitor"}; }
-                    driveOf[leaf.branches[j]] = static_cast<int>(drives.size());
-                    for (const auto& t : b.current) { feeds[k].push_back({static_cast<int>(drives.size()), t.signal, static_cast<double>(b.a * t.factor)}); }
-                    drives.push_back(g.state + 4 * x.drive + (x.lane < 0 ? static_cast<int>(lane) : x.lane));
-                    restless[k] |= b.noisy;
-                }
-            }
+            mix.rows = groups[k].R + groups[k].S;
+            MixBuilder builder{mix, {}};
+            for (size_t lane = 0; lane < plan.groups[k].leaves.size(); ++lane) { mix_injections(builder, {k, lane}); mix_branches(builder, {k, lane}); }
             if (mix.signal.empty()) { continue; }
             mixOf[k] = static_cast<int>(mixes.size());
-            mixes.push_back(std::move(mix));
             at[k] = room;
-            room += padded(stride);
+            room += padded(4 * static_cast<size_t>(mix.rows));
+            weights += padded(mix.weight.size());
+            mixes.push_back(std::move(mix));
         }
         driveFirst.push_back(static_cast<int>(drives.size()));
-        fed.assign(drives.size(), 0.0);
         sourceVectors = make_buffer(room);
         for (size_t k = 0; k < count; ++k) { if (mixOf[k] >= 0) { groups[k].source = sourceVectors.get() + at[k]; } }
-        size_t weights = 0;
-        for (const auto& m : mixes) { weights += padded(m.weight.size()); }
         sourceWeights = make_buffer(weights);
         weights = 0;
         for (auto& m : mixes) {
@@ -545,7 +580,9 @@ class Engine {
             weights += padded(m.weight.size());
             std::vector<double>().swap(m.weight);
         }
-
+    }
+    // Currents into separators that no leaf touches.
+    void build_upper_sources() {
         for (int v = 0; v < net.vertices; ++v) {
             if (plan.seenBy[v] >= 0) { continue; }
             for (const auto& t : net.injected[v]) {
@@ -555,17 +592,29 @@ class Engine {
         }
         std::stable_sort(upperSources.begin(), upperSources.end(), [](const UpperSource& a, const UpperSource& b) { return a.upper < b.upper; });
         for (size_t k = 0, q = 0; k <= uppers.size(); ++k) { while (q < upperSources.size() && upperSources[q].upper < static_cast<int>(k)) { ++q; } upperSourceFirst.push_back(static_cast<int>(q)); }
-
+    }
+    // Which groups and upper blocks a signal reaches.
+    void index_signals() {
         signals.assign(net.signals.size(), 0.0);
         groupsWith.resize(signals.size());
         uppersWith.resize(signals.size());
         const auto note = [](std::vector<int>& v, int k) { if (v.empty() || v.back() != k) { v.push_back(k); } };
-        for (int k = 0; k < static_cast<int>(count); ++k) {
+        for (int k = 0; k < static_cast<int>(groups.size()); ++k) {
             if (mixOf[k] >= 0) { for (const int s : mixes[mixOf[k]].signal) { note(groupsWith[s], k); } }
             for (const auto& f : feeds[k]) { note(groupsWith[f.signal], k); }
         }
         for (const auto& s : upperSources) { note(uppersWith[s.signal], s.upper); }
-        stale.assign(count, 0);
+    }
+    void build_sources(const std::vector<Function>& functions) {
+        feeds.resize(groups.size());
+        restless.assign(groups.size(), 0);
+        tilted.assign(groups.size(), 0);
+        driveOf.assign(net.branches.size(), -1);
+        build_mixes();
+        fed.assign(drives.size(), 0.0);
+        build_upper_sources();
+        index_signals();
+        stale.assign(groups.size(), 0);
         for (size_t k = 0; k < functions.size(); ++k) { sources.push_back({functions[k]}); sources.back().type = net.sourceType[k]; }
         for (size_t s = 0; s < net.signals.size(); ++s) { sources[net.signals[s].source].signal[static_cast<int>(net.signals[s].kind)] = static_cast<int>(s); }
         for (size_t k = 0; k < sources.size(); ++k) {
@@ -1735,22 +1784,33 @@ class Engine {
 } // namespace josaic::engine::domains
 #endif // JOSAIC_DOMAIN_ENGINE
 
-Simulation::Outcome Simulation::run_domains(Matrix& matrix) {
-    statistics_.domains = 0;
-    const auto declined = [&](std::string why) { statistics_.domainsDeclined = std::move(why); return Outcome::NotUsed; };
 #ifdef JOSAIC_DOMAIN_ENGINE
-    if (!domains::processor_suits()) { return declined("needs a CPU with AVX2 and FMA"); }
+namespace {
+// Why this solver can't take a circuit, or an empty text.
+std::string unsuited(const Matrix& matrix, const SimulationOptions& options, double step) {
+    if (!domains::processor_suits()) { return "needs a CPU with AVX2 and FMA"; }
     // Voltages follow from differences of phases here, and their rounding errors grow with 1 / step^2.
-    if (stepSize_ < 0.999e-15) { return declined("a time step below 1 fs"); }
+    if (step < 0.999e-15) { return "a time step below 1 fs"; }
     const auto& c = matrix.components;
-    if (c.devices.size() != c.of<JJ>().size() + c.of<Resistor>().size() + c.of<Inductor>().size() + c.of<Capacitor>().size() + c.of<VoltageSource>().size() + c.of<PhaseSource>().size() + c.of<TransmissionLine>().size()) { return declined("controlled sources"); }
-    if (matrix.relevantTraces.empty()) { return declined("records every unknown"); }
-    bool quiet = true; // nothing can happen before the start
-    for (const auto& source : matrix.sourcegen) {
-        if (source.stochastic()) { return declined("random source"); }
-        quiet = quiet && source.zero_before_start();
-    }
-    for (const auto k : c.of<JJ>()) { quiet = quiet && c.get<JJ>(k).model.phiOff == 0; }
+    if (!c.of<VCVS>().empty() || !c.of<VCCS>().empty() || !c.of<CCVS>().empty() || !c.of<CCCS>().empty()) { return "controlled sources"; }
+    if (matrix.relevantTraces.empty()) { return "records every unknown"; }
+    if (std::any_of(matrix.sourcegen.begin(), matrix.sourcegen.end(), [](const Function& f) { return f.stochastic(); })) { return "random source"; }
+    // Histories of lines are kept for the solver's sake; only what a trace asks for is of interest here.
+    if (options.retainLineHistories && !c.of<TransmissionLine>().empty()) { return "records the histories of lines"; }
+    return {};
+}
+// Nothing can happen before the start.
+bool starts_quiet(const Matrix& matrix) {
+    const auto& junctions = matrix.components.of<JJ>();
+    return std::all_of(matrix.sourcegen.begin(), matrix.sourcegen.end(), [](const Function& f) { return f.zero_before_start(); })
+        && std::all_of(junctions.begin(), junctions.end(), [&](auto k) { return matrix.components.get<JJ>(k).model.phiOff == 0; });
+}
+} // namespace
+
+Simulation::Outcome Simulation::run_domains(Matrix& matrix) {
+    const auto declined = [&](std::string why) { statistics_.domains = 0; statistics_.domainsDeclined = std::move(why); return Outcome::NotUsed; };
+    if (auto why = unsuited(matrix, options_, stepSize_); !why.empty()) { return declined(std::move(why)); }
+    const auto& c = matrix.components;
     domains::Request request;
     request.threads = static_cast<int>(std::clamp(options_.stepThreads, 1u, 1024u));
     request.threadsVary = options_.stepThreadsVary;
@@ -1760,19 +1820,18 @@ Simulation::Outcome Simulation::run_domains(Matrix& matrix) {
     if (request.restTolerance > 0 && std::any_of(c.of<JJ>().begin(), c.of<JJ>().end(), [&](const auto k) { return c.get<JJ>(k).tunnel != nullptr; })) {
         request.restTolerance = std::max(request.restTolerance, options_.tunnelRestTolerance);
     }
-    if (!quiet) { request.startup = static_cast<size_t>(startup_steps()); }
+    if (!starts_quiet(matrix)) { request.startup = static_cast<size_t>(startup_steps()); }
     if (!results.storedSteps.empty()) { request.stored = &results.storedSteps; }
-
-    // Histories of lines are kept for the solver's sake; only what a trace asks for is of interest here.
-    if (options_.retainLineHistories && !c.of<TransmissionLine>().empty()) { return declined("records the histories of lines"); }
     std::vector<int64_t> columns;
     for (const auto k : retainedIndices_) { if (requested_.empty() || requested_[k]) { columns.push_back(static_cast<int64_t>(k)); } }
+    for (const auto k : columns) { request.histories.push_back(&results.xVector[k].value()); }
+    if (request.startup) { request.before.resize(columns.size()); }
+    for (size_t k = 0; k < results.sourceCurrents.size(); ++k) { if (results.sourceCurrents[k]) { request.sources.push_back({k, &results.sourceCurrents[k].value()}); } }
 
     domains::Plan temporary;
     domains::Buffers local;
     auto* workspace = options_.workspace;
     if (workspace && !workspace->buffers) { workspace->buffers = std::make_shared<domains::Buffers>(); }
-    auto& buffers = workspace ? *workspace->buffers : local;
     std::unique_ptr<domains::Engine> engine;
     try {
         auto [net, observed] = domains::reduce(matrix, stepSize_, request.startup == 0, columns);
@@ -1780,36 +1839,35 @@ Simulation::Outcome Simulation::run_domains(Matrix& matrix) {
         statistics_.domains = plan.leaves.size();
         statistics_.domainGroups = plan.groups.size();
         statistics_.separators = static_cast<size_t>(plan.separators);
-        for (const auto k : columns) { request.histories.push_back(&results.xVector[k].value()); }
-        if (request.startup) { request.before.resize(columns.size()); }
-        for (size_t k = 0; k < results.sourceCurrents.size(); ++k) { if (results.sourceCurrents[k]) { request.sources.push_back({k, &results.sourceCurrents[k].value()}); } }
-        engine = std::make_unique<domains::Engine>(std::move(net), plan, buffers, &plan != &temporary, observed, matrix.sourcegen, request);
-    } catch (const domains::NotCovered& reason) {
-        statistics_.domains = 0;
-        return declined(reason.reason);
-    }
+        engine = std::make_unique<domains::Engine>(std::move(net), plan, workspace ? *workspace->buffers : local, &plan != &temporary, observed, matrix.sourcegen, request);
+    } catch (const domains::NotCovered& reason) { return declined(reason.reason); }
     for (const auto k : retainedIndices_) { if (!requested_.empty() && !requested_[k]) { results.xVector[k].reset(); } }
     if (options_.releaseComponentsAfterPrepare) { matrix.release_devices(); }
     ProgressBar bar(!minOut_, "Simulating", request.steps);
     if (!minOut_) { request.bar = &bar; }
     const auto ending = engine->run();
-    if (ending == domains::Ending::Complete) { bar.complete(); }
     statistics_.awakeShare = engine->awake_share();
     statistics_.gapSteps = engine->gap_steps();
     statistics_.workers = static_cast<size_t>(engine->threads());
     statistics_.sharedSteps = engine->shared_steps();
+    const auto abandoned = [&](const char* why) { declined(why); return Outcome::Abandoned; };
     switch (ending) {
         case domains::Ending::StepTooLarge: return Outcome::StepTooLarge;
-        case domains::Ending::LeftSubgap: statistics_.domains = 0; statistics_.domainsDeclined = "too many junctions beyond their gap at once"; return Outcome::Abandoned;
-        case domains::Ending::NotFinite: statistics_.domains = 0; statistics_.domainsDeclined = "the solution is not finite"; return Outcome::Abandoned;
-        default: break;
+        case domains::Ending::LeftSubgap: return abandoned("too many junctions beyond their gap at once");
+        case domains::Ending::NotFinite: return abandoned("the solution is not finite");
+        case domains::Ending::Complete: break;
     }
+    bar.complete();
     for (size_t k = 0; k < request.before.size(); ++k) { if (const auto it = results.phaseBefore.find(columns[k]); it != results.phaseBefore.end()) { it->second = request.before[k]; } }
     statistics_.solverUnknowns = statistics_.separators;
     statistics_.originalUnknowns = static_cast<size_t>(matrix.branchIndex);
     statistics_.domainsDeclined.clear();
     return Outcome::Complete;
-#else
-    return declined("not available on this platform");
-#endif
 }
+#else
+Simulation::Outcome Simulation::run_domains(Matrix&) {
+    statistics_.domains = 0;
+    statistics_.domainsDeclined = "not available on this platform";
+    return Outcome::NotUsed;
+}
+#endif

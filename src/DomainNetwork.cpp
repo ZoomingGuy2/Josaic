@@ -484,12 +484,26 @@ class Reduction {
         }
     }
 
-    // A node whose only unknown current is that of one inductor determines it. Then join inductors in series.
-    void reduce_coils() {
+    static std::vector<int> count_of(const std::vector<std::vector<int>>& at) {
+        std::vector<int> count;
+        for (const auto& v : at) { count.push_back(static_cast<int>(v.size())); }
+        return count;
+    }
+    // The inductors at every node that carry an unknown current.
+    std::vector<std::vector<int>> open_coils() const {
         std::vector<std::vector<int>> at(nodes + 1);
-        for (size_t b = 0; b < coils.size(); ++b) { if (coils[b].p != coils[b].n) { at[coils[b].p].push_back(b); at[coils[b].n].push_back(b); } }
-        std::vector<int> open(nodes + 1, 0);
-        for (int k = 0; k <= nodes; ++k) { open[k] = static_cast<int>(at[k].size()); }
+        for (size_t b = 0; b < coils.size(); ++b) {
+            if (coils[b].known || coils[b].p == coils[b].n) { continue; }
+            at[coils[b].p].push_back(static_cast<int>(b));
+            at[coils[b].n].push_back(static_cast<int>(b));
+        }
+        return at;
+    }
+
+    // A node whose only unknown current is that of one inductor determines it.
+    void find_known_coils() {
+        const auto at = open_coils();
+        auto open = count_of(at);
         std::deque<int> queue;
         for (int k = 0; k < nodes; ++k) { if (attached[k] == 0 && open[k] == 1) { queue.push_back(k); } }
         while (!queue.empty()) {
@@ -508,39 +522,40 @@ class Reduction {
             }
             injected[k].clear();
         }
+    }
 
-        std::vector<char> pass(nodes + 1, 0), used(coils.size(), 0);
-        for (int k = 0; k < nodes; ++k) { pass[k] = attached[k] == 0 && open[k] == 2 && injected[k].empty(); }
+    // Joins inductors in series.
+    void join_coils() {
+        const auto at = open_coils();
+        const auto passes = [&](int k) { return k != ground && attached[k] == 0 && at[k].size() == 2 && injected[k].empty(); };
+        std::vector<char> used(coils.size(), 0);
         std::vector<int> index(coils.size(), -1), sign(coils.size(), 1);
         std::vector<Coil> joined;
-        const auto next = [&](int k, int b) { for (const int x : at[k]) { if (!coils[x].known && x != b) { return x; } } return -1; };
+        using Link = std::pair<int, int>; // an inductor, and whether it points along the chain
+        // Follows the chain from an end while nothing else is there. False if it is a loop.
+        const auto follow = [&](int& end, const Link& last, int along, auto append) {
+            for (int from = last.first; passes(end);) {
+                const int x = at[end][0] != from ? at[end][0] : at[end][1];
+                if (x == from) { break; }
+                if (used[x]) { return false; }
+                used[x] = 1;
+                const int s = (along > 0 ? coils[x].p : coils[x].n) == end ? 1 : -1;
+                append(Link{x, s});
+                end = s * along > 0 ? coils[x].n : coils[x].p;
+                from = x;
+            }
+            return true;
+        };
         for (size_t b = 0; b < coils.size(); ++b) {
             if (used[b]) { continue; }
             used[b] = 1;
             if (coils[b].known || coils[b].p == coils[b].n) { index[b] = static_cast<int>(joined.size()); joined.push_back(coils[b]); continue; }
-            std::deque<std::pair<int, int>> chain{{static_cast<int>(b), 1}};
+            std::deque<Link> chain{{static_cast<int>(b), 1}};
             int first = coils[b].p, last = coils[b].n;
-            bool loop = false;
-            while (pass[first]) {
-                const int x = next(first, chain.front().first);
-                if (x < 0) { break; }
-                if (used[x]) { loop = true; break; }
-                used[x] = 1;
-                const int s = coils[x].n == first ? 1 : -1;
-                chain.push_front({x, s});
-                first = s > 0 ? coils[x].p : coils[x].n;
-            }
-            while (!loop && pass[last]) {
-                const int x = next(last, chain.back().first);
-                if (x < 0) { break; }
-                if (used[x]) { loop = true; break; }
-                used[x] = 1;
-                const int s = coils[x].p == last ? 1 : -1;
-                chain.push_back({x, s});
-                last = s > 0 ? coils[x].n : coils[x].p;
-            }
+            const bool line = follow(first, chain.front(), -1, [&](const Link& x) { chain.push_front(x); })
+                && follow(last, chain.back(), 1, [&](const Link& x) { chain.push_back(x); });
             Coil sum{first, last};
-            if (loop || first == last) { sum.p = sum.n = ground; }
+            if (!line || first == last) { sum.p = sum.n = ground; }
             for (const auto& [x, s] : chain) { sum.L += coils[x].L; add(sum.flux, coils[x].flux, s); index[x] = static_cast<int>(joined.size()); sign[x] = s; }
             joined.push_back(std::move(sum));
         }
@@ -571,28 +586,29 @@ class Reduction {
     // An inductor between a branch and the rest of the circuit, with nothing else on the node in between,
     // belongs to the branch: current = Y * phase - J and phase + L * current = outer phase.
     void fold_coils() {
-        std::vector<std::vector<int>> at(nodes + 1);
-        for (size_t b = 0; b < coils.size(); ++b) { if (!coils[b].known && coils[b].p != coils[b].n) { at[coils[b].p].push_back(b); at[coils[b].n].push_back(b); } }
-        std::vector<int> count(nodes + 1, 0);
-        for (int k = 0; k <= nodes; ++k) { count[k] = static_cast<int>(at[k].size()); }
+        const auto at = open_coils();
+        auto count = count_of(at);
+        // The inductor that can fold into branch e at one of its ends, or -1.
+        const auto foldable = [&](int t, int other) {
+            if (t == ground || attached[t] != 1 || count[t] != 1 || !injected[t].empty()) { return -1; }
+            const int b = *std::find_if(at[t].begin(), at[t].end(), [&](int q) { return !coils[q].folded; });
+            const int far = coils[b].p == t ? coils[b].n : coils[b].p;
+            return !coupled[b].empty() || !coils[b].flux.empty() || far == other || far == t ? -1 : b;
+        };
         for (size_t e = 0; e < net.branches.size(); ++e) {
             auto& x = net.branches[e];
             if (!x.phaseOffset.empty() || (x.positive == ground && x.negative == ground)) { continue; }
             real L = 0;
             for (const bool side : {false, true}) {
-                for (;;) {
-                    int& end = side ? x.negative : x.positive;
-                    const int t = end, other = side ? x.positive : x.negative;
-                    if (t == ground || attached[t] != 1 || count[t] != 1 || !injected[t].empty()) { break; }
-                    const int b = *std::find_if(at[t].begin(), at[t].end(), [&](int q) { return !coils[q].folded; });
+                int& end = side ? x.negative : x.positive;
+                for (int b; (b = foldable(end, side ? x.positive : x.negative)) >= 0;) {
                     auto& coil = coils[b];
-                    const int far = coil.p == t ? coil.n : coil.p;
-                    if (!coupled[b].empty() || !coil.flux.empty() || far == other || far == t) { break; }
+                    const int far = coil.p == end ? coil.n : coil.p;
                     coil.folded = true;
                     coil.branch = static_cast<int>(e);
-                    coil.sign = (side ? coil.p : coil.n) == t ? 1 : -1;
-                    --count[t]; --count[far];
-                    attached[t] = 0; ++attached[far];
+                    coil.sign = (side ? coil.p : coil.n) == end ? 1 : -1;
+                    --count[end]; --count[far];
+                    attached[end] = 0; ++attached[far];
                     L += coil.L;
                     end = far;
                 }
@@ -689,78 +705,87 @@ class Reduction {
         }
     }
 
+    // gamma: the inverse of the inductances within a group; toHub: those to the hubs.
+    void invert_group(Group& group) {
+        const int n = static_cast<int>(group.coils.size());
+        std::map<int, int> hubAt;
+        struct ToHub { int coil, hub; real L; };
+        std::vector<ToHub> toHub;
+        group.gamma.assign(n * n, 0);
+        for (int i = 0; i < n; ++i) {
+            const int b = group.coils[i];
+            group.gamma[i * n + i] = coils[b].L;
+            for (const auto& [other, L] : coupled[b]) {
+                if (coils[other].known) { continue; }
+                if (isHub[other]) {
+                    const auto [it, fresh] = hubAt.try_emplace(other, static_cast<int>(group.hubs.size()));
+                    if (fresh) { group.hubs.push_back(other); }
+                    toHub.push_back({i, it->second, L});
+                } else { group.gamma[i * n + (std::lower_bound(group.coils.begin(), group.coils.end(), other) - group.coils.begin())] += L; }
+            }
+        }
+        if (!invert(n, group.gamma)) { throw NotCovered{"singular group of inductors"}; }
+        // For a pair this product is 1 / (1 - k^2). Perfect coupling would make it infinite, but rounding leaves some
+        // large number, and then the inverse has few correct digits or none.
+        for (int i = 0; i < n; ++i) {
+            if (!(fabs(group.gamma[i * n + i] * coils[group.coils[i]].L) < real(1e9L))) { throw NotCovered{"perfectly coupled inductors"}; }
+        }
+        const int hubs = static_cast<int>(group.hubs.size());
+        group.toHub.assign(n * hubs, 0);
+        for (const auto& x : toHub) { group.toHub[x.coil * hubs + x.hub] += x.L; }
+    }
+    // C = [A; -toHub'], where A says which potentials an inductor is between. Lists the vertices in the stamp.
+    std::vector<real> incidence(const Group& group, Stamp& s) const {
+        const int n = static_cast<int>(group.coils.size()), hubs = static_cast<int>(group.hubs.size());
+        std::map<int, int> local;
+        const auto row = [&](int k) {
+            if (k == ground) { return -1; }
+            const auto [it, fresh] = local.try_emplace(vertexOf[k], static_cast<int>(s.vertices.size()));
+            if (fresh) { s.vertices.push_back(vertexOf[k]); }
+            return it->second;
+        };
+        std::vector<std::pair<int, int>> ends(n, {-1, -1});
+        for (int i = 0; i < n; ++i) { const auto& b = coils[group.coils[i]]; if (b.p != b.n) { const int p = row(b.p); ends[i] = {p, row(b.n)}; } }
+        const int potentials = static_cast<int>(s.vertices.size());
+        for (const int b : group.hubs) { s.vertices.push_back(hubVertex[b]); }
+        std::vector<real> C(s.vertices.size() * n, 0);
+        for (int i = 0; i < n; ++i) {
+            if (ends[i].first >= 0) { C[ends[i].first * n + i] += 1; }
+            if (ends[i].second >= 0) { C[ends[i].second * n + i] -= 1; }
+            for (int j = 0; j < hubs; ++j) { C[(potentials + j) * n + i] -= group.toHub[i * hubs + j]; }
+        }
+        return C;
+    }
+    // The currents are gamma * (A' phase - toHub * hub current - flux); the matrix is C gamma C'.
+    void stamp_group(const Group& group) {
+        Stamp s;
+        const auto C = incidence(group, s);
+        const int n = static_cast<int>(group.coils.size()), m = static_cast<int>(s.vertices.size());
+        std::vector<real> CG(m * n, 0);
+        for (int r = 0; r < m; ++r) { for (int i = 0; i < n; ++i) { if (C[r * n + i] != 0) { for (int j = 0; j < n; ++j) { CG[r * n + j] += C[r * n + i] * group.gamma[i * n + j]; } } } }
+        s.matrix.assign(m * m, 0);
+        for (int r = 0; r < m; ++r) { for (int q = 0; q < m; ++q) { for (int j = 0; j < n; ++j) { s.matrix[r * m + q] += CG[r * n + j] * C[q * n + j]; } } }
+        for (int r = 0; r < m; ++r) { for (int j = 0; j < n; ++j) { if (CG[r * n + j] != 0) { add(net.injected[s.vertices[r]], coils[group.coils[j]].flux, -CG[r * n + j]); } } }
+        if (m) { net.stamps.push_back(std::move(s)); }
+    }
+    void stamp_hub(int b) {
+        Stamp s;
+        const bool open = coils[b].p != coils[b].n;
+        std::vector<real> sign;
+        if (open && coils[b].p != ground) { s.vertices.push_back(vertexOf[coils[b].p]); sign.push_back(1); }
+        if (open && coils[b].n != ground) { s.vertices.push_back(vertexOf[coils[b].n]); sign.push_back(-1); }
+        s.vertices.push_back(hubVertex[b]);
+        const size_t m = s.vertices.size();
+        s.matrix.assign(m * m, 0);
+        for (size_t k = 0; k + 1 < m; ++k) { s.matrix[k * m + m - 1] = s.matrix[(m - 1) * m + k] = sign[k]; }
+        s.matrix[m * m - 1] = -coils[b].L;
+        add(net.injected[hubVertex[b]], coils[b].flux, -1);
+        net.stamps.push_back(std::move(s));
+        for (const auto& [other, L] : coupled[b]) { if (isHub[other] && other > b) { net.stamps.push_back({{hubVertex[b], hubVertex[other]}, {0, -L, -L, 0}, -1}); } }
+    }
     void stamp_coils() {
-        for (auto& group : groups) {
-            const int n = static_cast<int>(group.coils.size());
-            std::map<int, int> hubAt;
-            struct ToHub { int coil, hub; real L; };
-            std::vector<ToHub> toHub;
-            group.gamma.assign(n * n, 0);
-            for (int i = 0; i < n; ++i) {
-                const int b = group.coils[i];
-                group.gamma[i * n + i] = coils[b].L;
-                for (const auto& [other, L] : coupled[b]) {
-                    if (coils[other].known) { continue; }
-                    if (isHub[other]) {
-                        const auto [it, fresh] = hubAt.try_emplace(other, static_cast<int>(group.hubs.size()));
-                        if (fresh) { group.hubs.push_back(other); }
-                        toHub.push_back({i, it->second, L});
-                    } else { group.gamma[i * n + (std::lower_bound(group.coils.begin(), group.coils.end(), other) - group.coils.begin())] += L; }
-                }
-            }
-            if (!invert(n, group.gamma)) { throw NotCovered{"singular group of inductors"}; }
-            // For a pair this product is 1 / (1 - k^2). Perfect coupling would make it infinite, but rounding leaves some
-            // large number, and then the inverse has few correct digits or none.
-            for (int i = 0; i < n; ++i) {
-                if (!(fabs(group.gamma[i * n + i] * coils[group.coils[i]].L) < real(1e9L))) { throw NotCovered{"perfectly coupled inductors"}; }
-            }
-            const int hubs = static_cast<int>(group.hubs.size());
-            group.toHub.assign(n * hubs, 0);
-            for (const auto& x : toHub) { group.toHub[x.coil * hubs + x.hub] += x.L; }
-
-            // The currents are gamma * (A' phase - toHub * hub current - flux); the matrix is C gamma C' with C = [A; -toHub'].
-            Stamp s;
-            std::map<int, int> local;
-            const auto row = [&](int k) {
-                if (k == ground) { return -1; }
-                const auto [it, fresh] = local.try_emplace(vertexOf[k], static_cast<int>(s.vertices.size()));
-                if (fresh) { s.vertices.push_back(vertexOf[k]); }
-                return it->second;
-            };
-            std::vector<std::pair<int, int>> ends(n, {-1, -1});
-            for (int i = 0; i < n; ++i) { const auto& b = coils[group.coils[i]]; if (b.p != b.n) { const int p = row(b.p); ends[i] = {p, row(b.n)}; } }
-            const int potentials = static_cast<int>(s.vertices.size());
-            for (const int b : group.hubs) { s.vertices.push_back(hubVertex[b]); }
-            const int m = static_cast<int>(s.vertices.size());
-            std::vector<real> C(m * n, 0), CG(m * n, 0);
-            for (int i = 0; i < n; ++i) {
-                if (ends[i].first >= 0) { C[ends[i].first * n + i] += 1; }
-                if (ends[i].second >= 0) { C[ends[i].second * n + i] -= 1; }
-                for (int j = 0; j < hubs; ++j) { C[(potentials + j) * n + i] -= group.toHub[i * hubs + j]; }
-            }
-            for (int r = 0; r < m; ++r) { for (int i = 0; i < n; ++i) { if (C[r * n + i] != 0) { for (int j = 0; j < n; ++j) { CG[r * n + j] += C[r * n + i] * group.gamma[i * n + j]; } } } }
-            s.matrix.assign(m * m, 0);
-            for (int r = 0; r < m; ++r) { for (int q = 0; q < m; ++q) { for (int j = 0; j < n; ++j) { s.matrix[r * m + q] += CG[r * n + j] * C[q * n + j]; } } }
-            for (int r = 0; r < m; ++r) { for (int j = 0; j < n; ++j) { if (CG[r * n + j] != 0) { add(net.injected[s.vertices[r]], coils[group.coils[j]].flux, -CG[r * n + j]); } } }
-            if (m) { net.stamps.push_back(std::move(s)); }
-        }
-        for (size_t b = 0; b < coils.size(); ++b) {
-            if (!isHub[b]) { continue; }
-            Stamp s;
-            const bool open = coils[b].p != coils[b].n;
-            const int p = open ? coils[b].p : ground, n = open ? coils[b].n : ground;
-            std::vector<real> sign;
-            if (p != ground) { s.vertices.push_back(vertexOf[p]); sign.push_back(1); }
-            if (n != ground) { s.vertices.push_back(vertexOf[n]); sign.push_back(-1); }
-            s.vertices.push_back(hubVertex[b]);
-            const size_t m = s.vertices.size();
-            s.matrix.assign(m * m, 0);
-            for (size_t k = 0; k + 1 < m; ++k) { s.matrix[k * m + m - 1] = s.matrix[(m - 1) * m + k] = sign[k]; }
-            s.matrix[m * m - 1] = -coils[b].L;
-            add(net.injected[hubVertex[b]], coils[b].flux, -1);
-            net.stamps.push_back(std::move(s));
-            for (const auto& [other, L] : coupled[b]) { if (isHub[other] && other > static_cast<int>(b)) { net.stamps.push_back({{hubVertex[b], hubVertex[other]}, {0, -L, -L, 0}, -1}); } }
-        }
+        for (auto& group : groups) { invert_group(group); stamp_group(group); }
+        for (size_t b = 0; b < coils.size(); ++b) { if (isHub[b]) { stamp_hub(static_cast<int>(b)); } }
     }
 
     // ---- recorded values
@@ -968,7 +993,8 @@ class Reduction {
         add_resistors();
         add_line_noise();
         collect_coils();
-        reduce_coils();
+        find_known_coils();
+        join_coils();
         couple_coils();
         fold_coils();
         group_coils();

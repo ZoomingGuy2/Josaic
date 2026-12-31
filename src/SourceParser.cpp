@@ -123,28 +123,32 @@ std::vector<double> natural_curvatures(const std::vector<double>& values, double
     return c;
 }
 
+void read_values(Samples& s, const Values& v, double scale) {
+    const auto& file  = v.words[0];
+    const auto  words = Misc::tokenize(read_samples(v), " ,;\t\r\n");
+    if (words.empty() || (s.between == Samples::Between::Cubic && words.size() < 3)) {
+        fail::custom("Waveform " + file + " needs at least one sample, or three samples for cubic interpolation");
+    }
+    if (!std::isfinite(s.delay + static_cast<double>(words.size()) * s.spacing)) { fail::custom("Waveform duration is not finite: " + file); }
+    for (const auto& word : words) {
+        s.values.push_back(Misc::modifier(word) * scale);
+        if (!std::isfinite(s.values.back())) { fail::custom("Waveform samples must be finite: " + file); }
+    }
+}
+
 Function custom(const Values& v) {
     v.expect(2, 6, "CUS", "(WaveFile.dat TS [SF [IM [TD [PER]]]])");
-    const auto&  file    = v.words[0];
     const double spacing = v.at(1), scale = v.at(2, 1.0), method = v.at(3, 1.0), delay = v.at(4, 0.0), periodic = v.at(5, 0.0);
-    if (!std::isfinite(spacing) || spacing <= 0.0 || !std::isfinite(scale) || !std::isfinite(delay) || delay < 0.0
-        || !(delay + spacing > delay) || !std::isfinite(periodic) || (periodic != 0.0 && periodic != 1.0)) {
+    const bool   timed   = std::isfinite(spacing) && spacing > 0.0 && std::isfinite(delay) && delay >= 0.0 && delay + spacing > delay;
+    if (!timed || !std::isfinite(scale) || (periodic != 0.0 && periodic != 1.0)) {
         fail::custom("TS must be finite and positive, SF finite, TD finite and non-negative, and PER either 0 or 1");
     }
     if (method != 0.0 && method != 1.0 && method != 2.0) {
         fail::with("Function", "CUS waveform has unknown interpolation method.\n" + Misc::vector_to_string(v.words) + " specified.\nProgram will terminate.");
     }
     v.warn_without_effect(scale, "CUS", "scale factor");
-    const auto words = Misc::tokenize(read_samples(v), " ,;\t\r\n");
-    Samples    s{{}, {}, spacing, delay, static_cast<Samples::Between>(static_cast<int>(method)), periodic != 0.0};
-    if (words.empty() || (s.between == Samples::Between::Cubic && words.size() < 3)) {
-        fail::custom("Waveform " + file + " needs at least one sample, or three samples for cubic interpolation");
-    }
-    if (!std::isfinite(delay + static_cast<double>(words.size()) * spacing)) { fail::custom("Waveform duration is not finite: " + file); }
-    for (const auto& word : words) {
-        s.values.push_back(Misc::modifier(word) * scale);
-        if (!std::isfinite(s.values.back())) { fail::custom("Waveform samples must be finite: " + file); }
-    }
+    Samples s{{}, {}, spacing, delay, static_cast<Samples::Between>(static_cast<int>(method)), periodic != 0.0};
+    read_values(s, v, scale);
     if (s.between == Samples::Between::Cubic) { s.curvatures = natural_curvatures(s.values, spacing); }
     return {s};
 }
@@ -197,28 +201,44 @@ const std::map<std::string, Function (*)(const Values&)> waveforms = {
     {"PWL", points<Lines>}, {"PWS", points<Swings>},   {"PULSE", pulse},          {"SIN", sine},          {"SINE", sine},           {"EXP", exponential},
     {"CUS", custom},        {"NOISE", white_noise},    {"PNOISE", colored_noise}, {"FNOISE", flux_noise}, {"ICNOISE", colored_noise}};
 
+const char* const separators = " \t,";
+
+tokens_t words(const std::string& text, size_t first, size_t last) { return Misc::tokenize(text.substr(first, last - first), separators); }
+std::string joined(const tokens_t& list) { return Misc::trim(Misc::vector_to_string(list)); }
+bool in_word(unsigned char c) { return std::isalnum(c) || c == '_'; }
+
+// Behind "DC" or "DC =" at the given position, or none if that isn't there.
+std::optional<size_t> behind_dc(const std::string& text, size_t begin) {
+    if (text.compare(begin, 2, "DC") != 0 || (begin + 2 < text.size() && in_word(text[begin + 2]))) { return std::nullopt; }
+    begin = text.find_first_not_of(separators, begin + 2);
+    return begin != std::string::npos && text[begin] == '=' ? text.find_first_not_of(separators, begin + 1) : begin;
+}
+// The parenthesis that closes the one at `open`, or the end.
+size_t closing(const std::string& text, size_t open) {
+    int depth = 0;
+    for (size_t k = open; k < text.size(); ++k) {
+        depth += (text[k] == '(') - (text[k] == ')');
+        if (depth == 0) { return k; }
+    }
+    return text.size();
+}
 } // namespace
 
 // "DC 0 SIN(0 1M 5G)" is a waveform, "2*(IB+1U)", "DC SQRT(2)" and "1M (bias)" are constants. What follows a semicolon
 // is meant as a comment.
 SourceDefinition::SourceDefinition(const std::string& definition) {
     const std::string text = definition.substr(0, definition.find(';')), upper = Misc::upper(text);
-    const char*       separators = " \t,";
-    const auto        words = [&](const std::string& from, size_t first, size_t last) { return Misc::tokenize(from.substr(first, last - first), separators); };
-    const auto        joined = [](const tokens_t& list) { return Misc::trim(Misc::vector_to_string(list)); };
-    const auto        inWord = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
-    size_t            begin  = upper.find_first_not_of(separators);
-    const bool dc = begin != std::string::npos && upper.compare(begin, 2, "DC") == 0 && (begin + 2 == text.size() || !inWord(upper[begin + 2]));
-    if (dc) {
-        begin = upper.find_first_not_of(separators, begin + 2);
-        if (begin != std::string::npos && text[begin] == '=') { begin = upper.find_first_not_of(separators, begin + 1); }
-    }
+    size_t            begin = upper.find_first_not_of(separators);
+    if (begin == std::string::npos) { return; }
+    const auto dc = behind_dc(upper, begin);
+    begin = dc.value_or(begin);
     if (begin == std::string::npos) { return; }
     const size_t open   = text.find('(', begin);
     tokens_t     others = open == std::string::npos ? tokens_t{} : words(upper, begin, open);
-    const bool   named  = !others.empty() && !std::isdigit(static_cast<unsigned char>(others.back().front()))
-                    && std::all_of(others.back().begin(), others.back().end(), inWord) && (!dc || waveforms.count(others.back()) != 0);
-    if (!named) {
+    const auto   names  = [&](const std::string& word) {
+        return !std::isdigit(static_cast<unsigned char>(word.front())) && std::all_of(word.begin(), word.end(), in_word) && (!dc || waveforms.count(word) != 0);
+    };
+    if (others.empty() || !names(others.back())) {
         others = words(text, begin, text.size());
         values = others.front();
         others.erase(others.begin());
@@ -229,9 +249,7 @@ SourceDefinition::SourceDefinition(const std::string& definition) {
     others.pop_back();
     // SPICE has the value for the operating point here, which a transient analysis does not need.
     if (others.size() == 1) { others.clear(); }
-    size_t end   = open;
-    int    depth = 0;
-    do { depth += (text[end] == '(') - (text[end] == ')'); } while (depth > 0 && ++end < text.size());
+    const size_t end = closing(text, open);
     closed = end < text.size();
     values = text.substr(open + 1, end - open - 1);
     if (closed) {

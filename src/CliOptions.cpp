@@ -116,6 +116,26 @@ void print_files(const CliOptions& o) {
     if (o.output_file) { std::cout << "Output: " << o.output_file->name << "\n" << std::endl; }
 }
 
+// Reads the option at i and its value, and moves i to the last word that it took. Returns its letter.
+char read_option(CliOptions& o, const std::vector<std::string>& arguments, size_t& i) {
+    const auto& argument = arguments[i];
+    const auto  equal    = argument.find('=');
+    const auto  name     = argument.substr(0, equal);
+    const auto  known    = letters.find(name);
+    const char  letter   = known != letters.end() ? known->second : name.size() == 2 ? name[1] : '\0';
+    const auto  option   = options.find(letter);
+    if (option == options.end()) { fail::unknown_option(name); }
+    const auto takes = option->second.takes;
+    string_o   value;
+    if (equal != std::string::npos) {
+        if (takes == Takes::Nothing) { fail::argument(name + " takes no value"); }
+        value = argument.substr(equal + 1);
+    } else if (i + 1 < arguments.size() && is_value(takes, arguments[i + 1], i + 2 == arguments.size())) {
+        value = arguments[++i];
+    }
+    option->second.apply(o, value);
+    return letter;
+}
 } // namespace
 
 CliOptions CliOptions::parse(const std::vector<std::string>& arguments) {
@@ -131,22 +151,7 @@ CliOptions CliOptions::parse(const std::vector<std::string>& arguments) {
             o.cir_file_name = argument;
             continue;
         }
-        const auto equal = argument.find('=');
-        const auto name  = argument.substr(0, equal);
-        const auto known = letters.find(name);
-        const char letter = known != letters.end() ? known->second : name.size() == 2 ? name[1] : '\0';
-        const auto option = options.find(letter);
-        if (option == options.end()) { fail::unknown_option(name); }
-        const auto takes = option->second.takes;
-        string_o   value;
-        if (equal != std::string::npos) {
-            if (takes == Takes::Nothing) { fail::argument(name + " takes no value"); }
-            value = argument.substr(equal + 1);
-        } else if (i + 1 < arguments.size() && is_value(takes, arguments[i + 1], i + 2 == arguments.size())) {
-            value = arguments[++i];
-        }
-        standardInput = standardInput || letter == 'i';
-        option->second.apply(o, value);
+        standardInput = read_option(o, arguments, i) == 'i' || standardInput;
     }
     if (standardInput) { o.cir_file_name.reset(); }
     if (!o.cir_file_name && !(o.minimal && standardInput)) {

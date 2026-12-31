@@ -14,30 +14,34 @@
 
 using namespace josaic::engine;
 
+namespace {
+void add_kind(NoiseKinds& kinds, const std::string& name) {
+    if (name == "THERMAL") { return; } // always there
+    if (name == "ALL") { kinds.quantum = kinds.shot = kinds.flicker = true; }
+    else if (name == "QUANTUM") { kinds.quantum = true; }
+    else if (name == "SHOT") { kinds.shot = true; }
+    else if (name == "FLICKER" || name == "1/F") { kinds.flicker = true; }
+    else { fail::noise("unknown kind of noise " + name + " in OPTION NOISE; there are THERMAL, QUANTUM, SHOT, FLICKER and ALL"); }
+}
+// The list after NOISE= at word k, which it moves to the last word of the list.
+std::string read_list(const tokens_t& line, size_t& k) {
+    std::string list = line[k].substr(5);
+    // There may be spaces around the equals sign and the commas.
+    while (k + 1 < line.size() && (list.empty() || list == "=" || list.back() == ',' || line[k + 1].front() == ',')) { list += line[++k]; }
+    return !list.empty() && list.front() == '=' ? list.substr(1) : list;
+}
+} // namespace
+
 // .option noise=quantum,shot,flicker
 void josaic::engine::Noise::determine_noise_kinds(Input& iObj) {
     NoiseKinds kinds;
     for (const auto& line : iObj.controls) {
         if (line.front() != "OPTION") { continue; }
         for (size_t k = 1; k < line.size(); ++k) {
-            std::string list;
-            if (line[k].rfind("NOISE=", 0) == 0) { list = line[k].substr(6); }
-            else if (line[k] == "NOISE") { if (k + 1 < line.size()) { list = line[++k]; } }
-            else { continue; }
-            // A list may have spaces around its commas.
-            while (k + 1 < line.size() && (list.empty() || list == "=" || list.back() == ',' || line[k + 1].front() == ',')) { list += line[++k]; }
-            if (!list.empty() && list.front() == '=') { list.erase(0, 1); }
-            const auto names = Misc::tokenize(list, ",");
+            if (line[k] != "NOISE" && line[k].rfind("NOISE=", 0) != 0) { continue; }
+            const auto names = Misc::tokenize(read_list(line, k), ",");
             if (names.empty()) { fail::noise("OPTION NOISE needs a kind of noise"); }
-            for (const auto& name : names) {
-                const bool all = name == "ALL";
-                if (all || name == "QUANTUM") { kinds.quantum = true; }
-                if (all || name == "SHOT") { kinds.shot = true; }
-                if (all || name == "FLICKER" || name == "1/F") { kinds.flicker = true; }
-                if (!all && name != "THERMAL" && name != "QUANTUM" && name != "SHOT" && name != "FLICKER" && name != "1/F") {
-                    fail::noise("unknown kind of noise " + name + " in OPTION NOISE; there are THERMAL, QUANTUM, SHOT, FLICKER and ALL");
-                }
-            }
+            for (const auto& name : names) { add_kind(kinds, name); }
         }
     }
     iObj.noiseKinds = kinds;
