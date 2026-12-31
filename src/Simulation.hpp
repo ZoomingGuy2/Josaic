@@ -100,8 +100,6 @@ struct SimulationWorkspace {
     std::vector<double> nz;
 };
 
-class SampleStream;
-
 struct SimulationOptions {
     bool reduceDrivenInductors = true;
     bool compactDevices = true;
@@ -137,7 +135,6 @@ struct SimulationOptions {
     // For repeated library runs on a thread. Never reuse numeric factors.
     bool reuseDomainWeight = false;
     SimulationWorkspace* workspace = nullptr;
-    SampleStream* stream = nullptr;
     // Threads that share every step of the domain solver, at most one per processor. They sleep while a single
     // one is as fast. The results are the same with any number of them.
     unsigned stepThreads = 1;

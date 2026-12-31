@@ -4,7 +4,6 @@
 #include "CapacitorHistory.hpp"
 #include "StableFactor.hpp"
 #include "Simulation.hpp"
-#include "SampleStream.hpp"
 #include "Constants.hpp"
 #include "NodalReduction.hpp"
 #include "NumericChecks.hpp"
@@ -503,7 +502,6 @@ struct Block {
 
     // stored: the steps that the captures hold, in ascending order; empty for all of them.
     void run(double h, int64_t samples, int64_t startup,const SimulationOptions& options,const std::vector<int64_t>& stored,Progress* progress) {
-        auto* stream = options.stream && options.stream->live() ? options.stream : nullptr;
         size_t nextStored=0;
         Solver solver(options.tuneKlu && original.size()>=16),nodalKlu(options.tuneKlu && original.size()>=16);
         detail::NodalReduction reduction;
@@ -1044,13 +1042,11 @@ struct Block {
             if (i < 0) {
                 for (auto& capture : before) {
                     capture.history[1] = capture.history[0]; capture.history[0] = x[capture.local];
-                    if (stream && i == -1) { stream->before(capture.original, capture.history); }
                 }
             } else if (stored.empty() || (nextStored<stored.size() && stored[nextStored]==i)) {
                 ++nextStored;
                 for (const auto& capture : captures) { capture.history->push_back(x[capture.local]); }
                 for (const auto& capture : sourceCaptures) { capture.history->push_back(sourceValues[capture.local]); }
-                if (stream) { stream->sample(i); }
             }
         }
 #ifdef JOSAIC_AVX2_DEVICES
@@ -1443,8 +1439,6 @@ bool Simulation::run_blocks(Matrix& matrix) {
             blocks[sourceOwner[k]].sourceCaptures.push_back({sourceLocal[k],&results.sourceCurrents[k].value()});
         }
     }
-    // Independent blocks finish at different times. Only expose complete rows.
-    if (options_.stream && blocks.size() != 1) { options_.stream->defer(); }
     unsigned workers=1;
     if (options_.parallelBlocks) {
         workers=std::min<size_t>(blocks.size(),options_.maxWorkers ? options_.maxWorkers : available_cpus());

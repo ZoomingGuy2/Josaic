@@ -6,7 +6,6 @@
 #include "StableFactor.hpp"
 #include "TransmissionLineHistory.hpp"
 #include "Simulation.hpp"
-#include "SampleStream.hpp"
 #include "SymbolicCache.hpp"
 
 #include "AnalysisType.hpp"
@@ -97,7 +96,6 @@ Simulation::Simulation(Input& iObj, Matrix& mObj, SimulationOptions options) : o
         validate_matrix(mObj);
         // Do generic simulation setup for given step size
         setup(iObj, mObj);
-        if (options_.stream) { options_.stream->begin(iObj, mObj, results); }
         if (domainsAllowed_) {
             const auto outcome = run_domains(mObj);
             if (outcome == DomainRun::Complete) { break; }
@@ -359,11 +357,9 @@ void Simulation::trans_sim(Matrix& mObj) {
             }
         }
     }
-    auto* stream = options_.stream && options_.stream->live() ? options_.stream : nullptr;
     if (capacitorIC_) {
         // The consistent state at t=0 has been stored already.
         select_step(0);
-        if (stream && storing_) { stream->sample(0); }
         if (!storing_) {
             results.timeAxis.clear();
             for (auto& history : results.xVector) { if (history) { history->clear(); } }
@@ -387,7 +383,6 @@ void Simulation::trans_sim(Matrix& mObj) {
         }
         // Store the time step
         results.timeAxis.emplace_back(step);
-        if (stream) { stream->sample(i); }
     }
     if (!minOut_) {
         bar.complete();

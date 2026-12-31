@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- Added opt-in `SimulationSession::screen()` for binary decisions. An application can
-  reject a run during simulation when its output violates a timing rule.
-
 - Added `SimulationSession` for sequential margin scans. Sessions retain compatible solver
   plans and workspace. The example measures phase, voltage and current pulses with
   configurable thresholds and skew relative to a target time or a reference edge.

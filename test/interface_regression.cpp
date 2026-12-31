@@ -233,68 +233,6 @@ R2 out 0 {r}
     }
 }
 
-void screening() {
-    using namespace josaic;
-    Options options;
-    options.seed = 87;
-    const auto compare = [&](SimulationSession& scan, const std::vector<double>& x, bool live) {
-        const auto expected = scan.run(x, options);
-        std::size_t row = 0;
-        const auto accepted = scan.screen(x, [&](const Sample& sample) {
-            if (sample.first) { row = 0; }
-            check(expected.time().at(row) == sample.time, "Screening time mismatch");
-            check(sample.names.size() == expected.traces().size(), "Missing sample columns");
-            for (std::size_t j = 0; j < sample.names.size(); ++j) {
-                const auto& trace = expected.traces()[j];
-                check(sample.names[j] == trace.name(), "Incorrect probe order");
-                check(sample.values[j] == trace[row], "Sample mismatch " + trace.name() + " at " + std::to_string(row));
-            }
-            ++row;
-            check(sample.last == (row == expected.time().size()), "Incorrect last sample");
-            return true;
-        }, options);
-        check(accepted.passed && !accepted.stoppedEarly && row == expected.time().size() &&
-              accepted.samples == row && accepted.seed == *options.seed, "Incomplete screen");
-        const auto stop = scan.screen(x, [](const Sample& sample) { return sample.first; }, options);
-        check(!stop.passed && stop.stoppedEarly == live && stop.samples == 2 &&
-              stop.time == expected.time()[1], "Wrong rejection point");
-    };
-
-    auto network = divider;
-    network.replace(network.find(".print"), std::string::npos, ".print P(out) V(in,out) I(R1) V(out)\n");
-    SimulationSession scan(Circuit::from_text(network), {"v"});
-    for (auto mode : {Analysis::Phase, Analysis::Voltage}) {
-        options.analysis = mode;
-        for (auto solver : {Solver::Fast, Solver::Blocks, Solver::Reference}) {
-            options.solver = solver;
-            compare(scan, {1e-3}, true);
-        }
-    }
-    must_throw<NetlistError>([&] { scan.screen({1e-3}, {}); }, "sample test");
-    must_throw<std::logic_error>([&] {
-        scan.screen({1e-3}, [](const Sample&) -> bool { throw std::logic_error("test exception"); });
-    }, "test exception");
-    must_throw<Error>([&] {
-        scan.screen({1e-3}, [&](const Sample&) { scan.run({2e-3}); return true; });
-    }, "reuse a session");
-    compare(scan, {2e-3}, true);
-
-    options.solver = Solver::Fast;
-    SimulationSession jj(Circuit::from_text(junction), {"ib"}, {"P(B1)", "V(B1)", "I(RB1)", "I(IB)", "V(a)"});
-    compare(jj, {135e-6}, true);
-    options.analysis = Analysis::Phase;
-    compare(jj, {135e-6}, true);
-    auto filtered = network;
-    filtered.replace(filtered.find("50p"), 3, "50p 0 1p 2p");
-    SimulationSession fir(Circuit::from_text(filtered), {"v"});
-    compare(fir, {1e-3}, false);
-    network.replace(network.find("50p"), 3, "50p 2p 1p");
-    SimulationSession sparse(Circuit::from_text(network), {"v"});
-    compare(sparse, {1e-3}, true);
-    options.threads = 2;
-    compare(sparse, {2e-3}, true);
-}
-
 void noisy_population() {
     const auto circuit = josaic::Circuit::from_text(junction);
     josaic::PopulationEvaluator pool(circuit, {"IB"}, 3, {"P(B1)"});
@@ -496,7 +434,6 @@ int main(int argc, char** argv) {
         trials();
         populations();
         margin_sessions();
-        screening();
         noisy_population();
         errors();
         messages(scratch);

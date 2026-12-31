@@ -20,7 +20,6 @@
 #include "ProgressBar.hpp"
 #include "Rng.hpp"
 #include "Simulation.hpp"
-#include "SampleStream.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -62,8 +61,6 @@ constexpr size_t padded(size_t count) { return (count + 7) & ~size_t(7); }
 enum class Ending { Complete, StepTooLarge, LeftSubgap, NotFinite };
 
 struct Request {
-    SampleStream* stream = nullptr;
-    const std::vector<int64_t>* beforeColumns = nullptr;
     size_t steps = 0, startup = 0;
     double h = 0, restTolerance = 0;
     int threads = 1;
@@ -735,10 +732,7 @@ class Engine {
         double* row = tape.data() + static_cast<size_t>(taped) * outputs.size();
         for (size_t o = 0; o < outputs.size(); ++o) { double v = sourceValue[o]; for (int k = outputs[o].first; k < outputs[o].last; ++k) { v += slotValue[k]; } row[o] = v; }
         if (step < 0) { for (size_t o = 0; o < outputs.size(); ++o) { request.before[o][static_cast<size_t>(-step - 1)] = row[o]; } }
-        else if (++taped == tapeRows || request.stream) {
-            write_tape();
-            if (request.stream && !overflow) { request.stream->sample(step); }
-        }
+        else if (++taped == tapeRows) { write_tape(); }
     }
     void write_tape() { // turned from steps to histories, a block at a time
         double sum = 0; // zero unless something is not a finite number
@@ -1714,9 +1708,6 @@ class Engine {
                 if ((limits & StepTooLarge) && static_cast<double>(i) / static_cast<double>(steps) > 0.01) { return Ending::StepTooLarge; } // start-up transients may be coarse
             }
             if (recording) { record(i - 1); if (overflow) { return Ending::NotFinite; } }
-            if (i == 0 && request.beforeColumns) {
-                for (size_t k = 0; k < request.before.size(); ++k) { request.stream->before((*request.beforeColumns)[k], request.before[k]); }
-            }
             if (team) { sink_together(); } else { solve_separators(); }
             if (!crossings.empty()) { if (!cross_gaps()) { return Ending::LeftSubgap; } crossings.clear(); }
             if (team) { stir_together(); } else { stir_groups(); }
@@ -1792,10 +1783,6 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
         statistics_.separators = static_cast<size_t>(plan.separators);
         for (const auto k : columns) { request.histories.push_back(&results.xVector[k].value()); }
         if (request.startup) { request.before.resize(columns.size()); }
-        if (options_.stream && options_.stream->live()) {
-            request.stream = options_.stream;
-            if (request.startup) { request.beforeColumns = &columns; }
-        }
         for (size_t k = 0; k < results.sourceCurrents.size(); ++k) { if (results.sourceCurrents[k]) { request.sources.push_back({k, &results.sourceCurrents[k].value()}); } }
         engine = std::make_unique<domains::Engine>(std::move(net), plan, buffers, &plan != &temporary, observed, matrix.sourcegen, request);
     } catch (const domains::NotCovered& reason) {

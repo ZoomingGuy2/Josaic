@@ -151,25 +151,6 @@ struct ParameterValue {
     double      value;
 };
 
-// A borrowed row on the output grid. A solver retry starts a fresh sequence.
-// Reset any per-run detector state on first. Check for missing pulses on last.
-struct Sample {
-    double time;
-    const std::vector<std::string>& names;
-    const std::vector<double>& values;
-    bool first, last;
-};
-
-using SampleTest = std::function<bool(const Sample&)>;
-
-struct Screening {
-    bool passed = true;        // the test accepted every row
-    bool stoppedEarly = false; // rejected before the last row during simulation
-    double time = 0;           // last examined output time in seconds
-    std::size_t samples = 0;
-    std::uint64_t seed = 0;
-};
-
 class SimulationSession;
 
 // A netlist, read and ready to run any number of times. Runs do not change it and do not depend on each other, so
@@ -200,9 +181,7 @@ class Circuit {
   private:
     struct Data;
     friend class SimulationSession;
-    struct Screen;
-    std::optional<Result> simulate(const std::vector<ParameterValue>& overrides, const Options& options,
-                                   SimulationSession* session, Screen* screen = nullptr) const;
+    Result simulate(const std::vector<ParameterValue>& overrides, const Options& options, SimulationSession* session) const;
     explicit Circuit(std::unique_ptr<Data> data);
     std::unique_ptr<Data> data_;
 };
@@ -225,13 +204,6 @@ class SimulationSession {
         return run(values.data(), values.size(), options);
     }
     JOSAIC_API Result run(const double* values, std::size_t count, const Options& options = {});
-
-    // Return false to reject a candidate. Streaming can skip a later solver retry.
-    // Centered filters and unsynchronized outputs are checked after simulation.
-    Screening screen(const std::vector<double>& values, const SampleTest& test, const Options& options = {}) {
-        return screen(values.data(), values.size(), test, options);
-    }
-    JOSAIC_API Screening screen(const double* values, std::size_t count, const SampleTest& test, const Options& options = {});
 
   private:
     friend class Circuit;

@@ -12,7 +12,6 @@
 #include "RelevantTrace.hpp"
 #include "Rng.hpp"
 #include "Simulation.hpp"
-#include "SampleStream.hpp"
 #include "Transient.hpp"
 
 #include <algorithm>
@@ -190,7 +189,6 @@ void Circuit::set_parameter(const std::string& name, double value) {
 struct SimulationSession::Data {
     Circuit circuit;
     engine::SimulationWorkspace workspace;
-    bool screening = false;
     void bind(const double* values, std::size_t count);
     // Stable because expansion takes place on a copy of this parameter map.
     std::vector<engine::Parameter*> slots;
@@ -234,7 +232,6 @@ SimulationSession::SimulationSession(SimulationSession&&) noexcept = default;
 SimulationSession& SimulationSession::operator=(SimulationSession&&) noexcept = default;
 
 void SimulationSession::Data::bind(const double* values, std::size_t count) {
-    if (screening) { throw Error("Cannot reuse a session inside a sample test"); }
     if (count != slots.size() || (count && !values)) { throw NetlistError("Expected one value per session parameter"); }
     for (std::size_t k = 0; k < count; ++k) {
         if (!std::isfinite(values[k])) { throw NetlistError("Non-finite parameter in column " + std::to_string(k)); }
@@ -244,64 +241,17 @@ void SimulationSession::Data::bind(const double* values, std::size_t count) {
 
 Result SimulationSession::run(const double* values, std::size_t count, const Options& options) {
     data_->bind(values, count);
-    return data_->circuit.simulate({}, options, this).value();
-}
-
-struct Circuit::Screen {
-    engine::SampleStream stream;
-    Screening decision;
-    std::exception_ptr failure;
-
-    explicit Screen(const SampleTest& test) {
-        stream.accept = [this, &test](double time, const auto& names, const auto& values, bool first, bool last) {
-            if (first) { decision.samples = 0; }
-            ++decision.samples;
-            decision.time = time;
-            try {
-                decision.passed = test(Sample{time, names, values, first, last});
-            } catch (...) {
-                failure = std::current_exception();
-                return false;
-            }
-            decision.stoppedEarly = !decision.passed && !last && stream.live();
-            return decision.passed;
-        };
-    }
-
-    void replay(const Result& result) {
-        std::vector<std::string> names;
-        for (const auto& trace : result.traces()) { names.push_back(trace.name()); }
-        std::vector<double> row(names.size());
-        for (std::size_t i = 0; i < result.time().size(); ++i) {
-            for (std::size_t j = 0; j < row.size(); ++j) { row[j] = result.traces()[j][i]; }
-            if (!stream.accept(result.time()[i], names, row, !i, i + 1 == result.time().size())) { break; }
-        }
-    }
-};
-
-Screening SimulationSession::screen(const double* values, std::size_t count, const SampleTest& test, const Options& options) {
-    if (!test) { throw NetlistError("Screening needs a sample test"); }
-    data_->bind(values, count);
-    Circuit::Screen screen(test);
-    struct Guard {
-        bool& active;
-        ~Guard() { active = false; }
-    } guard{data_->screening};
-    data_->screening = true;
-    const auto full = data_->circuit.simulate({}, options, this, &screen);
-    if (full) { screen.replay(*full); }
-    if (screen.failure) { std::rethrow_exception(screen.failure); }
-    return screen.decision;
+    return data_->circuit.simulate({}, options, this);
 }
 
 Result Circuit::run(const Options& options) const { return run_with({}, options); }
 
 Result Circuit::run_with(const std::vector<ParameterValue>& overrides, const Options& options) const {
-    return simulate(overrides, options, nullptr).value();
+    return simulate(overrides, options, nullptr);
 }
 
-std::optional<Result> Circuit::simulate(const std::vector<ParameterValue>& overrides, const Options& options,
-                                        SimulationSession* session, Screen* screen) const {
+Result Circuit::simulate(const std::vector<ParameterValue>& overrides, const Options& options,
+                         SimulationSession* session) const {
     auto* workspace = session ? &session->data_->workspace : nullptr;
     auto                     result = std::make_shared<Result::Data>();
     engine::WarningCollector collector(result->warnings);
@@ -337,10 +287,6 @@ std::optional<Result> Circuit::simulate(const std::vector<ParameterValue>& overr
         auto settings = engine::SimulationOptions::standard(options.threads, options.solver == Solver::Blocks, options.solver == Solver::Reference);
         settings.reuseDomainWeight = true;
         settings.workspace = workspace;
-        if (screen) {
-            screen->decision.seed = result->info.seed;
-            settings.stream = &screen->stream;
-        }
         // A smaller timestep needs the expanded netlist again. That is rare, and it is large.
         settings.reloadRetryData = [this, &overrides](engine::Input& retried) {
             auto again                     = data_->expanded(overrides);
@@ -349,14 +295,7 @@ std::optional<Result> Circuit::simulate(const std::vector<ParameterValue>& overr
             retried.netlist.nodeAliases    = std::move(again.netlist.nodeAliases);
         };
         input.netlist.release_retry_data();
-        std::optional<engine::Simulation> attempt;
-        try {
-            attempt.emplace(input, matrix, settings);
-        } catch (const engine::SampleStream::Rejected&) {
-            exchangeStorage();
-            return;
-        }
-        auto& simulation = *attempt;
+        engine::Simulation simulation(input, matrix, settings);
         result->info.timestep = input.transSim.tstep();
         result->info.steps    = simulation.results.simulatedSteps;
         result->info.notFast  = simulation.statistics().domainsDeclined;
@@ -364,9 +303,8 @@ std::optional<Result> Circuit::simulate(const std::vector<ParameterValue>& overr
         exchangeStorage();
         matrix.release_simulation_storage();
         input.netlist.release_retry_data();
-        if (!screen || !screen->stream.live()) { output->write_output(input, matrix, simulation, true); }
+        output->write_output(input, matrix, simulation, true);
     });
-    if (screen && screen->stream.live()) { return std::nullopt; }
     result->output = output;
     for (size_t k = 1; k < output->traces.size(); ++k) {
         const auto& trace    = output->traces[k];

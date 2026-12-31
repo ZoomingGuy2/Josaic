@@ -26,9 +26,8 @@ IB 0 a pwl(0 0 5p bias)
         {"I(RB1)", {0, 10e-12, {7.5e-12, 1.5e-12}, 80e-6,      120e-6,  1e7}},
     };
     std::vector<std::string> probes;
-    std::vector<optimizer::PulseDetector> detectors;
     for (const auto& check : checks) {
-        detectors.emplace_back(check.rule);
+        check.rule.validate();
         probes.push_back(check.probe);
     }
     // Each particle thread owns a separate session. It can choose the next
@@ -37,22 +36,13 @@ IB 0 a pwl(0 0 5p bias)
     josaic::Options options;
     options.seed = 42;
 
-    const auto test = [&](const josaic::Sample& row) {
-        if (row.first) {
-            if (row.names != probes) { throw std::runtime_error("Unexpected output order"); }
-            for (auto& detector : detectors) { detector.reset(); }
-        }
-        for (std::size_t i = 0; i < detectors.size(); ++i) {
-            auto& detector = detectors[i];
-            if (!detector.observe(row.time, row.values[i])) { return false; }
-            if (row.last && !detector.result().passed) { return false; }
-        }
-        return true;
-    };
     for (double bias : {90e-6, 120e-6, 130e-6, 160e-6}) {
         const double point[] = {bias, 6.0};
-        const auto decision = session.screen(point, 2, test, options);
-        std::cout << bias << " A  " << (decision.passed ? "pass" : "fail")
-                  << " at " << decision.time * 1e12 << " ps\n";
+        const auto result = session.run(point, 2, options);
+        bool passed = true;
+        for (const auto& check : checks) {
+            passed = optimizer::measure(check.rule, result.time(), result[check.probe].values()).passed && passed;
+        }
+        std::cout << bias << " A  " << (passed ? "pass" : "fail") << '\n';
     }
 }

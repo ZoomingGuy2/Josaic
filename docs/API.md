@@ -118,25 +118,6 @@ for (double bias : {90e-6, 110e-6, 130e-6}) {
 - Apply [pulse and skew checks](#timing-checks-in-the-optimizer) to the returned traces.
   Changing a threshold or timing tolerance only requires rescoring a retained result.
 
-## Early rejection
-
-For a binary decision, call `scan.screen(values, test, options)`. The callback receives
-a borrowed `const josaic::Sample&` with time in seconds, probe names and values in output
-order. Return true to continue and false to reject. Reset detector state on `sample.first`,
-including when the solver retries. On `sample.last`, check for missing events. Keep the
-callback synchronous and avoid starting simulations inside it.
-
-The returned `Screening` reports `passed`, `stoppedEarly`, `time`, `samples` and `seed`.
-A rejected candidate has no partial waveform. A solver error still throws. Unfiltered
-explicit probes can stop the domain, single-block and scalar solvers during a run.
-Centered filters, implicit all-node output and independent blocks are checked after
-simulation. In that case a rejection has `stoppedEarly == false`.
-
-An early rejection skips the rest of the simulation, including any later event that
-would have triggered a smaller timestep or fallback solver. Use `run()` with the same seed
-to confirm borderline decisions when this matters. A trace can show a late or missing
-pulse only after the latest acceptable crossing, including interpolation across that boundary.
-
 ## Scoring a population
 
 For particle swarm or genetic searches, construct one `PopulationEvaluator` per design and reuse
@@ -220,9 +201,8 @@ the slot. Choose a print interval fine enough to resolve the fastest pulse. Inte
 recover a pulse entirely between samples. For cumulative phase, set the threshold for each expected
 phase step.
 
-The example uses a `PulseDetector` per probe and stops on the first definitive failure.
-For graded fitness or diagnostics, use `measure()` on a completed run instead. It keeps
-counting extra edges after a mismatch.
+The example calls `measure()` once per probe on the completed run. It keeps counting extra
+edges after a mismatch, so the measurements also serve for graded fitness and diagnostics.
 
 ## Results and files
 
