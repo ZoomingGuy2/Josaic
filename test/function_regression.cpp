@@ -44,25 +44,25 @@ int main() {
     });
     check("PWL startup and final plateau", [&] {
         Function source;
-        source.parse_function("PWL(0 0 1 2 5 2)", input, std::nullopt);
+        source = parse_function("PWL(0 0 1 2 5 2)", input, std::nullopt);
         if (!source.zero_before_start()) { throw std::runtime_error("nonzero startup classification"); }
         near(source.constant_after().value(), 1.0, "beginning of final plateau");
         near(source.value(1.0), source.value(5.0), "same value at both ends of plateau");
-        source.parse_function("PWL(0 1 1 0 5 0)", input, std::nullopt);
+        source = parse_function("PWL(0 1 1 0 5 0)", input, std::nullopt);
         near(source.constant_after().value(), 5.0, "zero plateau endpoint");
-        source.parse_function("DC 1", input, std::nullopt);
+        source = parse_function("DC 1", input, std::nullopt);
         if (source.zero_before_start()) { throw std::runtime_error("nonzero bias lost during startup"); }
     });
     check("relative file without input parent", [&] {
         Input bare = input;
         bare.fileParentPath.reset();
         Function source;
-        source.parse_function("CUS(" + name + " 1 1 0)", bare, std::nullopt);
+        source = parse_function("CUS(" + name + " 1 1 0)", bare, std::nullopt);
         near(source.value(0.0), 1.0, "first stored sample");
     });
     check("linear sample alignment", [&] {
         Function source;
-        source.parse_function("CUS(" + name + " 1 1 1)", input, std::nullopt);
+        source = parse_function("CUS(" + name + " 1 1 1)", input, std::nullopt);
         for (double t : {0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 2.75, 3.0}) {
             near(source.value(t), 1.0 + 2.0 * t, "linear interpolation between stored samples");
         }
@@ -71,7 +71,7 @@ int main() {
     });
     check("delayed cubic alignment", [&] {
         Function source;
-        source.parse_function("CUS(" + name + " 1 1 2 2.5)", input, std::nullopt);
+        source = parse_function("CUS(" + name + " 1 1 2 2.5)", input, std::nullopt);
         near(source.value(2.0), 0.0, "before delay");
         for (double t : {0.0, 0.25, 0.5, 1.25, 2.5, 3.0}) {
             near(source.value(2.5 + t), 1.0 + 2.0 * t, "cubic interpolation preserves a straight line after delay");
@@ -79,7 +79,7 @@ int main() {
     });
     check("period measured from delay", [&] {
         Function source;
-        source.parse_function("CUS(" + name + " 1 1 0 5.5 1)", input, std::nullopt);
+        source = parse_function("CUS(" + name + " 1 1 0 5.5 1)", input, std::nullopt);
         for (double offset : {0.0, 4.0, 8.0}) {
             near(source.value(5.5 + offset), 1.0, "period start");
             near(source.value(6.75 + offset), 3.0, "period sample");
@@ -90,7 +90,7 @@ int main() {
         Input physical = input;
         physical.transSim.tstep(0.25e-12);
         Function source;
-        source.parse_function("CUS(" + name + " 1E-12 1 2 2.5E-12)", physical, std::nullopt);
+        source = parse_function("CUS(" + name + " 1E-12 1 2 2.5E-12)", physical, std::nullopt);
         // Natural cubic through (0,0),(1,1),(2,0): 1.5*x-0.5*x^3
         // on the first interval, reflected about x=1 on the second.
         near(source.value(3.0e-12), 0.6875, "first cubic midpoint");
@@ -100,14 +100,14 @@ int main() {
         Input coarse = input;
         coarse.transSim.tstep(2.0);
         Function source;
-        source.parse_function("CUS(" + name + " 1 1 0)", coarse, std::nullopt);
+        source = parse_function("CUS(" + name + " 1 1 0)", coarse, std::nullopt);
         near(source.value(1.5), 3.0, "requested sample interval must not be stretched");
     });
     check("rescaling and replacing a waveform", [&] {
         Function source;
-        source.parse_function("CUS(" + name + " 1 2 1)", input, std::nullopt);
+        source = parse_function("CUS(" + name + " 1 2 1)", input, std::nullopt);
         near(source.value(0.5), 4.0, "scale factor");
-        source.parse_function("CUS(" + name + " 1 -1 0)", input, std::nullopt);
+        source = parse_function("CUS(" + name + " 1 -1 0)", input, std::nullopt);
         near(source.value(1.5), -3.0, "new waveform replaces old samples");
     });
     check("invalid CUS definitions", [&] {
@@ -117,7 +117,7 @@ int main() {
             else { write("1 3 5 7"); }
             try {
                 Function source;
-                source.parse_function("CUS(" + name + " " + args + ")", input, std::nullopt);
+                source = parse_function("CUS(" + name + " " + args + ")", input, std::nullopt);
             } catch (const std::runtime_error&) { rejected = true; }
             if (!rejected) { throw std::runtime_error("invalid or empty waveform accepted: " + args); }
         }
@@ -125,14 +125,14 @@ int main() {
         bool rejected = false;
         try {
             Function source;
-            source.parse_function("CUS(" + name + " 1 1 2)", input, std::nullopt);
+            source = parse_function("CUS(" + name + " 1 1 2)", input, std::nullopt);
         } catch (const std::runtime_error&) { rejected = true; }
         if (!rejected) { throw std::runtime_error("cubic interpolation accepted fewer than three samples"); }
         write("nan 1 2");
         rejected = false;
         try {
             Function source;
-            source.parse_function("CUS(" + name + " 1 1 0)", input, std::nullopt);
+            source = parse_function("CUS(" + name + " 1 1 0)", input, std::nullopt);
         } catch (const std::runtime_error&) { rejected = true; }
         if (!rejected) { throw std::runtime_error("non-finite waveform samples accepted"); }
     });
@@ -181,7 +181,7 @@ int main() {
         for (const std::string alias : {"SIN", "SINE"}) {
             for (double cycles : {0., -2., .5, 4.}) {
                 Function source;
-                source.parse_function(alias + "(0.25 2 2 0.125 0.3 30 " + std::to_string(cycles) + ")", input, std::nullopt);
+                source = parse_function(alias + "(0.25 2 2 0.125 0.3 30 " + std::to_string(cycles) + ")", input, std::nullopt);
                 for (double t : {-.1, 0., .12499, .125, .2, .37499, .375, .4, 2.12499, 2.125, 2.2, 12.}) {
                     const double elapsed = t - delay;
                     const double expected = elapsed < 0 || (cycles > 0 && elapsed >= cycles / frequency) ? .25
@@ -190,13 +190,13 @@ int main() {
                 }
             }
             Function source;
-            source.parse_function(alias + "(0.25 2)", input, std::nullopt);
+            source = parse_function(alias + "(0.25 2)", input, std::nullopt);
             near(source.value(3), 2.25, "default frequency is 1/tstop, no delay or finite cutoff");
         }
     });
     check("piecewise sinusoidal endpoints and nonuniform segments", [&] {
         Function source;
-        source.parse_function("PWS(0 1 2 3 5 -1)", input, std::nullopt);
+        source = parse_function("PWS(0 1 2 3 5 -1)", input, std::nullopt);
         const double q = std::sqrt(0.5);
         for (auto point : {std::pair<double, double>{-1, 1}, {0, 1}, {.5, 2 - q},
                            {1, 2}, {1.5, 2 + q}, {2, 3}, {3.5, 1}, {5, -1}, {7, -1}}) {
@@ -205,13 +205,13 @@ int main() {
     });
     check("pulse endpoints, plateaus and period wrapping", [&] {
         Function source;
-        source.parse_function("PULSE(1 5 2 1 2 3 8)", input, std::nullopt);
+        source = parse_function("PULSE(1 5 2 1 2 3 8)", input, std::nullopt);
         for (const auto& point : std::vector<std::pair<double, double>>{
                  {0, 1}, {1.5, 1}, {2, 1}, {2.5, 3}, {3, 5}, {5, 5},
                  {6, 5}, {7, 3}, {8, 1}, {9, 1}, {10, 1}, {10.5, 3}, {11, 5}}) {
             near(source.value(point.first), point.second, "trapezoid and second cycle");
         }
-        source.parse_function("PULSE(1 5)", input, std::nullopt);
+        source = parse_function("PULSE(1 5)", input, std::nullopt);
         near(source.value(0), 1, "default delay zero");
         near(source.value(.125), 3, "default rise uses TSTEP");
         near(source.value(11), 5, "default width uses TSTOP");
@@ -223,17 +223,17 @@ int main() {
             Input config = input;
             config.argVerb = verbose;
             Function rectangle, triangle, empty;
-            rectangle.parse_function("PULSE(1 -3 2 0 0 3 8)", config, std::nullopt);
+            rectangle = parse_function("PULSE(1 -3 2 0 0 3 8)", config, std::nullopt);
             for (const auto& point : std::vector<std::pair<double, double>>{
                      {1.5, 1}, {2, -3}, {4.5, -3}, {5, 1}, {10, -3}}) {
                 near(rectangle.value(point.first), point.second, "instantaneous edges with signed amplitude");
             }
-            triangle.parse_function("PULSE(1 5 2 1 2 0 8)", config, std::nullopt);
+            triangle = parse_function("PULSE(1 5 2 1 2 0 8)", config, std::nullopt);
             for (const auto& point : std::vector<std::pair<double, double>>{
                      {2, 1}, {2.5, 3}, {3, 5}, {4, 3}, {5, 1}, {11, 5}}) {
                 near(triangle.value(point.first), point.second, "zero plateau retains a triangular pulse");
             }
-            empty.parse_function("PULSE(1 5 0 0 0 0 8)", config, std::nullopt);
+            empty = parse_function("PULSE(1 5 0 0 0 0 8)", config, std::nullopt);
             near(empty.value(0), 1, "zero-width zero-edge pulse remains at baseline");
         }
     });
@@ -241,7 +241,7 @@ int main() {
         for (const std::string timing : {"4.76837158203125e-7 9.5367431640625e-7",
                                          "2.2250738585072014e-308 2.2250738585072014e-308"}) {
             Function source;
-            source.parse_function("PULSE(1 5 0 0 0 " + timing + ")", input, std::nullopt);
+            source = parse_function("PULSE(1 5 0 0 0 " + timing + ")", input, std::nullopt);
             // Exact dyadic multiples: remainder is zero, independent of integer conversion.
             near(source.value(std::ldexp(1.0, 44)), 5, "large finite time returns the pulse's start value");
         }
@@ -255,7 +255,7 @@ int main() {
                                            "UNKNOWN 1", "0 UNKNOWN", "0 1 UNKNOWN", "0 1 0 UNKNOWN",
                                            "0 1 0 1 UNKNOWN", "0 1 0 1 1 UNKNOWN", "0 1 0 1 1 1 UNKNOWN"}) {
                 bool rejected = false;
-                try { Function source; source.parse_function("PULSE(" + args + ")", config, std::nullopt); }
+                try { Function source; source = parse_function("PULSE(" + args + ")", config, std::nullopt); }
                 catch (const std::runtime_error&) { rejected = true; }
                 if (!rejected) { throw std::runtime_error("invalid pulse accepted: " + args); }
             }
@@ -265,7 +265,7 @@ int main() {
         for (const std::string kind : {"PWL", "PWS"}) {
             Function source;
             const std::string definition = kind + "(0 1 2 3 5 -1 9 7)";
-            source.parse_function(definition, input, std::nullopt);
+            source = parse_function(definition, input, std::nullopt);
             const auto expected = [&](double t) {
                 if (t < 0) { return kind == "PWL" ? 0.0 : 1.0; }
                 if (t >= 9) { return 7.0; }
@@ -282,11 +282,9 @@ int main() {
             auto copy = source;
             near(copy.value(1.0), expected(1.0), "copied cursor can rewind independently");
             near(source.value(8.5), expected(8.5), "original cursor remains independent");
-            source.clearMisc();
-            near(source.value(.5), expected(.5), "reset rewinds cursor");
-            source.parse_function(kind + "(0 10 1 20)", input, std::nullopt);
+            source = parse_function(kind + "(0 10 1 20)", input, std::nullopt);
             near(source.value(.5), 15, "shorter replacement resets cursor");
-            source.parse_function(kind + "(0 4)", input, std::nullopt);
+            source = parse_function(kind + "(0 4)", input, std::nullopt);
             near(source.value(2), 4, "single-point waveform");
         }
     });
@@ -295,26 +293,26 @@ int main() {
             for (const std::string values : {"0 1 2", "0 1 2 2 1 3", "-1 1 2 2",
                                             "UNKNOWN 1 2 2", "0 UNKNOWN 2 2", "0 1 UNKNOWN 2", "0 1 2 UNKNOWN"}) {
                 bool rejected = false;
-                try { Function source; source.parse_function(kind + "(" + values + ")", input, std::nullopt); }
+                try { Function source; source = parse_function(kind + "(" + values + ")", input, std::nullopt); }
                 catch (const std::runtime_error&) { rejected = true; }
                 if (!rejected) { throw std::runtime_error("invalid piecewise time grid accepted: " + values); }
             }
         }
         Function source;
-        source.parse_function("PWL(2 1 4 3)", input, std::nullopt);
+        source = parse_function("PWL(2 1 4 3)", input, std::nullopt);
         near(source.value(0), 1, "hold first specified amplitude before first time");
         near(source.value(3), 2, "linear interpolation after delayed first point");
     });
     check("piecewise jumps at a repeated time", [&] {
         for (const std::string kind : {"PWL", "PWS"}) {
             Function source;
-            source.parse_function(kind + "(0 0 2 0 2 3 4 3 4 9 4 1)", input, std::nullopt);
+            source = parse_function(kind + "(0 0 2 0 2 3 4 3 4 9 4 1)", input, std::nullopt);
             for (const auto& [time, value] : {std::pair{1.0, 0.0}, {std::nextafter(2.0, 0.0), 0.0}, {2.0, 3.0}, {3.0, 3.0}, {std::nextafter(4.0, 0.0), 3.0}, {4.0, 1.0}, {5.0, 1.0}, {2.0, 3.0}, {0.0, 0.0}}) {
                 near(source.value(time), value, kind + " with jumps at " + std::to_string(time));
             }
             near(source.held_until(0.5), 2.0, "constant until the first jump");
             near(source.held_until(2.5), 4.0, "constant until the second jump");
-            source.parse_function(kind + "(0 5 0 1 2 1)", input, std::nullopt);
+            source = parse_function(kind + "(0 5 0 1 2 1)", input, std::nullopt);
             near(source.value(0.0), 1.0, "jump at the start");
         }
     });
@@ -329,13 +327,13 @@ int main() {
         deck.parse_input((root / "deck.cir").u8string());
         if (deck.fileParentPath != std::filesystem::canonical(root).u8string()) { throw std::runtime_error("folder of the netlist"); }
         Function source;
-        source.parse_function("CUS(wave.dat 1 1 0)", deck, std::nullopt);
+        source = parse_function("CUS(wave.dat 1 1 0)", deck, std::nullopt);
         near(source.value(1.0), 3.0, "waveform beside the netlist");
         std::filesystem::remove_all(root);
     });
     check("exponential rise and fall", [&] {
         Function source;
-        source.parse_function("EXP(1 3 2 0.5 5 1)", input, std::nullopt);
+        source = parse_function("EXP(1 3 2 0.5 5 1)", input, std::nullopt);
         for (double t : {-1., 0., 1.9, 2., 2.5, 3., 4.9, 5., 5.5, 6., 12.}) {
             const double rise = t < 2 ? 0 : 2 * (1 - std::exp(-2 * (t - 2)));
             const double fall = t < 5 ? 0 : -2 * (1 - std::exp(-(t - 5)));
@@ -348,7 +346,7 @@ int main() {
             config.argVerb = verbose;
             for (const std::string args : {"0 1 0 0 0 0 4", "0 1 -2 0 0 0 4", "0 1 2 0 0 0 4 99"}) {
                 bool rejected = false;
-                try { Function source; source.parse_function("SINE(" + args + ")", config, std::nullopt); }
+                try { Function source; source = parse_function("SINE(" + args + ")", config, std::nullopt); }
                 catch (const std::runtime_error&) { rejected = true; }
                 if (!rejected) { throw std::runtime_error("invalid finite sine accepted: " + args); }
             }
@@ -357,7 +355,7 @@ int main() {
     check("engineering suffixes in waveform file", [&] {
         write("1m 3m 5m 7m");
         Function source;
-        source.parse_function("CUS(" + name + " 1 1 0)", input, std::nullopt);
+        source = parse_function("CUS(" + name + " 1 1 0)", input, std::nullopt);
         near(source.value(1.5), 0.003, "waveform file amplitudes use engineering suffixes");
     });
     check("invalid numeric domains and literals", [&] {

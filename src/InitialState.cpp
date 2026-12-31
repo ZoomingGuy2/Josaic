@@ -188,7 +188,7 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
     std::vector<double> sources(matrix.sourcegen.size()), slopes(matrix.sourcegen.size());
     const double probeStep = stepSize_ * 1e-4;
     if (!(probeStep > 0)) { initial_error("timestep is too small to resolve source startup"); }
-    const auto sample = [&](Function& function) {
+    const auto sample = [&](auto& function) {
         const double value = function.value(0.0);
         auto probe = function;
         const double slope = (probe.value(probeStep) - value) * (stepSize_ / probeStep);

@@ -203,7 +203,9 @@ void flicker() {
         Loaded l;
         load(deck(junction) + controls + ".temp " + kelvin + "\n", l);
         const auto& d = l.matrix.components.nth<JJ>(0);
-        return d.icNoise ? std::pow(d.icNoise->ampValues().front(), 2) : 0;
+        if (!d.icNoise) { return 0.0; }
+        const auto strength = [](const ColoredNoise& noise) { return noise.processes.front().strength; };
+        return std::pow(strength(std::get<ColoredNoise>(d.icNoise->waveform)) / strength(flicker_noise(1.0, d.step)), 2);
     };
     near(amplitude("jj", "4.2"), 1e-4, 1e-9, "KF");
     near(amplitude("jj area=4", "4.2"), 1e-4 / 4, 1e-9, "KF of a larger junction");

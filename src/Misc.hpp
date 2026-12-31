@@ -78,7 +78,6 @@ namespace Misc {
 
     int64_t numDigits(int64_t number);
 
-    double  grand();
 } // namespace Misc
 } // namespace josaic::engine
 #endif // JOSAIC_MISC_HPP

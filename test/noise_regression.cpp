@@ -40,7 +40,7 @@ static void white_noise() {
     auto input = source_input();
     Rng::start_run(12345);
     Function noise;
-    noise.parse_function("NOISE(1 0 0.01)", input, std::nullopt);
+    noise = parse_function("NOISE(1 0 0.01)", input, std::nullopt);
     const int count = 100000;
     double    mean = 0.0, squares = 0.0;
     for (int i = 0; i < count; ++i) {
@@ -156,7 +156,7 @@ static void effective_white_bandwidth() {
     for (uint64_t seed : {101, 202, 303, 404, 505, 606, 707, 808}) {
         Rng::start_run(seed);
         Function source;
-        source.parse_function("NOISE(1)", input, std::nullopt);
+        source = parse_function("NOISE(1)", input, std::nullopt);
         std::vector<double> values;
         values.reserve(count);
         for (int i = 0; i < count; ++i) {
@@ -193,15 +193,15 @@ static void applied_noise_amplitude() {
     auto input = source_input();
     Rng::start_run(4321);
     Function source;
-    source.parse_function("NOISE(1 0 0.01)", input, std::nullopt);
+    source = parse_function("NOISE(1 0 0.01)", input, std::nullopt);
     const double time = .0025, original = source.value(time);
     require(std::abs(original) > 1e-10, "Amplitude test sampled an accidental zero");
-    source.ampValuesRef()[0] = 3;
+    std::get<WhiteNoise>(source.waveform).amplitude = 3;
     require(std::abs(source.value(time) - 3 * original) < 1e-12 * std::abs(original),
             "Changing white-noise amplitude did not scale the current interpolated sample");
-    source.ampValuesRef()[0] = 0;
+    std::get<WhiteNoise>(source.waveform).amplitude = 0;
     require(source.value(time) == 0, "Zero noise amplitude retained an old scaled sample");
-    source.ampValuesRef()[0] = 3;
+    std::get<WhiteNoise>(source.waveform).amplitude = 3;
     require(std::abs(source.value(time) - 3 * original) < 1e-12 * std::abs(original),
             "Restoring amplitude changed the underlying noise realization");
 }
@@ -215,7 +215,7 @@ static void noise_sampling_variance() {
         for (uint64_t seed : {101, 202, 303, 404, 505, 606, 707, 808}) {
             Rng::start_run(seed);
             Function source;
-            source.parse_function("NOISE(1 0 1)", input, std::nullopt);
+            source = parse_function("NOISE(1 0 1)", input, std::nullopt);
             for (int i = 0; i < count; ++i) {
                 const double value = source.value(1 + double(i) / samples);
                 sum += value;
@@ -246,7 +246,7 @@ static void thermal_resistive_states() {
     auto& jj = matrix.components.nth<JJ>(0);
     auto& noise = *jj.noise;
     const double time = 1e-10;
-    const double unit = noise.value(time) / noise.ampValues().front();
+    const double unit = noise.value(time) / noise.amplitude;
     const double transitionG = 1e-4 / ((std::acos(-1.0) / 4) * .1e-3);
     for (double voltage : {0., 2.8e-3, 5.6e-3, 2.8e-3, 0., -2.8e-3, -5.6e-3, -2.8e-3, 0.}) {
         jj.update_value(voltage);
@@ -255,7 +255,7 @@ static void thermal_resistive_states() {
         // Classical local differential-conductance FDT approximation. This is
         // a test of that stated model, not a nonequilibrium quasiparticle theory.
         const double expected = std::sqrt(4 * 1.380649e-23 * 4.2 * conductance);
-        require(std::abs(noise.ampValues().front() / expected - 1) < 1e-6,
+        require(std::abs(noise.amplitude / expected - 1) < 1e-6,
                 "Thermal amplitude depends on the previous state instead of active conductance");
         require(std::abs(noise.value(time) - expected * unit) < 1e-6 * std::abs(expected * unit) + 1e-20,
                 "Thermal source retained samples scaled by an earlier resistance");
@@ -294,7 +294,7 @@ static void power_law_spectrum() {
     auto input = source_input();
     Rng::start_run(24680);
     Function noise;
-    noise.parse_function("PNOISE(1 1 0 0.001953125 100 64)", input, std::nullopt);
+    noise = parse_function("PNOISE(1 1 0 0.001953125 100 64)", input, std::nullopt);
     std::vector<double> values;
     for (int i = 0; i < 65536; ++i) { values.push_back(noise.value(i / 512.0)); }
     for (int bin : {8, 16, 32, 64}) {
@@ -316,7 +316,7 @@ static void power_law_normalization() {
             auto input = source_input();
             Rng::start_run(seed);
             Function source;
-            source.parse_function("PNOISE(1," + Misc::precise_to_string(alpha) + ",0,0.001953125,1)", input, std::nullopt);
+            source = parse_function("PNOISE(1," + Misc::precise_to_string(alpha) + ",0,0.001953125,1)", input, std::nullopt);
             std::vector<double> values;
             for (int i = 0; i < count; ++i) { values.push_back(source.value(i * dt)); }
             for (int j = 0; j < 3; ++j) { spectra[j] += spectral_density(values, 32 * (j + 1)); }
@@ -334,7 +334,7 @@ static void power_law_band_scaling() {
         auto input = source_input();
         Rng::start_run(9876);
         Function slow;
-        slow.parse_function("PNOISE(1," + Misc::precise_to_string(alpha) + ",0,0.001953125,100,48)", input, std::nullopt);
+        slow = parse_function("PNOISE(1," + Misc::precise_to_string(alpha) + ",0,0.001953125,100,48)", input, std::nullopt);
         std::vector<double> samples;
         for (int i = 0; i < 1024; ++i) { samples.push_back(slow.value(i / 512.0)); }
         // Scaling frequency by c changes a power-law process's variance by c^(1-alpha).
@@ -343,7 +343,7 @@ static void power_law_band_scaling() {
             input.transSim.tstop(128 / scale);
             Rng::start_run(9876);
             Function shifted;
-            shifted.parse_function("PNOISE(1," + Misc::precise_to_string(alpha) + ",0,"
+            shifted = parse_function("PNOISE(1," + Misc::precise_to_string(alpha) + ",0,"
                     + Misc::precise_to_string(1.0 / (512 * scale)) + ","
                     + Misc::precise_to_string(100 / scale) + ",48)", input, std::nullopt);
             for (int i = 0; i < samples.size(); ++i) {
@@ -375,7 +375,7 @@ static void power_law_variance_and_timing() {
                 input.transSim.tstep(dt / samples);
                 Rng::start_run(seed);
                 Function noise;
-                noise.parse_function("PNOISE(1," + std::to_string(alpha) + ",0,0.001953125,1)", input, std::nullopt);
+                noise = parse_function("PNOISE(1," + std::to_string(alpha) + ",0,0.001953125,1)", input, std::nullopt);
                 for (int i = 0; i < knots * samples; ++i) {
                     const double value = noise.value(i * dt / samples);
                     sum += value; squares += value * value;
@@ -398,7 +398,7 @@ static void power_law_variance_and_timing() {
         const std::string expression = "PNOISE(1,1,0.125,0.001953125,1," + std::to_string(count) + ")";
         Rng::start_run(9876);
         Function dense;
-        dense.parse_function(expression, input, std::nullopt);
+        dense = parse_function(expression, input, std::nullopt);
         std::vector<double> expected;
         for (int i = 0; i < 1024; ++i) {
             const double value = dense.value(i * dt / 4);
@@ -406,7 +406,7 @@ static void power_law_variance_and_timing() {
         }
         Rng::start_run(9876);
         Function sparse;
-        sparse.parse_function(expression, input, std::nullopt);
+        sparse = parse_function(expression, input, std::nullopt);
         for (int i = 0; i < expected.size(); ++i) {
             require(sparse.value(13 * i * dt / 4) == expected[i], "Skipped colored-noise ticks change the forward realization");
         }
@@ -414,17 +414,17 @@ static void power_law_variance_and_timing() {
     auto input = source_input();
     Rng::start_run(5544);
     Function floored;
-    floored.parse_function("PNOISE(1,1,0,1e-9,1)", input, std::nullopt);
+    floored = parse_function("PNOISE(1,1,0,1e-9,1)", input, std::nullopt);
     std::vector<double> expected;
     for (int i = 0; i < 100; ++i) { expected.push_back(floored.value(i * dt)); }
     Rng::start_run(5544);
     Function explicit_step;
-    explicit_step.parse_function("PNOISE(1,1,0,0.001953125,1)", input, std::nullopt);
+    explicit_step = parse_function("PNOISE(1,1,0,0.001953125,1)", input, std::nullopt);
     for (int i = 0; i < 100; ++i) {
         require(explicit_step.value(i * dt) == expected[i], "Colored timestep floor changes its effective-band realization");
     }
     Function disabled;
-    disabled.parse_function("PNOISE(0,1,0,0.001953125,1)", input, std::nullopt);
+    disabled = parse_function("PNOISE(0,1,0,0.001953125,1)", input, std::nullopt);
     require(disabled.value(0) == 0 && disabled.value(1) == 0, "Zero colored ASD produces noise");
 }
 
@@ -434,11 +434,11 @@ static void flux_units_and_delay() {
         const std::string exponent = Misc::precise_to_string(alpha);
         Function flux, phase, fraction;
         Rng::start_run(13579);
-        flux.parse_function("FNOISE(0.001," + exponent + ",0.25,0.1,0.001953125,100,64)", input, std::nullopt);
+        flux = parse_function("FNOISE(0.001," + exponent + ",0.25,0.1,0.001953125,100,64)", input, std::nullopt);
         std::vector<double> values;
         for (int i = 0; i < 1024; ++i) { values.push_back(flux.value(i / 512.0)); }
         Rng::start_run(13579);
-        phase.parse_function("PNOISE(0.001," + exponent + ",0.1,0.001953125,100,64)", input, std::nullopt);
+        phase = parse_function("PNOISE(0.001," + exponent + ",0.1,0.001953125,100,64)", input, std::nullopt);
         std::vector<double> fractional;
         for (int i = 0; i < values.size(); ++i) {
             const double value = phase.value(i / 512.0);
@@ -448,7 +448,7 @@ static void flux_units_and_delay() {
             require(std::abs(values[i] - expected) < 1e-11, "FNOISE flux-to-phase mapping differs from 2*pi");
         }
         Rng::start_run(13579);
-        fraction.parse_function("ICNOISE(0.001," + exponent + ",0.1,0.001953125,100,64)", input, std::nullopt);
+        fraction = parse_function("ICNOISE(0.001," + exponent + ",0.1,0.001953125,100,64)", input, std::nullopt);
         for (int i = 0; i < fractional.size(); ++i) {
             require(fraction.value(i / 512.0) == fractional[i], "Standalone ICNOISE changes dimensionless PNOISE normalization");
         }
@@ -459,13 +459,13 @@ static void normalization_outside_band() {
     auto     input = source_input();
     Function slow, fast;
     Rng::start_run(9876);
-    slow.parse_function("PNOISE(1 1 0 0.001953125 1 64)", input, std::nullopt);
+    slow = parse_function("PNOISE(1 1 0 0.001953125 1 64)", input, std::nullopt);
     std::vector<double> expected;
     for (int i = 0; i < 1024; ++i) { expected.push_back(slow.value(i / 512.0)); }
     input.transSim.tstep(input.transSim.tstep() * 1e-6);
     input.transSim.tstop(input.transSim.tstop() * 1e-6);
     Rng::start_run(9876);
-    fast.parse_function("PNOISE(1 1 0 1.953125E-9 1E-6 64)", input, std::nullopt);
+    fast = parse_function("PNOISE(1 1 0 1.953125E-9 1E-6 64)", input, std::nullopt);
     // Shifting a 1/f band preserves variance and the normalized realization.
     for (int i = 0; i < expected.size(); ++i) {
         require(std::abs(fast.value(i / 512.0 * 1e-6) - expected[i]) < 1e-8,
@@ -497,7 +497,7 @@ static void fractional_critical_current() {
             const auto& currents = *simulation.results.xVector.at(junction.current);
             Rng::start_run(445566);
             Function reference;
-            reference.parse_function(expression, input, std::nullopt);
+            reference = parse_function(expression, input, std::nullopt);
             int clipped = 0;
             for (int i = 0; i < currents.size(); ++i) {
                 const double fraction = reference.value(i / 512.0);
@@ -530,7 +530,7 @@ static void invalid_noise_parameters() {
         bool rejected = false;
         try {
             Function noise;
-            noise.parse_function(expression, input, std::nullopt);
+            noise = parse_function(expression, input, std::nullopt);
         } catch (const std::runtime_error&) { rejected = true; }
         require(rejected, "Invalid noise source accepted: " + expression);
     }
@@ -564,12 +564,12 @@ static void invalid_noise_parameters() {
         floored.neB = bandwidth;
         Rng::start_run(8844);
         Function implicit;
-        implicit.parse_function("NOISE(1)", floored, std::nullopt);
+        implicit = parse_function("NOISE(1)", floored, std::nullopt);
         std::vector<double> expected;
         for (int i = 0; i < 100; ++i) { expected.push_back(implicit.value(i / 512.0)); }
         Rng::start_run(8844);
         Function explicit_step;
-        explicit_step.parse_function("NOISE(1 0 0.001953125)", floored, std::nullopt);
+        explicit_step = parse_function("NOISE(1 0 0.001953125)", floored, std::nullopt);
         for (int i = 0; i < 100; ++i) {
             require(explicit_step.value(i / 512.0) == expected[i], "Floored noise interval changed seeded samples");
         }
@@ -591,7 +591,7 @@ static void flux_through_inductor() {
     const auto& currents = simulation.results.xVector.at(inductor.current).value();
     Rng::start_run(112233);
     Function reference;
-    reference.parse_function("FNOISE(0.001 1 0.25 0 0.001953125 100 64)", input, std::nullopt);
+    reference = parse_function("FNOISE(0.001 1 0.25 0 0.001953125 100 64)", input, std::nullopt);
     for (int i = 0; i < currents.size(); ++i) {
         const double expected = Constants::SIGMA / 1e-9 * reference.value(i / 512.0);
         require(std::abs(currents[i] - expected) < 1e-14, "Flux-source inductor current violates flux = L*I");
@@ -623,7 +623,7 @@ static void phase_source_samples() {
                 const auto& nodes = *simulation.results.xVector.at(node);
                 Rng::start_run(123);
                 Function reference;
-                reference.parse_function(waveform, input, std::nullopt);
+                reference = parse_function(waveform, input, std::nullopt);
                 double previous = 0, older = 0;
                 // At 0.1 ps the bounded warmup has 1000 steps. Sample the
                 // standalone generator only in time order, including warmup.
@@ -688,7 +688,7 @@ static void thermal_injection() {
             const auto& branch = *simulation.results.xVector.at(jj.current);
             Rng::start_run(1122);
             Function unit;
-            unit.parse_function("NOISE(1,0," + Misc::precise_to_string(interval) + ")", input, std::nullopt);
+            unit = parse_function("NOISE(1,0," + Misc::precise_to_string(interval) + ")", input, std::nullopt);
             double maximum = 0;
             for (size_t i = 0; i < supplied.size(); ++i) {
                 const double t = simulation.results.timeAxis[i];

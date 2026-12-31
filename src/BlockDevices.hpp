@@ -46,9 +46,9 @@ struct Step {
 };
 constexpr double largestAdvance = 0.20 * Constants::TWO_PI;
 
-inline void stamp(CompactResistor& d, const Step& s, Function::NoiseInterpolation& time) {
+inline void stamp(CompactResistor& d, const Step& s, NoiseTime& time) {
     if (d.noise) {
-        const double noise = d.noise->thermal_value(time);
+        const double noise = d.noise->value(time);
         s.rhs[d.positive] -= noise;
         s.rhs[d.negative] += noise;
     }
@@ -70,7 +70,7 @@ inline void stamp(VoltageSource& d, const Step& s) {
 
 enum class Prepared { Same, NewStamp, StepTooLarge };
 // All but the supercurrent, which finish() adds once its sine is known.
-inline Prepared prepare(Junction& j, const Step& s, Function::NoiseInterpolation& time) {
+inline Prepared prepare(Junction& j, const Step& s, NoiseTime& time) {
     auto&        d     = j.d;
     const double phase = s.x[d.positive] - s.x[d.negative], past = (4.0 / 3.0) * phase - (1.0 / 3.0) * d.lastPhase;
     const double voltage = s.deriveVoltage ? (phase - ((4.0 / 3.0) * d.lastPhase - (1.0 / 3.0) * j.phaseBefore)) * (1.0 / s.advance)
@@ -85,9 +85,9 @@ inline Prepared prepare(Junction& j, const Step& s, Function::NoiseInterpolation
     s.rhs[d.variable] = past;
     const auto region = d.follow(predicted);
     if (region.changed) { s.nz[j.coefficient] = d.stamp; }
-    if (d.noise.function) {
-        d.noise.function->ampValuesRef()[0] = d.noise.amplitudes[region.index];
-        const double noise = d.noise.function->thermal_value(time);
+    if (d.noise.source) {
+        d.noise.source->amplitude = d.noise.amplitudes[region.index];
+        const double noise = d.noise.source->value(time);
         s.rhs[d.positive] -= noise;
         s.rhs[d.negative] += noise;
     }

@@ -46,8 +46,8 @@ Run run(const fs::path& file,SimulationOptions options,AnalysisType mode=Analysi
     Simulation simulation(input,matrix,options);
     std::vector<double> thermalAmplitudes;
     for(const auto& component:matrix.components.devices) {
-        if(const auto* d=std::get_if<JJ>(&component);d && d->noise) {thermalAmplitudes.push_back(d->noise->ampValues()[0]);}
-        if(const auto* d=std::get_if<Resistor>(&component);d && d->noise) {thermalAmplitudes.push_back(d->noise->ampValues()[0]);}
+        if(const auto* d=std::get_if<JJ>(&component);d && d->noise) {thermalAmplitudes.push_back(d->noise->amplitude);}
+        if(const auto* d=std::get_if<Resistor>(&component);d && d->noise) {thermalAmplitudes.push_back(d->noise->amplitude);}
     }
     return {std::move(simulation.results),simulation.statistics(),input.transSim.tstep(),Rng::normal01_noise(),std::move(thermalAmplitudes)};
 }

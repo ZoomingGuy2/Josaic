@@ -5,7 +5,8 @@
 
 // The devices of a circuit, as plain data, and the matrix entries that belong to them.
 
-#include "IndirectFunction.hpp"
+#include "Boxed.hpp"
+#include "Function.hpp"
 #include "LineLoss.hpp"
 #include "Model.hpp"
 #include "SmoothGap.hpp"
@@ -45,7 +46,7 @@ struct Element {
 
 struct Resistor : Element {
     std::optional<double> temperature;
-    IndirectFunction      noise;
+    Boxed<WhiteNoise>     noise;
     double                lastPhase = 0.0;
 };
 
@@ -86,9 +87,9 @@ struct JJ : Element {
     double                             tunnelLeak = 0.0; // what stands for the subgap conductance in the noise
 
     bool                              shot = false; // shot noise of its own conductance
-    IndirectFunction                  noise;
-    IndirectFunction                  shotNoise;  // with quantum noise: a second current, see noise_current()
-    IndirectFunction                  icNoise;
+    Boxed<WhiteNoise>                 noise;
+    Boxed<WhiteNoise>                 shotNoise;  // with quantum noise: a second current, see noise_current()
+    Boxed<Function>                   icNoise;
     std::shared_ptr<const NoiseCurve> noiseCurve; // shot noise of LEVEL=3 without quantum noise
 
     double leak() const { return tunnel ? tunnelLeak : 1.0 / model.r0(); }
@@ -115,7 +116,7 @@ struct TransmissionLine : Element {
     std::shared_ptr<const LineModel> lossModel;
     std::shared_ptr<const LineLoss>  loss;
     std::optional<double>            temperature;
-    std::array<IndirectFunction, 2>  noise;            // current of Z0 at this temperature, for each end
+    std::array<Boxed<WhiteNoise>, 2> noise;            // current of Z0 at this temperature, for each end
     std::array<LineFilterState, 2>   wave, noiseWave;  // of the reference solver, by the end where they arrive
     std::array<double, 2>            last{}, before{}; // phase of each port one and two steps ago
 

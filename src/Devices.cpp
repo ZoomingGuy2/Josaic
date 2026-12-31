@@ -89,9 +89,10 @@ class DeviceBuilder {
     }
 
     double noise_interval(double bandwidth) const { return Noise::determine_sampling_interval(bandwidth, h_, input_.noiseKinds.quantum); }
-    Function thermal_noise(double resistance, double temperature, double bandwidth) const {
-        const double amplitude = Noise::determine_spectral_amplitude(resistance, temperature);
-        return Function::resistance_noise(amplitude, noise_interval(bandwidth), input_.noiseKinds.quantum ? std::optional(temperature) : std::nullopt);
+    WhiteNoise thermal_noise(double resistance, double temperature, double bandwidth, NoiseStream stream = NoiseStream::Thermal) const {
+        const double interval = noise_interval(bandwidth);
+        return {Noise::determine_spectral_amplitude(resistance, temperature), 0.0, interval,
+                input_.noiseKinds.quantum ? Noise::quantum_stages(temperature, interval) : std::vector<NoiseStage>{}, stream};
     }
 
     void resistor() {
@@ -162,9 +163,7 @@ class DeviceBuilder {
     }
 
     Function source() const {
-        Function f;
-        f.parse_function(Misc::vector_to_string(tokens_t(line_->begin() + 3, line_->end())), input_, *scope_, text());
-        return f;
+        return parse_function(Misc::vector_to_string(tokens_t(line_->begin() + 3, line_->end())), input_, *scope_, text());
     }
     template <class T> void phase_or_voltage_source() {
         auto& d   = matrix_.components.add<T>();
@@ -339,9 +338,7 @@ class DeviceBuilder {
             else if (const auto current = attribute(token, "IC=")) { critical = spread(*current, Spread::JJ, own.value_or(1.0)); sized = true; }
             else if (const auto gate = attribute(token, "GC=")) { set_gate(d, *gate, gateGiven); }
             else if (const auto noise = attribute(token, "ICNOISE=")) {
-                Function f;
-                f.parse_function(call(*noise, k), input_, *scope_, text());
-                d.icNoise = std::move(f);
+                d.icNoise = parse_function(call(*noise, k), input_, *scope_, text());
             }
             else { model = token; }
         }
@@ -398,16 +395,16 @@ class DeviceBuilder {
         const double interval = noise_interval(d.bandwidth);
         d.shot = kinds.shot && (d.model.rtype() != 0 || d.tunnel);
         if (d.shot && kinds.quantum) {
-            d.shotNoise = Function::resistance_noise(Noise::determine_spectral_amplitude(d.leak_resistance(), *d.temperature), interval, d.temperature, NoiseStream::Shot);
+            d.shotNoise = thermal_noise(d.leak_resistance(), *d.temperature, d.bandwidth, NoiseStream::Shot);
         }
         if (d.shot && d.tunnel && d.shotNoise) {
             const auto shape = tunnel_noise(d.fluctuations, interval * d.model.vg() / (2 * Constants::SIGMA));
-            d.noise->shape_noise(shape->cosine);
-            d.shotNoise->shape_noise(shape->sine);
+            d.noise->shape(shape->cosine);
+            d.shotNoise->shape(shape->sine);
         } else if (d.shot && d.tunnel) {
             d.noiseCurve = noise_curve(d.fluctuations);
         }
-        if (kinds.flicker && !d.icNoise && d.model.ic() != 0) { d.icNoise = Function::flicker_noise(d.model.kf() * (*d.temperature / 4.2), h_); }
+        if (kinds.flicker && !d.icNoise && d.model.ic() != 0) { d.icNoise = Function(flicker_noise(d.model.kf() * (*d.temperature / 4.2), h_)); }
     }
     void junction() {
         auto&                 d    = matrix_.components.add<JJ>();
@@ -544,7 +541,7 @@ double JJ::noise_current(double time) {
 
 void JJ::follow_voltage(double v) {
     const double base = Noise::determine_spectral_amplitude(leak_resistance(), *temperature);
-    noise->ampValuesRef().at(0)
+    noise->amplitude
         = base * std::sqrt(noiseCurve->at(v / model.vg()) * Noise::excess(Constants::EV * v / (2 * Constants::BOLTZMANN * *temperature)));
 }
 
@@ -573,9 +570,9 @@ bool JJ::update_value(double v) {
     }
     if (temperature) {
         double amplitude = Noise::determine_spectral_amplitude(resistance, *temperature);
-        if (shotNoise) { shotNoise->ampValuesRef().at(0) = amplitude; }
+        if (shotNoise) { shotNoise->amplitude = amplitude; }
         else if (shot) { amplitude *= std::sqrt(Noise::excess(Constants::EV * v / (2 * Constants::BOLTZMANN * *temperature))); }
-        noise->ampValuesRef().at(0) = amplitude;
+        noise->amplitude = amplitude;
     }
     const double before = std::exchange(stamp.values.back(), entry(conductance));
     return stamp.values.back() != before;

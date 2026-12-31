@@ -452,7 +452,7 @@ void function_deep_copy() {
     auto run = input();
     run.transSim.tstop(100e-12);
     josaic::engine::Function original;
-    original.parse_function("PNOISE(1 1 0 1p 100p 8)", run, std::nullopt);
+    original = josaic::engine::parse_function("PNOISE(1 1 0 1p 100p 8)", run, std::nullopt);
     josaic::engine::Function copied(original);
     josaic::engine::Function assigned;
     assigned = original;
@@ -464,11 +464,6 @@ void function_deep_copy() {
         if (std::abs(first - second) > 1e-12 * (1 + std::abs(first))) {
             throw std::runtime_error("Function copy does not preserve independent PNOISE state");
         }
-    }
-    josaic::engine::Function direct;
-    direct.ampValues({1.0, 2.0});
-    if (direct.ampValues().size() != 2 || direct.ampValues().at(1) != 2.0) {
-        throw std::runtime_error("Function amplitude setter changed semantics");
     }
 }
 

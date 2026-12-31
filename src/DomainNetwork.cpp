@@ -43,9 +43,10 @@ bool invert(int n, std::vector<real>& a) {
     return true;
 }
 
-void NoiseLines::add(const Function::NoiseLine& line, const std::vector<NoiseStage>& stages) {
-    from.push_back(line.from);
-    to.push_back(line.to);
+void NoiseLines::add(const WhiteNoise& source) {
+    const auto& stages = source.stages;
+    from.push_back(source.line.from);
+    to.push_back(source.line.to);
     const auto alike = [](const NoiseStage& a, const NoiseStage& b) { return a.alike(b); };
     const auto plain = static_cast<size_t>(std::find_if(stages.begin(), stages.end(), [](const NoiseStage& s) { return s.second_order(); }) - stages.begin());
     if (runs.empty() || !std::equal(stages.begin(), stages.end(), runs.back().stages.begin(), runs.back().stages.end(), alike)) {
@@ -195,15 +196,13 @@ class Reduction {
     int orientation(int branch, int p) const { return net.branches[branch].positive == p ? 1 : -1; }
 
     // A device draws its numbers even if they have no effect, because all devices share one sequence.
-    void add_numbers(NoiseLines& lines, const Function& f) {
-        const auto line = f.noise_line();
-        if (!line) { throw NotCovered{"unusual noise source"}; }
-        const NoiseClock clock{line->delay, line->begin, line->end, line->interval, line->scale};
+    void add_numbers(NoiseLines& lines, const WhiteNoise& f) {
+        const NoiseClock clock{f.line.delay, f.line.begin, f.line.end, f.line.interval, f.scale};
         if (net.first.from.empty()) { net.clock = clock; }
         else if (!(clock == net.clock)) { throw NotCovered{"noise sources with different clocks"}; }
-        lines.add(*line, f.stages());
+        lines.add(f);
     }
-    void add_noise(size_t device, const Function& f, double amplitude, int branch, double sign) {
+    void add_noise(size_t device, const WhiteNoise& f, double amplitude, int branch, double sign) {
         add_numbers(net.first, f);
         noiseOf[device] = static_cast<int>(net.noise.size());
         net.noise.push_back({amplitude, amplitude != 0 ? branch : -1, -sign});
@@ -217,7 +216,8 @@ class Reduction {
         for (const auto k : c.of<JJ>()) {
             const auto& d = c.get<JJ>(k);
             const auto& model = d.model;
-            const bool drifts = d.icNoise && d.icNoise->automatic_flicker();
+            const auto* drift = d.icNoise ? std::get_if<ColoredNoise>(&d.icNoise->waveform) : nullptr;
+            const bool drifts = drift && drift->stream == NoiseStream::Flicker;
             if ((d.icNoise && !drifts) || d.gate || model.tDep() || model.cpr_view().size() != 1) { throw NotCovered{"general junction model"}; }
             const int op = node(d.port.positive), on = node(d.port.negative);
             const bool fixed = root[op] == root[on]; // sources alone set its voltage; it still has a past
@@ -273,7 +273,7 @@ class Reduction {
                     if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model.vg())); }
                 }
             }
-            if (drifts) { u.drift = *d.icNoise; }
+            if (drifts) { u.drift = *drift; }
             net.unsteady.push_back(std::move(u));
         }
     }
@@ -351,8 +351,8 @@ class Reduction {
                 add_numbers(net.first, *f);
                 auto& loss = net.lineLoss[line];
                 loss.noise[1 - side] = static_cast<int>(net.noise.size());
-                loss.loud[1 - side] = f->ampValues()[0] * static_cast<double>((real(2) * h / 3) * (d.value / sigma));
-                net.noise.push_back({f->ampValues()[0], -1, 0});
+                loss.loud[1 - side] = f->amplitude * static_cast<double>((real(2) * h / 3) * (d.value / sigma));
+                net.noise.push_back({f->amplitude, -1, 0});
             }
         }
     }
@@ -429,7 +429,7 @@ class Reduction {
     void add_resistors() {
         for (const auto k : c.of<Resistor>()) {
             const auto& d = c.get<Resistor>(k);
-            const double loud = d.noise ? d.noise->ampValues()[0] : 0;
+            const double loud = d.noise ? d.noise->amplitude : 0;
             if (tied[k]) { if (d.noise) { add_noise(k, *d.noise, loud, -1, 1); } continue; }
             const int op = node(d.port.positive), on = node(d.port.negative), p = root[op], n = root[on];
             Place& w = place[k];

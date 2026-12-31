@@ -265,15 +265,3 @@ int64_t Misc::numDigits(int64_t number) {
     }
     return digits;
 }
-
-double Misc::grand() {
-    // double r, u1, u2, lt;
-    // double scale = 1.0 / 1024.0 / 1024.0 / 1024.0 / 2.0;
-    // u1 = (static_cast<double>(rand()) + 1) / (static_cast<double>(RAND_MAX) + 1);
-    // u2 = static_cast<double>(rand()) * 2 * Constants::PI /
-    //      static_cast<double>(RAND_MAX);
-    // lt = sqrt(-2.0 * log(u1));
-    // r = cos(u2) * lt;
-    // return r;
-    return Rng::normal01_noise();
-}

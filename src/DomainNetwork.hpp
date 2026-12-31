@@ -106,7 +106,7 @@ struct NoiseLines {
     // the one, then the other state.
     struct Run { size_t count; std::vector<NoiseStage> stages; std::vector<std::vector<double>> state; size_t plain; std::vector<double> shaped; };
     std::vector<Run> runs;
-    void add(const Function::NoiseLine& line, const std::vector<NoiseStage>& stages);
+    void add(const WhiteNoise& source);
 };
 // A junction whose noise depends on its phase, because it is shot noise or because the critical current drifts.
 struct Unsteady {
@@ -119,7 +119,7 @@ struct Unsteady {
     std::shared_ptr<const NoiseCurve> curve;     // tunnel junction: how its conductance then changes with the voltage
     double perPhase = 0;                         // that voltage, in units of the gap, per unit of phase in one BDF2 step
     double leak = 0;                             // conductance below the gap
-    std::optional<Function> drift;               // relative change of the critical current
+    std::optional<ColoredNoise> drift;              // relative change of the critical current
 };
 
 struct Network {

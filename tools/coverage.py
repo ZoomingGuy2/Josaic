@@ -160,7 +160,7 @@ def main():
         "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=source, text=True).strip()),
         "first_party_source_sha256": initial_digest, "tools": tools,
         "scope": ["src/*.cpp", "include/josaic/*.hpp"],
-        "exclusions": ["vendored solver sources", "vendored src/spline.h", "generated code", "test implementation"],
+        "exclusions": ["vendored solver sources", "generated code", "test implementation"],
         "limitations": ["LLVM measures compiled functions and branches; declarations, disabled preprocessor paths and uninstantiated templates do not acquire counters.",
                         "Files with no recorded mapping are listed with null coverage; they are not silently treated as covered."],
         "tests": tests, "mapping_diagnostics": mapping["status"],
@@ -169,7 +169,7 @@ def main():
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     text = ["# First-party C++ coverage", "", "Source: `" + summary["revision"] + "`.", "",
-            "Scope: all `src/*.cpp` and `include/josaic/*.hpp`; excluded dependencies, vendored spline, generated files and test implementation.",
+            "Scope: all `src/*.cpp` and `include/josaic/*.hpp`; excluded dependencies, generated files and test implementation.",
             "", "| Module | Lines | Functions | Branches |", "|---|---:|---:|---:|"]
     for item in modules:
         measured_summary = item["coverage"]

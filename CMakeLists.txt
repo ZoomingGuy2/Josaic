@@ -81,6 +81,7 @@ add_library(
   src/NumericChecks.cpp
   src/Errors.cpp
   src/Function.cpp
+  src/SourceParser.cpp
   src/InitialState.cpp
   src/Input.cpp
   src/LineLoss.cpp

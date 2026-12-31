@@ -10,7 +10,7 @@
 
 namespace josaic::engine {
 
-class Function;
+struct WhiteNoise;
 
 // Only numeric indices, coefficients and histories used during timestepping.
 // Names, parser objects, optional waveforms and general CPR models stay cold.
@@ -18,11 +18,11 @@ class Function;
 struct CompactResistor {
     int64_t   positive, negative, current;
     double    lastPhase = 0;
-    Function* noise     = nullptr;
+    WhiteNoise* noise   = nullptr;
 };
 
 struct CompactJunction {
-    struct Noise { Function* function = nullptr; std::array<double, 3> amplitudes{}; }; // by region
+    struct Noise { WhiteNoise* source = nullptr; std::array<double, 3> amplitudes{}; }; // by region
     struct Region { size_t index; bool changed; };                                     // changed: the stamp
 
     int64_t device = 0, positive = 0, negative = 0, variable = 0, current = 0;

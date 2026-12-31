@@ -112,7 +112,7 @@ python3 -B tools/check_coverage.py --summary artifacts/coverage/summary.json \
 ```
 
 Use a new build/output directory for each run. The report covers JoSIM source
-and headers; solver dependencies, the spline library, generated code and tests
+and headers; solver dependencies, generated code and tests
 are excluded. The second command checks the result against the project's
 coverage requirements.
 

@@ -252,7 +252,7 @@ class BlockRun {
         std::vector<size_t> perRow(n_);
         for (const auto& injection : block_.injections) { ++perRow[injection.row]; }
         std::vector<char> added(n_);
-        for (const auto& d : block_.junctions) { mark_noise(added, d.d.noise.function, d.d); }
+        for (const auto& d : block_.junctions) { mark_noise(added, d.d.noise.source, d.d); }
         for (const auto& d : block_.resistors) { mark_noise(added, d.noise, d); }
         for (const auto& injection : block_.injections) {
             const bool alone = perRow[injection.row] == 1 && !equations_.written[injection.row];
@@ -264,7 +264,7 @@ class BlockRun {
             if (added[row]) { cleared_.push_back(row); }
         }
     }
-    template <class Device> void mark_noise(std::vector<char>& added, const Function* noise, const Device& d) {
+    template <class Device> void mark_noise(std::vector<char>& added, const WhiteNoise* noise, const Device& d) {
         if (!noise) { return; }
         for (const auto node : {static_cast<size_t>(d.positive), static_cast<size_t>(d.negative)}) {
             if (node < n_) { added[node] = 1; equations_.written[node] = true; }
@@ -296,7 +296,7 @@ class BlockRun {
     void share_junction_phases() {
         std::map<std::pair<int64_t, int64_t>, const CompactJunction*> junctions;
         for (const auto& j : block_.junctions) {
-            if (!j.d.noise.function) { junctions.try_emplace({j.d.positive, j.d.negative}, &j.d); }
+            if (!j.d.noise.source) { junctions.try_emplace({j.d.positive, j.d.negative}, &j.d); }
         }
         std::vector<CompactResistor> own;
         for (const auto& d : block_.resistors) {
@@ -320,7 +320,7 @@ class BlockRun {
     bool quiet() const {
         return std::all_of(block_.sources.begin(), block_.sources.end(), [](const Function& f) { return f.zero_before_start(); })
             && std::all_of(block_.junctions.begin(), block_.junctions.end(), [](const auto& j) {
-                   return !j.d.noise.function && j.d.offset == 0.0 && (!j.d.variableResistance || j.d.lower > 0);
+                   return !j.d.noise.source && j.d.offset == 0.0 && (!j.d.variableResistance || j.d.lower > 0);
                })
             && std::none_of(block_.resistors.begin(), block_.resistors.end(), [](const auto& d) { return d.noise; });
     }
@@ -330,7 +330,7 @@ class BlockRun {
         for (const auto& [original, local] : block_.recorded) { sourceHistories_.emplace_back(&*results_.sourceCurrents[original], local); }
     }
 
-    blocks::Prepared stamp_junctions(const blocks::Step& s, Function::NoiseInterpolation& noise) {
+    blocks::Prepared stamp_junctions(const blocks::Step& s, NoiseTime& noise) {
         auto  outcome   = packets_.junctions(s);
         auto& junctions = block_.junctions;
         for (size_t k = 0; k < junctions.size() && outcome != blocks::Prepared::StepTooLarge; ++k) {
@@ -363,7 +363,7 @@ class BlockRun {
         for (const auto k : moving_) { sourceValues_[k] = block_.sources[k].value(time); }
         while (!moving_.empty() && time >= restsAt_[moving_.back()]) { moving_.pop_back(); }
 
-        Function::NoiseInterpolation noise{time};
+        NoiseTime noise{time};
         const blocks::Step s{x_.data(), rhs_.data(), equations_.matrix.nz.data(), sourceValues_.data(),
                              (1.0 / Constants::SIGMA) * ((2.0 * h_) / 3.0), (2.0 * h_) / (3.0 * Constants::SIGMA),
                              static_cast<double>(i) / static_cast<double>(samples_) > 0.01, equations_.condensed};
@@ -613,7 +613,7 @@ class Division {
         }
         // All noise comes from one stream of random numbers, in the order of the devices.
         noisy_ = std::any_of(devices.begin(), devices.end(), [](const Device& device) {
-            return std::visit(match{[](const JJ& d) { return d.noise.has_value(); }, [](const Resistor& d) { return d.noise.has_value(); }, [](const auto&) { return false; }}, device);
+            return std::visit(match{[](const JJ& d) { return bool(d.noise); }, [](const Resistor& d) { return bool(d.noise); }, [](const auto&) { return false; }}, device);
         });
         if (noisy_ && blocks.size() > 1) { return {}; }
         fill(blocks);

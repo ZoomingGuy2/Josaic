@@ -237,9 +237,9 @@ bool Simulation::compact_junctions(Matrix& mObj, double time, bool checkAdvance)
             mObj.update_coefficient(static_cast<size_t>(d.device), values.size() - 1, d.stamp);
             needsLU_ = true;
         }
-        if (d.noise.function) {
-            d.noise.function->ampValuesRef()[0] = d.noise.amplitudes[region.index];
-            const double noise = d.noise.function->value(time);
+        if (d.noise.source) {
+            d.noise.source->amplitude = d.noise.amplitudes[region.index];
+            const double noise = d.noise.source->value(time);
             b_[static_cast<size_t>(d.positive)] -= noise;
             b_[static_cast<size_t>(d.negative)] += noise;
         }

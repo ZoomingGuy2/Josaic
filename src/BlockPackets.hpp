@@ -273,7 +273,7 @@ class Packets {
     void take_all(std::vector<Junction>& junctions, std::vector<CompactResistor>& resistors, std::vector<Capacitor>& capacitors,
                   std::vector<VoltageSource>& voltages) {
         // Noise is drawn device by device.
-        if (std::none_of(junctions.begin(), junctions.end(), [](const Junction& j) { return j.d.noise.function; })) { take(junctions); }
+        if (std::none_of(junctions.begin(), junctions.end(), [](const Junction& j) { return j.d.noise.source; })) { take(junctions); }
         if (std::none_of(resistors.begin(), resistors.end(), [](const CompactResistor& r) { return r.noise; })) { take(resistors_, resistors); }
         take(capacitors_, capacitors);
         take(voltages_, voltages);

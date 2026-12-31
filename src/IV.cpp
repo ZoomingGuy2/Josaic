@@ -189,7 +189,7 @@ std::pair<double, double> IV::do_simulate(Input& ivInp, Matrix& ivMat) {
     const auto   variable = static_cast<size_t>(ivMat.components.nth<JJ>(0).variable);
     Simulation   ivSim(ivInp, ivMat);
     // Add the results to the stack
-    double       current  = ivMat.sourcegen.back().ampValues().back();
+    double       current  = ivMat.sourcegen.back().value(std::numeric_limits<double>::infinity());
     auto&        voltVect = ivSim.results.xVector.at(variable).value();
     const double averageStart = ivInp.transSim.prstart();
     if (!std::isfinite(averageStart) || averageStart < 0) {

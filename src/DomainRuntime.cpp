@@ -139,7 +139,7 @@ class Engine {
     struct Shot { double* data; int source, second; double leak; int group; };
     std::vector<Shot> shots;
     std::vector<int> shotOf;                                      // per noise source, or -1
-    struct Drift { double* data; Function f; };
+    struct Drift { double* data; ColoredNoise noise; };
     std::vector<Drift> drifts;                                    // of critical currents
     double driftBegin = 0, driftEnd = 0;
 
@@ -920,8 +920,8 @@ class Engine {
         if (drifts.empty() || time < 0) { return; }
         if (time >= driftEnd) {
             for (auto& d : drifts) {
-                d.f.value(time);
-                const auto line = *d.f.noise_line(); // all of them have the same clock
+                d.noise.value(time);
+                const auto& line = d.noise.line; // all of them have the same clock
                 d.data[4 * DriftLine] = line.from;
                 d.data[4 * DriftRise] = line.to - line.from;
                 driftBegin = line.begin;
