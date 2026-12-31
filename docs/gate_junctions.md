@@ -20,7 +20,7 @@ Josephson current is unchanged. It reaches zero at `|Vg| >= GWIDTH`. The gate
 does not alter the junction capacitance or resistive branches. This model is a
 linear suppression approximation, not a microscopic semiconductor junction model.
 
-Gate voltage is interpreted in volts in both analysis modes. In phase mode it
+Gate voltage is in volts. It
 is recovered from the node phase using the second-order backward difference.
 The solver evaluates gate control from the previous solved state, so fast gate
 transitions require a timestep convergence check.

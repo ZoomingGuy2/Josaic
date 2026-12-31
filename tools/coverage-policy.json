@@ -20,7 +20,7 @@
     "src/Function.cpp",
     "src/Model.cpp",
     "src/Noise.cpp",
-    "src/JJ.cpp",
+    "src/Devices.cpp",
     "src/Simulation.cpp",
     "src/RelevantTrace.cpp",
     "src/Output.cpp",
@@ -69,7 +69,7 @@
           "functions": 100,
           "branches": 94.73684210526315
         },
-        "src/JJ.cpp": {
+        "src/Devices.cpp": {
           "lines": 91.30434782608695,
           "functions": 100,
           "branches": 77.27272727272727
@@ -137,7 +137,7 @@
           "functions": 100,
           "branches": 94.74
         },
-        "src/JJ.cpp": {
+        "src/Devices.cpp": {
           "lines": 91.3,
           "functions": 100,
           "branches": 77.27

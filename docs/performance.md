@@ -140,9 +140,7 @@ Some circuits run with other methods. The section on the
 
 | Run | JoSIM 3.1.0 | Josaic | Faster |
 |---|---:|---:|---:|
-| JTL string in voltage mode (`-a 0`) | 6.20 s | 4.71 s | 1.3× |
-| 4-bit Kogge–Stone adder in voltage mode | 3.30 s | 2.49 s | 1.3× |
-| the same in phase mode with one `noise` source | 2.53 s | 1.49 s | 1.7× |
+| 4-bit Kogge–Stone adder with one `noise` source | 2.53 s | 1.49 s | 1.7× |
 | … with one controlled source | 2.52 s | 1.49 s | 1.7× |
 | … without `.print`, so that every signal is recorded | 13.8 s | 6.15 s | 2.2× |
 
@@ -220,7 +218,7 @@ linear inductors with any mutual coupling, resistors, capacitors, lossless lines
 independent sources and all kinds of automatic noise: thermal, quantum, shot and 1/f. It needs a 64-bit ARM CPU, or an x86-64 CPU with AVX2 and FMA, a timestep of
 at least 1 fs, and explicit traces. Builds with GCC on Windows do not contain it. Controlled or random sources, nonlinear
 inductors, capacitors with `IC=`, gate-controlled and temperature-dependent
-junctions, `ICNOISE=` and voltage mode use the solvers described below.
+junctions, and `ICNOISE=` use the solvers described below.
 So does a run in which more than 200 junctions are beyond their gap voltage at once. `-V 1` reports the number of domains, the share of them
 that was awake, or the reason why the solver was not used. `-b`/`--blocks` turns it
 off.
@@ -316,9 +314,9 @@ and affine-expression plans use flat sorted sparse storage.
 
 ## Memory
 
-In phase mode the CLI and library keep only the internal samples that the output file needs,
+The CLI and library keep only the internal samples that the output file needs,
 so a larger print interval reduces the memory of the run as well as the size of
-the file. All internal samples of the requested traces are kept in voltage mode, and by
+the file. All internal samples of the requested traces are kept by
 the general simulation path when the circuit has transmission lines.
 
 If `N` samples are kept, the double arrays need roughly

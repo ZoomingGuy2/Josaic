@@ -88,6 +88,21 @@ which uses the CLI. A project that includes Josaic with `add_subdirectory` gets 
 CTest runs the circuit examples, numerical comparisons, input/output tests and
 an application built against the installed library. Use `ctest --test-dir build/dev -N` to list the tests.
 
+## Rules for the code
+
+```bash
+python3 -B tools/lint.py
+```
+
+This needs clang and clang-tidy 18 or later, and also runs for every pull request. The rules are in `.clang-tidy`:
+
+- A function has at most 80 lines, 15 branches, 5 parameters and 5 levels of nesting.
+- A `switch` over an enumeration lists every case, without a `default`. A `std::visit` covers every alternative.
+- No C-style casts, `const_cast` or `reinterpret_cast`, no unused code, and no warnings with `-Wall -Wextra`.
+
+An exception has its rule and its reason next to it: `// NOLINTNEXTLINE(rule): reason`. They are for the innermost loops,
+where splitting a function would cost speed.
+
 For AddressSanitizer, UndefinedBehaviorSanitizer and leak detection:
 
 ```bash

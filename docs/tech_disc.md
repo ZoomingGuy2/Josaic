@@ -315,7 +315,7 @@ I_{C_{1}}
 
 With this expansion it is shown, the capacitor requires up to 4 previous time step values to compute the current step.
 
-Josaic has been adapted to allow phase analysis on any design that works with voltage analysis without requiring alterations to the netlist file. Since the voltage is simply the scaled time derivative of the phase the voltage can be calculated as a post process if the user requests it.
+Josaic uses this analysis for every netlist. Since the voltage is simply the scaled time derivative of the phase the voltage can be calculated as a post process if the user requests it.
 
 As noted in the [CLI Options](#cli-options) section, the default mode for simulation is now phase as of version 2.5. 
 

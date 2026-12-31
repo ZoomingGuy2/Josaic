@@ -4,6 +4,8 @@ In this section we will explore each of the available component stamps found in 
 
 This will serve as a continuation of what was shown in the [Technical Discussion](tech_disc.md) section for the Capacitor.
 
+Josaic solves for phases. Where a stamp in terms of voltages comes first below, it is a step towards the one in terms of phases that the simulator uses.
+
 ### Resistor
 
 <center><img src="../img/josim_resistor.svg" alt="Basic Resistor Element" style="width:400px;" /></center>
@@ -447,30 +449,6 @@ I_{\phi}
 \phi_{n}
 \end{bmatrix}
 ```
-
-
-When voltage mode is used for analysis, this device transforms into a voltage source with the following stamp:
-
-
-```math
-\begin{bmatrix}
-0 & 0 & 1 \\
-0 & 0 & -1 \\ 
-1 & -1 & 0	
-\end{bmatrix}
-\begin{bmatrix}
-V^{+} \\
-V^{-} \\ 
-I_{\phi}
-\end{bmatrix}
-=
-\begin{bmatrix}
-0\\
-0 \\ 
-\frac{\Phi_{0}}{2\pi}\frac{3}{2h}\left[\phi_{n}-\frac{4}{3}\phi_{n-1}+\frac{1}{3}\phi_{n-2}\right]
-\end{bmatrix}
-```
-
 
 
 ### Transmission Line

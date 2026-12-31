@@ -287,7 +287,6 @@ Josaic takes the same netlists as JoSIM 3.1.0. All circuits in the tables above 
 cannot. The following run with older methods, which were still 1.3 to 2.2 times faster than JoSIM in our tests:
 
 - netlists without `.print`, `.plot` or `.save`, because then every signal is recorded;
-- voltage mode (`-a 0`); phase mode is the default;
 - junctions with a gate, with a temperature-dependent critical current, with several harmonics in the
   current–phase relation or with `ICNOISE=`;
 - controlled sources, random sources such as `NOISE(…)`, nonlinear inductors and capacitors with `IC=`;

@@ -26,8 +26,8 @@ python3 -B tools/circuit_sweep.py \
 Values are finite SI numbers; times are seconds. The template can use the marker
 in a parameter or component expression. The helper replaces its occurrences in
 the main template and starts a fresh simulator process for each point.
-`--analysis voltage` selects voltage mode. The default is phase mode, as in the
-simulator itself.
+Without a `.print` line, `--analysis voltage` records the voltages of the nodes
+instead of their phases, like `-a 0` of the simulator.
 
 The output directory must be new. It contains a summary `sweep.csv`, a JSON
 report, and each point's effective netlist, log and raw traces. Effective seeds,

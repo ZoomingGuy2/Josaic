@@ -265,7 +265,6 @@ procedure. No inductor `IC=` option is provided. A
 [nonlinear LC example](https://github.com/ZoomingGuy2/Josaic/blob/master/test/comp/nonlinear_inductor.cir)
 starts with capacitor energy and zero inductor current.
 
-Voltage mode applies BDF2 to total flux linkage. Phase mode solves the
-corresponding flux/phase constraint. Both use bounded Newton correction for
-the nonlinear inductor equations; see [numerical methods](numerics.md#nonlinear-inductors).
+The solver uses the constraint between flux and phase, with a bounded Newton
+correction for the nonlinear inductor equations; see [numerical methods](numerics.md#nonlinear-inductors).
 The request is tracked in JoSIM's issue [#88](https://github.com/JoeyDelp/JoSIM/issues/88).

@@ -268,7 +268,7 @@ Pass a `josaic::Options` object to `circuit.run(options)` to change these defaul
 | Field | Default | Use |
 |---|---|---|
 | `solver` | `josaic::Solver::Fast` | Try the [domain solver](performance.md#domain-solver) with automatic fallback. Choose `Blocks` for `-b` or `Reference` for `-r`. |
-| `analysis` | `josaic::Analysis::Phase` | Choose `josaic::Analysis::Voltage` for voltage mode. |
+| `analysis` | `josaic::Analysis::Phase` | What a netlist without a `.print` line records: the phases of the nodes, or with `josaic::Analysis::Voltage` their voltages. |
 | `threads` | `1` | Set the maximum number of threads for one run. |
 | `exactDelays` | `false` | Set to `true` for fractional transmission-line delays, as with `-A`. |
 | `seed` | Unset | Override the netlist seed. With neither seed supplied, Josaic chooses one. |

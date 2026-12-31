@@ -32,7 +32,7 @@ very end of the line writes `output.csv`. The result can never replace the netli
 |---|---|
 | `-A`, `--accuracy` | Uses the exact delays of [transmission lines](guide_lines.md) instead of rounding them to whole timesteps |
 | `-j N`, `--threads N` | N threads share the work of the simulation. The results are the same. This helps long simulations of large circuits; where several threads are not faster, only one works. The default is 1. For many runs, [several simulations at a time](guide_python.md) are better. In version 1.0.0 it works only together with `-b` |
-| `-a 0`, `--analysis 0` | Calculates with voltages instead of phases. The default, `-a 1`, calculates with phases: it is faster, and the results are the same within the error of the timestep |
+| `-a 0`, `--analysis 0` | Without a `.print` line, records the voltages of the nodes instead of their phases. The calculation is the same with `-a 1`, the default |
 
 ## To check a result
 
