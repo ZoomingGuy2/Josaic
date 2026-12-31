@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <utility>
 #include <vector>
 namespace josaic::engine::detail {
@@ -12,9 +13,15 @@ class NodalReduction;
 // Single-threaded, diagonally scaled, simplicial sparse LDL^T. Eligibility and
 // finite positive pivots are checked; callers retain a general KLU fallback.
 class SymmetricSolve {
-    std::vector<int64_t> permutation_, offsets_, indices_;
+    using Rows=std::vector<std::map<size_t,double>>;
+    struct Structure {
+        std::vector<int64_t> permutation, offsets, indices;
+        std::vector<size_t> inverse;
+        std::vector<std::vector<std::pair<size_t,size_t>>> predecessors;
+        bool reordered=false; // by separators
+    };
+    Structure structure_;
     std::vector<double> lower_, diagonal_, scale_, work_;
-    std::vector<std::vector<std::pair<size_t,size_t>>> predecessors_;
     struct LaneTerm {
         std::array<int32_t,4> indices;
         std::array<double,4> coefficients;
@@ -39,7 +46,16 @@ class SymmetricSolve {
     template<bool forward> void run_sweep(const SweepPlan&);
     void solve_scalar();
     bool factor_ordered(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,
-                        const std::vector<double>& values,bool trySeparators,bool& reordered);
+                        const std::vector<double>& values,bool trySeparators);
+    bool scale(const Rows& matrix);
+    bool find_structure(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,bool trySeparators);
+    bool analyze(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,bool trySeparators);
+    bool eliminate(const Rows& matrix);
+    size_t sweep_width(size_t row,bool forward) const;
+    std::pair<int32_t,double> sweep_term(size_t row,size_t j,bool forward) const;
+    std::vector<std::vector<int32_t>> sweep_levels(bool forward) const;
+    bool make_plan(SweepPlan& plan,bool forward) const;
+    void place_plan(SweepPlan& plan,bool sortLanes) const;
   public:
     bool factor(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,
                 const std::vector<double>& values);

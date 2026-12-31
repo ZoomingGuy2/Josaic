@@ -113,50 +113,63 @@ std::vector<double> solve_weights(const Samples& d, const std::vector<complex>& 
     return least_squares(A, b, 2 * m, columns);
 }
 
-// Zeros of 1 + sum of c (functions(s) - functions(0)), by the method of Aberth. Empty if that does not converge.
-std::vector<complex> zeros_of(const std::vector<complex>& poles, const double* c) {
-    std::vector<complex> all, weight;
+// 1 + sum of weight (1 / (s - pole) - 1 / -pole), with the conjugate poles written out.
+struct Rational {
+    std::vector<complex> poles, weight;
     double constant = 1;
-    for (const auto p : poles) {
-        if (p.imag() == 0) { all.push_back(p); weight.push_back(*c++); }
-        else { all.push_back(p); all.push_back(std::conj(p)); weight.push_back({c[0], c[1]}); weight.push_back({c[0], -c[1]}); c += 2; }
+
+    Rational(const std::vector<complex>& half, const double* c) {
+        for (const auto p : half) {
+            if (p.imag() == 0) { poles.push_back(p); weight.push_back(*c++); }
+            else { poles.push_back(p); poles.push_back(std::conj(p)); weight.push_back({c[0], c[1]}); weight.push_back({c[0], -c[1]}); c += 2; }
+        }
+        for (size_t k = 0; k < poles.size(); ++k) { constant += (weight[k] / poles[k]).real(); }
     }
-    const size_t n = all.size();
-    for (size_t k = 0; k < n; ++k) { constant += (weight[k] / all[k]).real(); }
-    if (std::fabs(constant) < 1e-10) { return {}; }
+    // The step from the k-th estimate towards a zero, by the method of Aberth.
+    complex step(const std::vector<complex>& z, size_t k) const {
+        const auto apart = [&](complex other) { const complex r = z[k] - other; return r == 0.0 ? complex(1e-14 * (1 + std::abs(other))) : r; };
+        complex value = constant, slope = 0, sum = 0;
+        for (size_t j = 0; j < z.size(); ++j) {
+            const complex r = apart(poles[j]);
+            value += weight[j] / r;
+            slope -= weight[j] / (r * r);
+            sum += 1.0 / r;
+            if (j != k) { sum -= 1.0 / apart(z[j]); }
+        }
+        return value / (slope + value * sum);
+    }
+};
+// One of each conjugate pair, moved to the left where needed. Empty if the zeros don't pair up.
+std::vector<complex> stable_half(const std::vector<complex>& z) {
+    std::vector<complex> kept;
+    size_t count = 0;
+    for (const auto x : z) {
+        if (std::fabs(x.imag()) < 1e-8 * std::abs(x)) { kept.push_back(x.real()); ++count; }
+        else if (x.imag() > 0) { kept.push_back(x); count += 2; }
+    }
+    if (count != z.size()) { return {}; }
+    for (auto& x : kept) { x = {std::min(-std::fabs(x.real()), -1e-7), x.imag()}; }
+    std::sort(kept.begin(), kept.end(), [](complex a, complex b) { return std::pair(a.imag(), a.real()) < std::pair(b.imag(), b.real()); });
+    return kept;
+}
+// Zeros of 1 + sum of c (functions(s) - functions(0)). Empty if the search does not converge.
+std::vector<complex> zeros_of(const std::vector<complex>& half, const double* c) {
+    const Rational f(half, c);
+    const size_t n = f.poles.size();
+    if (std::fabs(f.constant) < 1e-10) { return {}; }
     std::vector<complex> z(n);
-    for (size_t k = 0; k < n; ++k) { z[k] = all[k] * complex(1.02, 0.013 * static_cast<double>(k % 3 + 1)) + weight[k] * -1e-3 / constant; }
+    for (size_t k = 0; k < n; ++k) { z[k] = f.poles[k] * complex(1.02, 0.013 * static_cast<double>(k % 3 + 1)) + f.weight[k] * -1e-3 / f.constant; }
     std::vector<char> done(n, 0);
     for (int round = 0; round < 200; ++round) {
         bool all_done = true;
         for (size_t k = 0; k < n; ++k) {
             if (done[k]) { continue; }
-            complex value = constant, slope = 0, sum = 0;
-            for (size_t j = 0; j < n; ++j) {
-                complex r = z[k] - all[j];
-                if (r == 0.0) { r = 1e-14 * (1 + std::abs(all[j])); }
-                value += weight[j] / r;
-                slope -= weight[j] / (r * r);
-                sum += 1.0 / r;
-                if (j != k) { complex q = z[k] - z[j]; if (q == 0.0) { q = 1e-14 * (1 + std::abs(z[j])); } sum -= 1.0 / q; }
-            }
-            const complex step = value / (slope + value * sum);
+            const complex step = f.step(z, k);
             if (!std::isfinite(step.real()) || !std::isfinite(step.imag())) { return {}; }
             z[k] -= step;
             if (std::abs(step) < 1e-11 * std::abs(z[k])) { done[k] = 1; } else { all_done = false; }
         }
-        if (all_done) {
-            std::vector<complex> kept;
-            size_t count = 0;
-            for (const auto x : z) {
-                if (std::fabs(x.imag()) < 1e-8 * std::abs(x)) { kept.push_back(x.real()); ++count; }
-                else if (x.imag() > 0) { kept.push_back(x); count += 2; }
-            }
-            if (count != n) { return {}; }
-            for (auto& x : kept) { if (x.real() > 0) { x = {-x.real(), x.imag()}; } if (x.real() > -1e-7) { x = {-1e-7, x.imag()}; } }
-            std::sort(kept.begin(), kept.end(), [](complex a, complex b) { return std::pair(a.imag(), a.real()) < std::pair(b.imag(), b.real()); });
-            return kept;
-        }
+        if (all_done) { return stable_half(z); }
     }
     return {};
 }
@@ -356,6 +369,123 @@ complex LineFilter::response(double phase) const {
     return sum * std::polar(1.0, -phase * static_cast<double>(steps));
 }
 
+namespace {
+double pulse_weight(double f) { return 1 / (1 + std::pow(f / 9e11, 4)); } // little of an SFQ pulse is above that
+
+// Fits what a line of a certain length does to a wave.
+class LineFitter {
+    const LinePropagation& q;
+    double                 step;
+    Samples                d;
+    std::vector<complex>   bare;
+    double                 top = 1, fastest = 0; // the band that a line passes on, in Hz; how much earlier than its delay the fastest part arrives, as a share of the delay
+
+    void band(double length) {
+        top = 1e9;
+        fastest = 0;
+        for (double f = 1e8; f < 2.5e12; f *= 1.05) {
+            const complex x = q(f);
+            if (pulse_weight(f) * std::exp(2 * pi * f * 1e-12 * length * x.imag()) > 0.02) { top = f; fastest = std::max(fastest, 1 - x.real()); }
+        }
+        d.f = frequencies(q.gap(), top);
+        d.s.clear(); d.weight.clear(); bare.clear();
+        for (const double f : d.f) { d.s.push_back({0, 2 * pi * f * 1e-12}); d.weight.push_back(pulse_weight(f)); bare.push_back(q(f)); }
+    }
+    void sample(double length, double ahead) {
+        d.H.resize(d.f.size());
+        for (size_t i = 0; i < d.f.size(); ++i) { d.H[i] = std::exp(-d.s[i] * length * (bare[i] - (1 - ahead))); }
+    }
+    std::vector<complex> first_poles(int n) const {
+        const int real = n >= 10 ? 4 : 2, pairs = (n - real) / 2;
+        const double edge = 2 * pi * top * 1e-12;
+        std::vector<complex> start;
+        for (int k = 0; k < real; ++k) { start.push_back(-edge * 0.005 * std::pow(100.0, k / (real - 1.0))); }
+        for (int k = 1; k <= pairs; ++k) { start.push_back(edge * k / pairs * complex(-0.1, 1)); }
+        return start;
+    }
+    // A narrow resonance can hide between two samples.
+    double hidden_error(const LineFit& fit, double length, double ahead) const {
+        double hidden = 0;
+        for (const auto p : fit.poles) {
+            const double f = p.imag() / (2 * pi) * 1e12;
+            if (f < d.f.front() || f > d.f.back()) { continue; }
+            hidden = std::max(hidden, pulse_weight(f) * std::abs(fit(f) - std::exp(-complex(0, p.imag()) * length * (q(f) - (1 - ahead)))));
+        }
+        return hidden;
+    }
+
+  public:
+    LineFitter(const LinePropagation& propagation, double timestep) : q(propagation), step(timestep) {}
+    double highest() const { return top; }
+
+    // The filter starts before the main part of the wave arrives, because its front is not infinitely steep and some
+    // frequencies are faster than others. At least two steps must be left.
+    double room(double length) const { return std::max(0.0, 1 - 2.01 * step / length); }
+    Prepared prepare(double length, double limit) {
+        band(length);
+        std::vector<double> tries{0};
+        for (const double x : {1.0, 1.7, 3.0}) {
+            const double a = std::min({fastest + x / (top * 1e-12 * length), 0.25, limit});
+            if (a > tries.back() * 1.05 + 1e-12) { tries.push_back(a); }
+        }
+        Prepared best;
+        double least = std::numeric_limits<double>::infinity();
+        for (int n = 4; n <= mostTerms && !(least < tolerance); n += n < 16 ? 2 : 4) {
+            for (const double ahead : tries) {
+                sample(length, ahead);
+                const LineFit fit = vector_fit(d, first_poles(n), 6);
+                double narrowest;
+                const double score = std::max({fit.error, hidden_error(fit, length, ahead), excess(fit, narrowest) > 1e-6 ? tolerance * 1.5 : 0.0});
+                if (score < least) { least = score; best = {fit.poles, ahead}; }
+            }
+        }
+        return best;
+    }
+    LineFit fit(const Prepared& p, double length) {
+        band(length);
+        sample(length, p.ahead);
+        LineFit fit = with_poles(d, p.poles);
+        fit.delay = length * (1 - p.ahead);
+        double narrowest;
+        if (excess(fit, narrowest) > 0) {
+            if (std::fabs(fit.direct) > 1 && !std::isfinite(narrowest)) { narrowest = 100; }
+            add_lowpass(fit, -std::min(narrowest * 0.98, 1e6));
+        }
+        if (fit.delay < 2 * step) { fit.delay = 2 * step; }
+        return fit;
+    }
+};
+
+// What the line absorbs it also emits. The filter needs the size of 1 - |H|^2 and the phase that makes it causal, which
+// follows from the size: phase(w) = 1/pi * integral of (A(v) - A(w)) / sinh(ln v - ln w) over ln v, A = ln |F|.
+LineFit noise_fit(const LineFit& wave, double top) {
+    const auto size = [&](double f) { return 0.5 * std::log(std::max(1 - std::norm(wave(f)), 1e-12)); };
+    constexpr int n = 1400;
+    const double from = std::log(1e6), width = std::log(1e10) / n;
+    std::vector<double> A(n);
+    for (int k = 0; k < n; ++k) { A[k] = size(std::exp(from + (k + 0.5) * width)); }
+    std::vector<double> where;
+    for (int k = 0; k < 40; ++k) { where.push_back(1e8 * std::pow(3e4, k / 39.0)); }
+    for (int k = 1; k < 40; ++k) { where.push_back(top * (0.5 + 0.03 * k)); }
+    Samples e;
+    e.start = 0;
+    for (const double wanted : where) {
+        const int middle = static_cast<int>((std::log(wanted) - from) / width);
+        const double u = from + middle * width, f = std::exp(u), here = size(f);
+        double phase = 0;
+        for (int j = 0; j < n; ++j) { phase += (A[j] - here) / std::sinh(from + (j + 0.5) * width - u); }
+        e.f.push_back(f);
+        e.s.push_back(complex(0, 2 * pi * f * 1e-12));
+        e.H.push_back(std::polar(std::exp(here), phase * width / pi));
+        e.weight.push_back(1 / (0.02 + std::exp(here)) / (1 + std::pow(f / 1.5e12, 2)));
+    }
+    std::vector<complex> start;
+    for (int k = 0; k < 4; ++k) { start.push_back(-2 * pi * 1e-4 * std::pow(10.0, k)); }
+    for (const double x : {0.5, 0.85, 1.0, 1.2}) { start.push_back(2 * pi * top * 1e-12 * x * complex(-0.1, 1)); }
+    return vector_fit(e, start, 8);
+}
+} // namespace
+
 std::shared_ptr<const LineLoss> line_loss(const LineModel& model, double delay, double h, bool withNoise) {
     static std::mutex guard;
     static std::map<std::vector<double>, std::shared_ptr<const LinePropagation>> known;
@@ -369,121 +499,28 @@ std::shared_ptr<const LineLoss> line_loss(const LineModel& model, double delay, 
     // The model is immutable. Only lookup and publication need the cache lock.
     auto& entry = known[key];
     if (!entry) { entry = std::make_shared<const LinePropagation>(model); }
-    const auto q = entry;
+    const auto propagation = entry;
 
-    const double TD = delay * 1e12, step = h * 1e12;
-    const auto weight = [](double f) { return 1 / (1 + std::pow(f / 9e11, 4)); }; // little of an SFQ pulse is above that
-    Samples d;
-    std::vector<complex> bare;
-    double top = 1, fastest = 0; // the band that a line passes on, in Hz; how much earlier than TD its fastest part arrives, as a share of TD
-    const auto band = [&](double length) {
-        top = 1e9;
-        fastest = 0;
-        for (double f = 1e8; f < 2.5e12; f *= 1.05) {
-            const complex x = (*q)(f);
-            if (weight(f) * std::exp(2 * pi * f * 1e-12 * length * x.imag()) > 0.02) { top = f; fastest = std::max(fastest, 1 - x.real()); }
-        }
-        d.f = frequencies(q->gap(), top);
-        d.s.clear(); d.weight.clear(); bare.clear();
-        for (const double f : d.f) { d.s.push_back({0, 2 * pi * f * 1e-12}); d.weight.push_back(weight(f)); bare.push_back((*q)(f)); }
-    };
-    const auto sample = [&](double length, double ahead) { d.H.resize(d.f.size()); for (size_t i = 0; i < d.f.size(); ++i) { d.H[i] = std::exp(-d.s[i] * length * (bare[i] - (1 - ahead))); } };
-    // The filter starts before the main part of the wave arrives, because its front is not infinitely steep and some
-    // frequencies are faster than others. At least two steps must be left.
-    const auto room = [&](double length) { return std::max(0.0, 1 - 2.01 * step / length); };
-    const auto prepare = [&](double length, double limit) {
-        band(length);
-        Prepared best;
-        double least = std::numeric_limits<double>::infinity();
-        std::vector<double> tries{0};
-        for (const double x : {1.0, 1.7, 3.0}) {
-            const double a = std::min({fastest + x / (top * 1e-12 * length), 0.25, limit});
-            if (a > tries.back() * 1.05 + 1e-12) { tries.push_back(a); }
-        }
-        for (int n = 4; n <= mostTerms; n += n < 16 ? 2 : 4) {
-            for (const double ahead : tries) {
-                sample(length, ahead);
-                const int real = n >= 10 ? 4 : 2, pairs = (n - real) / 2;
-                const double edge = 2 * pi * top * 1e-12;
-                std::vector<complex> start;
-                for (int k = 0; k < real; ++k) { start.push_back(-edge * 0.005 * std::pow(100.0, k / (real - 1.0))); }
-                for (int k = 1; k <= pairs; ++k) { start.push_back(edge * k / pairs * complex(-0.1, 1)); }
-                const LineFit fit = vector_fit(d, start, 6);
-                double narrowest;
-                // A narrow resonance can hide between two samples.
-                double hidden = 0;
-                for (const auto p : fit.poles) {
-                    const double f = p.imag() / (2 * pi) * 1e12;
-                    if (f < d.f.front() || f > d.f.back()) { continue; }
-                    hidden = std::max(hidden, weight(f) * std::abs(fit(f) - std::exp(-complex(0, p.imag()) * length * ((*q)(f) - (1 - ahead)))));
-                }
-                const double score = std::max({fit.error, hidden, excess(fit, narrowest) > 1e-6 ? tolerance * 1.5 : 0.0});
-                if (score < least) { least = score; best = {fit.poles, ahead}; }
-            }
-            if (least < tolerance) { break; }
-        }
-        return best;
-    };
-    const auto fit_length = [&](const Prepared& p) {
-        band(TD);
-        sample(TD, p.ahead);
-        LineFit fit = with_poles(d, p.poles);
-        fit.delay = TD * (1 - p.ahead);
-        double narrowest;
-        if (excess(fit, narrowest) > 0) {
-            if (std::fabs(fit.direct) > 1 && !std::isfinite(narrowest)) { narrowest = 100; }
-            add_lowpass(fit, -std::min(narrowest * 0.98, 1e6));
-        }
-        return fit;
-    };
+    const double length = delay * 1e12;
+    LineFitter fitter(*propagation, h * 1e12);
     // Lines of similar length share the poles.
-    const double bucket = std::round(std::log(TD) / std::log(1.1));
-    const double typical = std::pow(1.1, bucket);
+    const double bucket = std::round(std::log(length) / std::log(1.1));
     auto at = key;
     at.push_back(bucket);
     auto it = prepared.find(at);
     if (it == prepared.end()) {
         lock.unlock();
-        auto poles = prepare(typical, 1);
+        auto poles = fitter.prepare(std::pow(1.1, bucket), 1);
         lock.lock();
         it = prepared.emplace(at, std::move(poles)).first;
     }
     Prepared use = it->second;
     lock.unlock();
-    if (use.ahead > room(TD)) { use = prepare(TD, room(TD)); }
+    if (use.ahead > fitter.room(length)) { use = fitter.prepare(length, fitter.room(length)); }
     auto loss = std::make_shared<LineLoss>();
-    loss->fit = fit_length(use);
-    if (loss->fit.delay < 2 * step) { loss->fit.delay = 2 * step; }
+    loss->fit = fitter.fit(use, length);
     loss->wave = LineFilter(loss->fit, h, 1);
-    if (withNoise) {
-        // What the line absorbs it also emits. The filter needs the size of 1 - |H|^2 and the phase that makes it causal, which
-        // follows from the size: phase(w) = 1/pi * integral of (A(v) - A(w)) / sinh(ln v - ln w) over ln v, A = ln |F|.
-        const auto size = [&](double f) { return 0.5 * std::log(std::max(1 - std::norm(loss->fit(f)), 1e-12)); };
-        constexpr int n = 1400;
-        const double from = std::log(1e6), width = std::log(1e10) / n;
-        std::vector<double> A(n);
-        for (int k = 0; k < n; ++k) { A[k] = size(std::exp(from + (k + 0.5) * width)); }
-        Samples e;
-        e.start = 0;
-        std::vector<double> where;
-        for (int k = 0; k < 40; ++k) { where.push_back(1e8 * std::pow(3e4, k / 39.0)); }
-        for (int k = 1; k < 40; ++k) { where.push_back(top * (0.5 + 0.03 * k)); }
-        for (const double wanted : where) {
-            const int middle = static_cast<int>((std::log(wanted) - from) / width);
-            const double u = from + middle * width, f = std::exp(u), here = size(f);
-            double phase = 0;
-            for (int j = 0; j < n; ++j) { phase += (A[j] - here) / std::sinh(from + (j + 0.5) * width - u); }
-            e.f.push_back(f);
-            e.s.push_back(complex(0, 2 * pi * f * 1e-12));
-            e.H.push_back(std::polar(std::exp(here), phase * width / pi));
-            e.weight.push_back(1 / (0.02 + std::exp(here)) / (1 + std::pow(f / 1.5e12, 2)));
-        }
-        std::vector<complex> start;
-        for (int k = 0; k < 4; ++k) { start.push_back(-2 * pi * 1e-4 * std::pow(10.0, k)); }
-        for (const double x : {0.5, 0.85, 1.0, 1.2}) { start.push_back(2 * pi * top * 1e-12 * x * complex(-0.1, 1)); }
-        LineFit fit = vector_fit(e, start, 8);
-        loss->noise = LineFilter(fit, h, 0);
-    }
+    if (withNoise) { loss->noise = LineFilter(noise_fit(loss->fit, fitter.highest()), h, 0); }
     lock.lock();
     if (results.size() > 100000) { results.clear(); }
     return results.emplace(full, std::move(loss)).first->second;

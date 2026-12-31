@@ -11,6 +11,7 @@ class Matrix;
 // Exact elimination of grounded linear-inductor trees whose only electrical
 // injections are independent current sources. The original matrix stays intact.
 class DrivenInductors {
+    class Builder;
     struct Node {
         int64_t node, branch, parent;
         double sign;

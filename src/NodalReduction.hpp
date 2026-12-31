@@ -7,9 +7,13 @@
 #include <cstdint>
 #include <vector>
 namespace josaic::engine::detail {
+enum class Unknown : uint8_t {
+    Node,ResistorCurrent,JunctionCurrent,JunctionVoltage,InductorCurrent,SourceCurrent,CapacitorCurrent,LineCurrent
+};
 // Compiled scalar Schur eliminations. Row swaps apply only to equations/RHS;
 // reconstruction always returns the original unknown numbering.
 class NodalReduction {
+    class Builder;
     struct Term { size_t index; double value; };
     struct Operation {
         size_t pivot, other, incomingBegin, incomingEnd, outgoingBegin, outgoingEnd;
@@ -54,25 +58,28 @@ class NodalReduction {
     std::array<std::vector<size_t>,shortRowMax_+2> rowsByWidth_;
     template<size_t width> void project_short(const double* input);
     std::vector<Term> forward_,reconstructB_,reconstructX_;
-    std::vector<Formula> formulas_,observed_;
+    std::vector<Formula> observed_;
     std::vector<double> input_;
-    bool active_ = false;
     double reconstructionGain_ = 1;
     size_t algebraicNodes_ = 0;
   public:
     std::vector<int64_t> rp, ci;
     std::vector<double> nz, rhs;
-    bool active() const { return active_; }
     size_t size() const { return retained_.size(); }
     size_t algebraicNodes() const { return algebraicNodes_; }
-    // kinds: 0=node, 1=R current, 2=JJ current, 3=JJ voltage,
-    // 4=linear-L current, 5=independent V/phase-source current,
-    // 6=capacitor current, 7=transmission-line port current.
-    bool build(const std::vector<int64_t>& rows,const std::vector<int64_t>& columns,
-               const std::vector<double>& values,const std::vector<uint8_t>& kinds,
-               std::vector<bool> needed = {},const std::vector<bool>& rhsWritten = {},
-               bool removeAlgebraicNodes = false,const std::vector<size_t>& rhsAliases = {},
-               bool reduceCoupledInductors = true);
+    // Row-compressed, and what is known about it.
+    struct Problem {
+        const std::vector<int64_t>& rows;
+        const std::vector<int64_t>& columns;
+        const std::vector<double>&  values;
+        const std::vector<Unknown>& kinds;
+        std::vector<bool>           needed{};  // unknowns that a step reads, by default all
+        std::vector<bool>           written{}; // rows of the right-hand side that can differ from positive zero
+        std::vector<size_t>         aliases{}; // for each row, one with the same right-hand side
+        bool                        removeAlgebraicNodes=false;
+    };
+    // False where the whole system has to be solved instead.
+    bool build(const Problem& problem);
     void project(std::vector<double>& full);
     void expand(std::vector<double>& full,bool reconstructAll=true) const;
     void project_from(const std::vector<double>& input);

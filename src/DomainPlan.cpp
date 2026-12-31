@@ -256,106 +256,161 @@ int find_set(Plan& plan, const std::array<int, 4>& set) {
     known.push_back(set);
     return static_cast<int>(known.size()) - 1;
 }
-// Arrange the branches of a domain in rows.
-Layout arrange(Plan& plan, const Domain& d, bool stack, bool keep) {
+// What a branch of each kind stores: constants besides a and b, states without and with a and b, and how many of the
+// states are past phases that repeat when nothing moves. Junctions and capacitors keep a ring of past phases instead.
+struct Storage { int constants, state, folded, past; };
+constexpr Storage storage[memberKinds] = {{3, 4, 5, 0}, {3, 4, 5, 0}, {1, 1, 2, 1}, {2, 2, 5, 2}, {2, 2, 5, 2}, {3, 4, 5, 0}, {3, 4, 5, 0}, {3, 2, 5, 2}, {3, 2, 5, 2}, {3, 3, 4, 3}};
+
+// Arranges the branches of a domain in rows.
+class Arranger {
     using Packet = std::array<int, 4>;
-    Layout l;
-    const int lanes = stack ? 1 : 4;
-    l.R = stack ? d.n : packets(d.n);
-    if (l.R > maxRows) { throw NotCovered{"domain too large"}; }
-    l.place.resize(d.members.size());
-    std::vector<std::array<std::vector<Packet>, memberKinds>> rows(l.R); // the n-th branch of each kind at the pairs of a row
-    std::vector<std::array<int, memberKinds>> used(d.n);
-    for (auto& u : used) { u.fill(0); }
-    for (size_t j = 0; j < d.members.size(); ++j) {
-        const Member& m = d.members[j];
-        auto& v = rows[m.pair / lanes][m.kind];
-        const size_t nth = used[m.pair][m.kind]++;
-        if (v.size() <= nth) { v.push_back({-1, -1, -1, -1}); }
-        if (stack) { v[nth].fill(static_cast<int>(j)); } else { v[nth][m.pair % lanes] = static_cast<int>(j); }
+    static constexpr double never = std::numeric_limits<double>::infinity();
+    Plan&         plan;
+    const Domain& d;
+    bool          stack, keep;
+    Layout        l;
+    double        least = never;
+    std::vector<std::array<std::vector<Packet>, memberKinds>> rows; // the n-th branch of each kind at the pairs of a row
+    std::vector<std::array<bool, memberKinds>> begun;
+
+    // The branches of one kind in one row, and what holds for the whole row.
+    struct Part { int kind, row; Packet who; bool folded, driven, extra; };
+
+    template <class Value> void put(std::vector<double>& to, const Packet& who, double none, Value value) {
+        for (const int j : who) { to.push_back(j < 0 ? none : value(d.members[j])); }
     }
-    constexpr double never = std::numeric_limits<double>::infinity();
-    double least = never;
-    const auto place = [&](int r, const std::vector<int>& which, size_t nth, bool extra) {
-        unsigned kind = extra ? Extra : 0u;
-        bool folded = extra || keep, drive = false;
-        for (const int k : which) { kind |= rowFlag[k]; for (const int j : rows[r][k][nth]) { if (j >= 0) { const Member& m = d.members[j]; folded = folded || m.a != 1 || m.b != 0; drive = drive || m.driven; } } }
-        if (!which.empty() && folded) { kind |= Folded; }
-        if (drive) { kind |= Driven; }
+    void collect() {
+        const int lanes = stack ? 1 : 4;
+        std::vector<std::array<int, memberKinds>> used(d.n);
+        for (size_t j = 0; j < d.members.size(); ++j) {
+            const Member& m = d.members[j];
+            auto& v = rows[m.pair / lanes][m.kind];
+            const size_t nth = used[m.pair][m.kind]++;
+            if (v.size() <= nth) { v.push_back({-1, -1, -1, -1}); }
+            if (stack) { v[nth].fill(static_cast<int>(j)); } else { v[nth][m.pair % lanes] = static_cast<int>(j); }
+        }
+    }
+    int tunnel_set(const Packet& who) {
+        std::array<int, 4> set;
+        for (int lane = 0; lane < 4; ++lane) { set[lane] = who[lane] < 0 ? -1 : d.members[who[lane]].tunnel; }
+        const int other = *std::max_element(set.begin(), set.end()); // a lane without a junction takes any table, so that sets repeat
+        for (int& t : set) { if (t < 0) { t = other; } }
+        return find_set(plan, set);
+    }
+    // The states of the sums over the past of a tunnel junction.
+    int junction_constants(const Part& p) {
+        put(l.coef, p.who, 0, [](const Member& m) { return m.critical; });
+        if (p.kind == OffsetJunction) { put(l.coef, p.who, 0, [](const Member& m) { return m.offset; }); }
+        int sums = 0;
+        if (p.kind == TunnelJunction) {
+            const int memory = tunnel_set(p.who);
+            l.coef.insert(l.coef.end(), 4, static_cast<double>(memory));
+            sums = plan.size_of(plan.tunnelSets[memory]).state();
+        }
+        // The exact test finds the predicted phases of a row in one block per version of the row, so only two junctions of a version fit.
+        const int version = p.kind == OffsetJunction ? 2 : (p.kind == TunnelJunction ? 3 : 0) + p.extra;
+        const auto lead = static_cast<uint16_t>(maxRows * version + p.row);
+        if (std::any_of(l.checks.begin(), l.checks.end(), [&](const Check& c) { return c.lead == lead; })) { throw NotCovered{"several junctions in parallel"}; }
+        l.checks.push_back({static_cast<uint16_t>(l.state), lead});
+        put(l.limits, p.who, never, [](const Member& m) { return m.advance; });
+        put(l.limits, p.who, never, [](const Member& m) { return m.subgap; });
+        return sums;
+    }
+    void place_part(const Part& p) {
+        const Storage& size = storage[p.kind];
+        const int coefAt = static_cast<int>(l.coef.size() / 4), stateAt = l.state;
+        if (p.folded) {
+            put(l.coef, p.who, 0, [](const Member& m) { return m.a; });
+            put(l.coef, p.who, 0, [](const Member& m) { return m.b; });
+        }
+        for (int w = 0; w < size.constants; ++w) { put(l.coef, p.who, 0, [&](const Member& m) { return m.k[w]; }); }
+        if (p.kind == LineSection) {
+            put(l.coef, p.who, 0, [](const Member& m) { return m.gain; });
+            put(l.coef, p.who, 0, [](const Member& m) { return m.decay; });
+        }
+        const int sums = is_junction(p.kind) ? junction_constants(p) : 0;
+        if (!size.past) { l.rings.push_back(l.state); }
+        for (int w = 0; w < size.past; ++w) { l.past.push_back(l.state + w); }
+        l.between = l.between || is_between(p.kind);
+        l.state += p.folded ? size.folded : size.state;
+        for (int w = TunnelSize::fixed; w < sums; ++w) { l.past.push_back(l.state + w); } // what else is stored there follows from the past phases
+        l.state += sums;
+        const int driveAt = p.driven && p.kind != PlainCapacitor ? l.state : -1;
+        if (driveAt >= 0) { l.state += 2; }
+        if (is_near(p.kind)) { l.near.push_back({static_cast<uint16_t>(p.row), static_cast<uint16_t>(stateAt), static_cast<uint16_t>(coefAt), static_cast<uint16_t>(l.ports), static_cast<uint16_t>(p.folded)}); }
+        for (int lane = 0; lane < 4; ++lane) {
+            if (p.who[lane] < 0) { continue; }
+            const Member& m = d.members[p.who[lane]];
+            l.place[p.who[lane]] = {p.row, stack ? -1 : lane, stateAt, driveAt, is_line(p.kind) ? l.ports : -1, p.folded};
+            // |predicted voltage| as a phase is at most sqrt(10/9) times the square root of the motion
+            if (is_junction(p.kind)) { least = std::min({least, m.advance, m.subgap / 1.0541}); }
+        }
+        l.ports += is_line(p.kind);
+    }
+    void start_row(int r, unsigned kind) {
         const int index = row_kind_index(kind);
         if (index < 0) { throw NotCovered{"combination of branches"}; }
         if (!l.runs.empty() && l.runs.back().kind == index && l.runs.back().row + l.runs.back().rows == r && l.runs.back().rows < 250) { ++l.runs.back().rows; }
         else { l.runs.push_back({static_cast<uint8_t>(index), 1, static_cast<uint16_t>(r), static_cast<uint16_t>(l.coef.size() / 4), static_cast<uint16_t>(l.state)}); }
+    }
+    // The nth branches of these kinds.
+    void place(int r, const std::vector<int>& which, size_t nth, bool extra) {
+        unsigned kind = extra ? Extra : 0u;
+        bool folded = extra || keep, driven = false;
         for (const int k : which) {
-            const Packet who = rows[r][k][nth];
-            const auto put = [&](std::vector<double>& to, double none, auto value) { for (const int j : who) { to.push_back(j < 0 ? none : value(d.members[j])); } };
-            const int coefAt = static_cast<int>(l.coef.size() / 4), stateAt = l.state;
-            const bool ring = is_junction(k) || k == PlainCapacitor;
-            int memory = -1;
-            if (folded) { put(l.coef, 0, [](const Member& m) { return m.a; }); put(l.coef, 0, [](const Member& m) { return m.b; }); }
-            for (int w = 0; w < (ring || k == LineSection || is_between(k) ? 3 : k == PlainResistor ? 1 : 2); ++w) { put(l.coef, 0, [&](const Member& m) { return m.k[w]; }); }
-            if (k == LineSection) { put(l.coef, 0, [](const Member& m) { return m.gain; }); put(l.coef, 0, [](const Member& m) { return m.decay; }); }
-            if (is_junction(k)) {
-                put(l.coef, 0, [](const Member& m) { return m.critical; });
-                if (k == OffsetJunction) { put(l.coef, 0, [](const Member& m) { return m.offset; }); }
-                if (k == TunnelJunction) {
-                    std::array<int, 4> set;
-                    for (int lane = 0; lane < 4; ++lane) { set[lane] = who[lane] < 0 ? -1 : d.members[who[lane]].tunnel; }
-                    const int other = *std::max_element(set.begin(), set.end()); // a lane without a junction takes any table, so that sets repeat
-                    for (int& t : set) { if (t < 0) { t = other; } }
-                    memory = find_set(plan, set);
-                    l.coef.insert(l.coef.end(), 4, static_cast<double>(memory));
-                }
-                // The exact test finds the predicted phases of a row in one block per version of the row, so only two junctions of a version fit.
-                const auto lead = static_cast<uint16_t>(maxRows * (k == OffsetJunction ? 2 : k == TunnelJunction ? (extra ? 4 : 3) : extra ? 1 : 0) + r);
-                if (std::any_of(l.checks.begin(), l.checks.end(), [&](const Check& c) { return c.lead == lead; })) { throw NotCovered{"several junctions in parallel"}; }
-                l.checks.push_back({static_cast<uint16_t>(stateAt), lead});
-                put(l.limits, never, [](const Member& m) { return m.advance; });
-                put(l.limits, never, [](const Member& m) { return m.subgap; });
+            kind |= rowFlag[k];
+            for (const int j : rows[r][k][nth]) {
+                if (j < 0) { continue; }
+                const Member& m = d.members[j];
+                folded = folded || m.a != 1 || m.b != 0;
+                driven = driven || m.driven;
             }
-            if (!ring) { l.past.push_back(l.state); if (is_line(k) || k == LineSection) { l.past.push_back(l.state + 1); } if (k == LineSection) { l.past.push_back(l.state + 2); } }
-            l.between = l.between || is_between(k);
-            if (ring) { l.rings.push_back(l.state); l.state += folded ? 5 : 4; } else { l.state += k == PlainResistor ? (folded ? 2 : 1) : k == LineSection ? (folded ? 4 : 3) : (folded ? 5 : 2); }
-            if (k == TunnelJunction) { // the sums over the past; what else is stored there follows from the past phases
-                for (int w = TunnelSize::fixed; w < plan.size_of(plan.tunnelSets[memory]).state(); ++w) { l.past.push_back(l.state + w); }
-                l.state += plan.size_of(plan.tunnelSets[memory]).state();
-            }
-            const int driveAt = drive && k != PlainCapacitor ? l.state : -1;
-            if (driveAt >= 0) { l.state += 2; }
-            if (is_near(k)) { l.near.push_back({static_cast<uint16_t>(r), static_cast<uint16_t>(stateAt), static_cast<uint16_t>(coefAt), static_cast<uint16_t>(l.ports), static_cast<uint16_t>(folded)}); }
-            for (int lane = 0; lane < 4; ++lane) {
-                if (who[lane] < 0) { continue; }
-                const Member& m = d.members[who[lane]];
-                l.place[who[lane]] = {r, stack ? -1 : lane, stateAt, driveAt, is_line(k) ? l.ports : -1, folded};
-                // |predicted voltage| as a phase is at most sqrt(10/9) times the square root of the motion
-                if (is_junction(k)) { least = std::min({least, m.advance, m.subgap / 1.0541}); }
-            }
-            l.ports += is_line(k);
         }
+        start_row(r, kind | (!which.empty() && folded ? Folded : 0u) | (driven ? Driven : 0u));
+        for (const int k : which) { place_part({k, r, rows[r][k][nth], folded, driven, extra}); }
         if (l.state > 65000 || l.coef.size() / 4 > 65000) { throw NotCovered{"domain too large"}; }
-    };
-    std::vector<std::array<char, memberKinds>> begun(l.R);
-    for (int r = 0; r < l.R; ++r) {
-        begun[r].fill(0);
+    }
+    // What a single pass over a row computes. Both kinds of junction in a row: the plain ones are added later.
+    std::vector<int> first_kinds(int r) const {
         std::vector<int> which;
         for (const int k : {TunnelJunction, PlainJunction, PlainCapacitor, PlainResistor}) {
-            if (!rows[r][k].empty() && !(k == PlainJunction && !which.empty())) { which.push_back(k); } // both kinds of junction in a row: the plain ones are added later
+            if (!rows[r][k].empty() && !(k == PlainJunction && !which.empty())) { which.push_back(k); }
         }
-        if (which.empty()) { for (const int k : {FarLine, ShortLine, FarBetween, ShortBetween, LineSection}) { if (which.empty() && !rows[r][k].empty()) { which.push_back(k); } } }
-        place(r, which, 0, false);
-        for (const int k : which) { begun[r][k] = 1; }
+        for (const int k : {FarLine, ShortLine, FarBetween, ShortBetween, LineSection}) {
+            if (which.empty() && !rows[r][k].empty()) { which.push_back(k); }
+        }
+        return which;
     }
-    for (int k = 0; k < memberKinds; ++k) {
-        bool more = true;
-        for (size_t nth = 0; more; ++nth) {
-            more = false;
-            for (int r = 0; r < l.R; ++r) { const size_t have = rows[r][k].size(); more = more || have > nth + 1; if (have > nth && nth >= static_cast<size_t>(begun[r][k])) { place(r, {k}, nth, true); } }
+    void place_rest(int k) {
+        size_t most = 0;
+        for (const auto& row : rows) { most = std::max(most, row[k].size()); }
+        for (size_t nth = 0; nth < most; ++nth) {
+            for (int r = 0; r < l.R; ++r) {
+                if (rows[r][k].size() > nth && (nth || !begun[r][k])) { place(r, {k}, nth, true); }
+            }
         }
     }
-    l.runs.push_back({});
-    l.alarm = least * least;
-    return l;
-}
+
+  public:
+    Arranger(Plan& p, const Domain& domain, bool stacked, bool keepCurrents) : plan(p), d(domain), stack(stacked), keep(keepCurrents) {}
+    Layout run() {
+        l.R = stack ? d.n : packets(d.n);
+        if (l.R > maxRows) { throw NotCovered{"domain too large"}; }
+        l.place.resize(d.members.size());
+        rows.resize(l.R);
+        begun.resize(l.R);
+        collect();
+        for (int r = 0; r < l.R; ++r) {
+            const auto which = first_kinds(r);
+            place(r, which, 0, false);
+            for (const int k : which) { begun[r][k] = true; }
+        }
+        for (int k = 0; k < memberKinds; ++k) { place_rest(k); }
+        l.runs.push_back({});
+        l.alarm = least * least;
+        return std::move(l);
+    }
+};
 double price(const Domain& d, const Layout& l) {
     static constexpr RowKinds kinds = row_kinds();
     double c = 40 + 0.6 * (d.n * l.R + 2 * d.s * l.R);
@@ -365,7 +420,7 @@ double price(const Domain& d, const Layout& l) {
 const Layout& layout_of(Plan& plan, const std::array<int, 3>& key) {
     const auto it = plan.layouts.find(key);
     if (it != plan.layouts.end()) { return it->second; }
-    auto layout = arrange(plan, *plan.domains[key[0]], key[1], key[2]);
+    auto layout = Arranger(plan, *plan.domains[key[0]], key[1], key[2]).run();
     return plan.layouts.emplace(key, std::move(layout)).first->second;
 }
 
@@ -823,7 +878,7 @@ struct DivisionChoice { DivisionKey key; double weight; };
 } // namespace
 
 // The exact numbers in the pair stamps and the branch coefficients used by
-// arrange(). Source values do not enter this key. Tunnels bypass the cache.
+// Arranger. Source values do not enter this key. Tunnels bypass the cache.
 struct PlanCache {
     DivisionKey key;
     std::vector<real> matrix;

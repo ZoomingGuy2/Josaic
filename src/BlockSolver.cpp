@@ -36,8 +36,7 @@ using namespace josaic::engine;
 
 namespace {
 
-// What an unknown is, as NodalReduction wants to know it.
-enum Kind : uint8_t { Node, ResistorCurrent, JunctionCurrent, JunctionVoltage, InductorCurrent, SourceCurrentKind, CapacitorCurrent, LineCurrent };
+using detail::Unknown;
 
 struct SparseMatrix {
     std::vector<int64_t> rp{0}, ci;
@@ -63,7 +62,7 @@ template <class Rows, class Scale> bool solved(const Rows& m, const std::vector<
 class Equations {
   public:
     SparseMatrix         matrix;
-    std::vector<uint8_t> kinds;
+    std::vector<Unknown> kinds;
     std::vector<bool>    needed, written; // unknowns that a step reads, and rows of the right-hand side that it writes
     std::vector<std::pair<size_t, size_t>> equal; // rows whose right-hand sides are the same: the second one is not written
     bool                 linesWithinStep = false;
@@ -138,7 +137,7 @@ class Equations {
     std::vector<double>         unmodified_;
 
     bool reduce(bool algebraicNodes) {
-        const bool reduced = eligible_ && reduction_.build(matrix.rp, matrix.ci, matrix.nz, kinds, needed, written, algebraicNodes, aliases_);
+        const bool reduced = eligible_ && reduction_.build({matrix.rp, matrix.ci, matrix.nz, kinds, needed, written, aliases_, algebraicNodes});
         dimension = reduced ? reduction_.size() : kinds.size();
         return reduced;
     }
@@ -182,7 +181,7 @@ class Equations {
         // neighboring phases/currents; its own tiny terms alone
         // are not a meaningful error scale.
         std::array<double, 3> largest{};
-        const auto unit = [&](size_t k) -> double& { return largest[kinds[k] == Node ? 0 : kinds[k] == JunctionVoltage ? 1 : 2]; };
+        const auto unit = [&](size_t k) -> double& { return largest[kinds[k] == Unknown::Node ? 0 : kinds[k] == Unknown::JunctionVoltage ? 1 : 2]; };
         for (size_t k = 0; k < kinds.size(); ++k) { unit(k) = std::max(unit(k), std::abs(x[k])); }
         if (solved(matrix, x, rhs, unit)) { return true; }
         solve_everything();
@@ -490,18 +489,18 @@ class Division {
     size_t local(int64_t unknown) const { return static_cast<size_t>(local_[static_cast<size_t>(reduced_[static_cast<size_t>(unknown)])]); }
     int64_t row(int64_t unknown) const { return static_cast<int64_t>(local(unknown)); }
     int64_t node(const int_o& unknown, const Block& block) const { return unknown ? row(*unknown) : static_cast<int64_t>(block.original.size()); }
-    static void place(Block& block, int64_t row, Kind kind) { block.equations.kinds[static_cast<size_t>(row)] = kind; }
+    static void place(Block& block, int64_t row, Unknown kind) { block.equations.kinds[static_cast<size_t>(row)] = kind; }
 
     void add(Block& block, Resistor& d) const {
         block.resistors.push_back({node(d.port.positive, block), node(d.port.negative, block), row(d.current), 0.0, d.noise.get()});
-        place(block, row(d.current), ResistorCurrent);
+        place(block, row(d.current), Unknown::ResistorCurrent);
     }
     void add(Block& block, const Inductor& d) const {
-        if (reduced_[static_cast<size_t>(d.current)] >= 0) { place(block, row(d.current), InductorCurrent); }
+        if (reduced_[static_cast<size_t>(d.current)] >= 0) { place(block, row(d.current), Unknown::InductorCurrent); }
     }
     void add(Block& block, const Capacitor& d) const {
         block.capacitors.push_back({node(d.port.positive, block), node(d.port.negative, block), row(d.current)});
-        place(block, row(d.current), CapacitorCurrent);
+        place(block, row(d.current), Unknown::CapacitorCurrent);
     }
     void add(Block& block, JJ& d) const {
         blocks::Junction j;
@@ -511,22 +510,22 @@ class Division {
         j.d.variable = row(d.variable);
         j.d.current  = row(d.current);
         block.junctions.push_back(j);
-        place(block, j.d.current, JunctionCurrent);
-        place(block, j.d.variable, JunctionVoltage);
+        place(block, j.d.current, Unknown::JunctionCurrent);
+        place(block, j.d.variable, Unknown::JunctionVoltage);
     }
     void add(Block& block, const VoltageSource& d) const {
         block.voltages.push_back({row(d.current), block.add_source(matrix_, d.source)});
-        place(block, row(d.current), SourceCurrentKind);
+        place(block, row(d.current), Unknown::SourceCurrent);
     }
     void add(Block& block, const PhaseSource& d) const {
         block.phases.push_back({row(d.current), block.add_source(matrix_, d.source)});
-        place(block, row(d.current), SourceCurrentKind);
+        place(block, row(d.current), Unknown::SourceCurrent);
     }
     void add(Block& block, const TransmissionLine& d) const {
         const auto delay = d.fractional ? static_cast<int64_t>(std::ceil(d.exactSteps)) : d.steps;
         auto&      group = block.lines.try_emplace(delay, delay, samples_).first->second;
         const auto end   = [&](int64_t current, const Port& port) {
-            place(block, row(current), LineCurrent);
+            place(block, row(current), Unknown::LineCurrent);
             return blocks::Lines::End{row(current), node(port.positive, block), node(port.negative, block)};
         };
         group.lines.push_back({{end(d.current, d.port), end(d.current2, d.port2)}, d.exactSteps, d.fractional});
@@ -626,7 +625,7 @@ class Division {
 
   private:
     void fill(std::deque<Block>& blocks) {
-        for (auto& block : blocks) { block.equations.kinds.assign(block.original.size(), Node); }
+        for (auto& block : blocks) { block.equations.kinds.assign(block.original.size(), Unknown::Node); }
         for (auto& device : matrix_.components.devices) {
             std::visit([&](auto& d) {
                 const auto equation = reduced_[static_cast<size_t>(d.current)];

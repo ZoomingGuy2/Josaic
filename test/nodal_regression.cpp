@@ -38,6 +38,11 @@ void residual(const Matrix& a,const std::vector<double>& b,const std::vector<dou
         require(std::isfinite(error) && std::abs(error)<1e-11*scale+1e-14,"Original matrix row was not preserved");
     }
 }
+std::vector<Unknown> unknowns(std::vector<int> kinds) {
+    std::vector<Unknown> result;
+    for(int kind:kinds) { result.push_back(static_cast<Unknown>(kind)); }
+    return result;
+}
 void algebra() {
     for(double sign:{-1.0,1.0}) {
         for(bool prescribed:{false,true}) {
@@ -49,8 +54,8 @@ void algebra() {
             rows[4]={{0,1},{1,-1},{4,-.2}};
             rows[5]={{1,1},{5,-4}};
             if(prescribed) {rows[6]={{0,sign}};}
-            Matrix a(rows);std::vector<uint8_t> kinds{0,0,1,2,3,4};if(prescribed) {kinds.push_back(5);}
-            NodalReduction plan;require(plan.build(a.rp,a.ci,a.nz,kinds),"Schur plan rejected valid circuit");
+            Matrix a(rows);auto kinds=unknowns({0,0,1,2,3,4});if(prescribed) {kinds.push_back(Unknown::SourceCurrent);}
+            NodalReduction plan;require(plan.build({a.rp,a.ci,a.nz,kinds}),"Schur plan rejected valid circuit");
             require(plan.size()==(prescribed?1u:2u),"Wrong reduced size");
             SymmetricSolve symmetric;require(symmetric.factor(plan.rp,plan.ci,plan.nz),"Nodal SPD matrix rejected");
             symmetric.pack_projection(plan);
@@ -67,7 +72,7 @@ void algebra() {
             // Only requested/consumed variables are reconstructed, including
             // transitive voltage dependencies. All-trace mode reconstructs all.
             std::vector<bool> needed(rows.size());needed[0]=needed[4]=true;
-            require(plan.build(a.rp,a.ci,a.nz,kinds,needed),"Selective plan rejected");
+            require(plan.build({a.rp,a.ci,a.nz,kinds,needed}),"Selective plan rejected");
             std::vector<double> b(rows.size(),.3);const auto expected=reference(a,b);auto actual=b;
             plan.project(actual);symmetric.solve(plan.rhs);plan.expand(actual,false);
             close(actual[0],expected[0]);close(actual[4],expected[4]);
@@ -75,16 +80,16 @@ void algebra() {
     }
     // Fully prescribed systems are handled analytically, including source reaction current.
     Matrix known({{{1,1},{2,1}},{{0,1},{1,-2}},{{0,1}}});
-    NodalReduction plan;require(plan.build(known.rp,known.ci,known.nz,{0,1,5}),"Prescribed system rejected");
+    NodalReduction plan;require(plan.build({known.rp,known.ci,known.nz,unknowns({0,1,5})}),"Prescribed system rejected");
     require(plan.size()==0,"Expected zero-dimensional solve");std::vector<double> b{.2,.4,.6},actual=b;
     plan.project(actual);plan.expand(actual);residual(known,b,actual);
     // Extreme hidden currents must still overflow visibly when unobserved.
     Matrix extreme({{{1,1}},{{0,1},{1,-1e-13}}});
-    require(plan.build(extreme.rp,extreme.ci,extreme.nz,{0,1},{true,false}),"Extreme plan rejected unexpectedly");
+    require(plan.build({extreme.rp,extreme.ci,extreme.nz,unknowns({0,1}),{true,false}}),"Extreme plan rejected unexpectedly");
     std::vector<double> hidden{0,0};plan.project(hidden);plan.rhs[0]=1e300;plan.expand(hidden,false);
     require(!std::isfinite(hidden[1]),"Selective reconstruction hid an overflowing current");
     Matrix coupled({{{2,1}},{{3,1}},{{0,1},{2,-3},{3,.2}},{{1,1},{2,.2},{3,-4}}});
-    require(plan.build(coupled.rp,coupled.ci,coupled.nz,{0,0,4,4}),"Coupled inductor reduction rejected");
+    require(plan.build({coupled.rp,coupled.ci,coupled.nz,unknowns({0,0,4,4})}),"Coupled inductor reduction rejected");
     require(plan.size()==2,"Coupled inductor currents were retained");
     SymmetricSolve coupledFactor;
     require(coupledFactor.factor(plan.rp,plan.ci,plan.nz),"Coupled pivots did not preserve symmetry");
@@ -92,19 +97,15 @@ void algebra() {
     actual=coupledRhs;plan.project(actual);coupledFactor.solve(plan.rhs);plan.expand(actual);
     residual(coupled,coupledRhs,actual);
     Matrix groundedShort({{{1,1}},{{0,1}}});
-    require(plan.build(groundedShort.rp,groundedShort.ci,groundedShort.nz,{0,1}),"Grounded short rejected");
+    require(plan.build({groundedShort.rp,groundedShort.ci,groundedShort.nz,unknowns({0,1})}),"Grounded short rejected");
     const std::vector<double> shortRhs{.6,.4};
     actual=shortRhs;plan.project(actual);plan.expand(actual);residual(groundedShort,shortRhs,actual);
     Matrix floatingShort({{{0,2},{2,1}},{{1,2},{2,-1}},{{0,1},{1,-1}}});
-    require(!plan.build(floatingShort.rp,floatingShort.ci,floatingShort.nz,{0,0,1}),"Floating short accepted");
-    NodalReduction blocked;
-    require(!blocked.build(coupled.rp,coupled.ci,coupled.nz,{0,0,4,4},
-        std::vector<bool>{},std::vector<bool>{},false,std::vector<size_t>{},false),
-        "Coupled reduction opt-in was bypassed");
+    require(!plan.build({floatingShort.rp,floatingShort.ci,floatingShort.nz,unknowns({0,0,1})}),"Floating short accepted");
     // Unobserved nodes may be eliminated outright. Live low-degree nodes
     // removed from the solve still have to be reconstructed at each step.
     Matrix path({{{0,4},{1,-2}},{{0,-2},{1,5},{2,-1}},{{1,-1},{2,2},{3,-.25}},{{2,-.25},{3,1.5}}});
-    require(plan.build(path.rp,path.ci,path.nz,{0,0,0,0},{true,false,true,true},{},true),
+    require(plan.build({path.rp,path.ci,path.nz,unknowns({0,0,0,0}),{true,false,true,true},{},{},true}),
             "Algebraic node reduction rejected a valid path");
     require(plan.algebraicNodes()>1 && plan.size()<3,"Low-degree live phases were not eliminated");
     const std::vector<double> rhs{0.3,-0.1,0.7,0.2};
