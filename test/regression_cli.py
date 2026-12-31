@@ -609,6 +609,34 @@ class CliRegression(unittest.TestCase):
                         for value in map(float, row[1:]):
                             self.assertAlmostEqual(value, expected, delta=2e-6 * expected)
 
+    def test_instance_replaces_device_values(self):
+        new = {"R1": "3", "C1": "2p", "L1": "7p", "K1": "0.3", "E1": "3", "G1": "0.2", "T1": "4p", "B1": "0.5", "B2": "50u"}
+        old = {"R1": "2", "C1": "1p", "L1": "5p", "K1": "0.1", "E1": "2", "G1": "0.1", "T1": "2p", "B1": "1", "B2": "100u"}
+
+        def simulate(values, instance=""):
+            result, rows = self.run_deck(
+                ".model jj jj(rtype=1,vg=2.8m,cap=0.07p,r0=160,rn=16,icrit=0.1m)\n.subckt CELL A B\n"
+                "R1 A 0 {R1}\nC1 A 0 {C1}\nL1 A M {L1}\nL2 M 0 5p\nK1 L1 L2 {K1}\nE1 E 0 A 0 {E1}\nR2 E 0 1\nG1 G 0 A 0 {G1}\n"
+                "R3 G 0 1\nT1 A 0 B 0 TD={T1} Z0=2\nR4 B 0 2\nB1 B 0 jj AREA={B1}\nB2 B 0 jj IC={B2}\n.ends\n".format(**values)
+                + f"I1 0 1 pwl(0 0 5p 200u)\nX1 CELL 1 2 {instance}\n.tran 0.1p 60p 0 1p\n"
+                ".print V(1) V(2) V(E|X1) V(G|X1) P(B1|X1) P(B2|X1) I(L1|X1)\n.end\n")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return rows
+
+        self.assertEqual(simulate(old, " ".join("=".join(item) for item in new.items())), simulate(new))
+        self.assertNotEqual(simulate(old), simulate(new))
+
+    def test_unknown_model_parameter_warns(self):
+        for model, use in (("jj(rtype=1, flavor=3)", "B1 1 0 m"), ("ptl(flavor=3)", "T1 1 0 2 0 m Z0=5 TD=2p")):
+            result, _ = self.run_deck(f"I1 0 1 1u\nR1 1 0 5\n{use}\n.model m {model}\n.tran 0.1p 5p\n.print V(1)\n.end\n")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("FLAVOR", result.stdout + result.stderr)
+
+    def test_missing_subcircuit(self):
+        result, _ = self.run_deck("V1 1 0 DC 1\nX1 NOWHERE 1 0\n.tran 1p 5p\n.print V(1)\n.end\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("subcircuit", result.stdout + result.stderr)
+
     def test_nested_parameter_scopes_and_independent_instances(self):
         deck = (".param RES=7\n.param EXTRA=1\n"
                 "X1 A 0 OUTER RES={RES+3}\nX2 OUTER B 0 RES=20\n"
