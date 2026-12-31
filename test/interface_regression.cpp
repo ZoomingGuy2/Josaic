@@ -94,6 +94,236 @@ void results() {
     check(josaic::Circuit::from_text(all).run(voltage).find("V(OUT)") != nullptr, "Nodes are missing");
 }
 
+void trials() {
+    auto circuit = josaic::Circuit::from_text(divider);
+    circuit.set_parameter("v", 2e-3);
+    const auto baseline = circuit.run();
+    const auto changed = circuit.run_with({{"V", 3e-3}});
+    check(std::abs(changed["V(OUT)"].values().back() - 2.25e-3) < 1e-12, "Dependent parameter was stale");
+    const auto both = circuit.run_with({{"v", 1e-3}, {"rest", 0.25e-3}, {"V", 4e-3}});
+    check(std::abs(both["V(OUT)"].values().back() - 2e-3) < 1e-12, "Multiple overrides or precedence failed");
+    must_throw<josaic::NetlistError>([&] { circuit.run_with({{"v", 1e-3}, {"missing", 0}}); }, "no .param missing");
+    must_throw<josaic::NetlistError>([&] { circuit.run_with({{"v", std::nan("")}}); }, "finite");
+    check(circuit.run_with({})["V(OUT)"].values() == baseline["V(OUT)"].values(), "Trial changed the circuit");
+
+    const auto nested = josaic::Circuit::from_text(R"(* Parameter passed to a child
+.param load=1
+.subckt cell a b params: resistance=1
+R1 a b {resistance}
+.ends
+V1 in 0 pwl(0 0 5p 1m)
+X1 in out cell resistance={load}
+R2 out 0 1
+.tran 0.25p 50p
+.print v(out)
+)");
+    for (double load : {3., 1., 4.}) {
+        const auto result = nested.run_with({{"load", load}});
+        check(std::abs(result["V(OUT)"].values().back() - 1e-3 / (1 + load)) < 1e-12, "Stale instance parameter");
+    }
+}
+
+void populations() {
+    using namespace josaic;
+    auto circuit = Circuit::from_text(divider);
+    must_throw<NetlistError>([&] { PopulationEvaluator e(circuit, {}, 1); }, "parameter");
+    must_throw<NetlistError>([&] { PopulationEvaluator e(circuit, {"v"}, 0); }, "worker");
+    must_throw<NetlistError>([&] { PopulationEvaluator e(circuit, {"rest", "REST"}, 1); }, "Duplicate");
+    must_throw<NetlistError>([&] { PopulationEvaluator e(circuit, {"missing"}, 1); }, "no .param");
+    must_throw<NetlistError>([&] { PopulationEvaluator e(circuit, {"v"}, 1, {"bad"}); }, "probe");
+
+    PopulationEvaluator pool(circuit, {"v", "REST"}, 4, {"v(out)", "V(OUT)"});
+    const auto score = [](const Trial& trial) {
+        const auto result = trial.run();
+        check(result.traces().size() == 1, "Unrequested population output");
+        return trial.row + result["V(OUT)"].values().back();
+    };
+    must_throw<NetlistError>([&] { pool.evaluate({1}, score); }, "row");
+    must_throw<NetlistError>([&] { pool.evaluate({1, 2}, score, {}, {0, 1}); }, "seed");
+    must_throw<NetlistError>([&] { pool.evaluate({1, 2}, {}); }, "objective");
+    check(pool.evaluate({}, score).empty(), "Empty population");
+    must_throw<NetlistError>([&] { pool.evaluate(nullptr, 2, score); }, "Missing");
+    const double raw[] = {1e-3, 0.25e-3};
+    check(pool.evaluate(raw, 2, score)[0].score == circuit.run_with({{"rest", 0.25e-3}})["V(OUT)"].values().back(), "Contiguous buffer");
+    const std::vector<double> x{1e-3, 0.25e-3, 2e-3, 0.5e-3, 3e-3, 0.75e-3};
+    const auto fail = [&](const Trial& trial) {
+        if (trial.row == 1) { throw Error("bad objective"); }
+        return score(trial);
+    };
+    must_throw<Error>([&] { pool.evaluate(x, fail); }, "bad objective");
+    must_throw<Error>([&] {
+        pool.evaluate(x, [&](const Trial&) { pool.evaluate(x, score); return 1.; });
+    }, "active population");
+    const auto bad = pool.evaluate({1e-3, 0.25e-3, 1e-3, std::nan(""), 2e-3, 0.5e-3},
+        [](const Trial& trial) { return trial.row == 2 ? std::nan("") : 0.; });
+    check(bad[0].valid() && !bad[1].valid() && !bad[2].valid() && std::isnan(bad[1].score), "Bad rows must stay local");
+    for (int generation = 0; generation < 10; ++generation) {
+        const auto evaluations = pool.evaluate(x, score, {}, {1, 2, 3});
+        check(evaluations.size() == 3, "Missing scores");
+        for (std::size_t i = 0; i < evaluations.size(); ++i) {
+            const auto expected = circuit.run_with({{"V", x[2 * i]}, {"rest", x[2 * i + 1]}});
+            check(evaluations[i].valid() && evaluations[i].seed == i + 1
+                  && evaluations[i].score == i + expected["V(OUT)"].values().back(), "Incorrect population row");
+        }
+    }
+
+    // Bind two independent snapshots and change a default on the original circuit.
+    PopulationEvaluator single(circuit, {"v"}, 1);
+    const auto last = [](const Result& r) { return r["V(OUT)"].values().back(); };
+    const auto before = circuit.run_with({{"v", 2e-3}});
+    circuit.set_parameter("rest", 50e-6);
+    const auto after = circuit.run_with({{"v", 2e-3}});
+    check(single.evaluate({2e-3}, [&](const Trial& trial) { return last(trial.run()); })[0].score == last(before) && last(after) != last(before),
+          "A population shares mutable defaults with the original");
+    check(circuit.run().traces().size() == 2, "A probe selection modified the original");
+
+    // An invalid simulation must not kill its worker or leak values into the next candidate.
+    const auto inductor = Circuit::from_text(".param l=2p\nL1 a 0 {l} ALPHA=0\nI1 0 a DC 1u\n.tran 0.1p 5p\n.print P(a)\n");
+    PopulationEvaluator reject(inductor, {"l"}, 1);
+    const auto tests = reject.evaluate({-1e-12, 2e-12}, [](const Trial& trial) { trial.run(); return 1.; });
+    check(!tests[0].valid() && !tests[0].error.empty() && tests[1].valid(), "A bad inductance affected a later row");
+    // The objective can also handle a failed run itself and go on with the session.
+    const auto handled = reject.evaluate({-1e-12, 2e-12}, [](const Trial& trial) {
+        try { trial.run(); } catch (const Error&) { trial.session.run({2e-12}, trial.options); return 2.; }
+        return 1.;
+    });
+    check(handled[0].valid() && handled[0].score == 2 && handled[1].score == 1, "A handled failure invalidated its row");
+    const auto open = Circuit::from_text(".param r=1\nR1 a b r\n.tran 1p 10p\n");
+    const auto failed = PopulationEvaluator(open, {"r"}, 1).evaluate({1}, [](const Trial& trial) { trial.run(); return 1.; });
+    check(!failed[0].valid() && failed[0].error.find("singular") != std::string::npos, "A SimulationError left the batch");
+}
+
+void margin_sessions() {
+    using namespace josaic;
+    const auto circuit = Circuit::from_text(R"(* Current, phase and voltage in one run
+.param v=1m r=2
+V1 in 0 pwl(0 0 5p v)
+R1 in out 1
+R2 out 0 {r}
+.tran 0.25p 20p
+.print V(out) P(out) I(R2)
+)");
+    SimulationSession scan(circuit, {"v", "r"}, {"p(out)", "I(R2)", "V(out)"});
+    must_throw<NetlistError>([&] { scan.run({1}); }, "one value");
+    must_throw<NetlistError>([&] { scan.run(nullptr, 2); }, "one value");
+    must_throw<NetlistError>([&] { scan.run({1, std::nan("")}); }, "finite");
+    const auto first = scan.run({1e-3, 2});
+    check(first["I(R2)"].quantity() == Quantity::Current && first["P(out)"].quantity() == Quantity::Phase
+          && first["V(out)"].quantity() == Quantity::Voltage, "Session probe quantities");
+    const auto saved = first["P(out)"].values();
+    auto moved = std::move(scan);
+    Options options;
+    options.seed = 42;
+    for (auto mode : {Analysis::Phase, Analysis::Voltage, Analysis::Phase}) {
+        options.analysis = mode;
+        for (auto solver : {Solver::Fast, Solver::Blocks, Solver::Reference}) {
+            options.solver = solver;
+            // Changed source, changed coefficients, equal branches, and back.
+            for (double r : {2., 4., 1., 3., 2.}) {
+                const double point[]{r * 1e-3, r};
+                const auto a = moved.run(point, 2, options);
+                const auto b = circuit.run_with({{"v", point[0]}, {"r", r}}, options);
+                check(a.time() == b.time() && a.traces().size() == 3, "Session lost traces or times");
+                for (const auto& trace : b.traces()) {
+                    check(a[trace.name()].values() == trace.values(), "Stale solver state in " + trace.name());
+                }
+            }
+        }
+    }
+    check(first["P(out)"].values() == saved, "A session overwrote a retained trace");
+
+    // A zero-ohm link changes the reduced network. Rebuild and recover.
+    SimulationSession topology(circuit, {"r"});
+    for (double r : {2., 0., 2.}) {
+        const auto result = topology.run({r});
+        const auto normal = circuit.run_with({{"r", r}});
+        for (const auto& trace : normal.traces()) {
+            check(trace.values() == result[trace.name()].values(), "Changed connectivity reused stale state");
+        }
+    }
+}
+
+void noisy_population() {
+    const auto circuit = josaic::Circuit::from_text(junction);
+    josaic::PopulationEvaluator pool(circuit, {"IB"}, 3, {"P(B1)"});
+    josaic::Options options;
+    options.seed = 123;
+    const std::vector<double> values{120e-6, 130e-6, 120e-6, 140e-6, 130e-6, 130e-6};
+    const std::vector<std::uint64_t> seeds{0, 1, 2, 100, 200, 1};
+    for (int round = 0; round < 2; ++round) {
+        std::vector<std::vector<double>> waves(values.size());
+        const auto scores = pool.evaluate(values, [&](const josaic::Trial& trial) {
+            waves[trial.row] = trial.run()["P(B1)"].values();
+            return waves[trial.row].back();
+        }, options, seeds);
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            auto row = options;
+            row.seed = seeds[i];
+            const auto result = circuit.run_with({{"ib", values[i]}}, row);
+            check(scores[i].valid() && scores[i].seed == seeds[i] && waves[i] == result["P(B1)"].values(),
+                  "Population noise depends on scheduling");
+        }
+    }
+}
+
+// The margin search of docs/API.md, where every run depends on the one before. A worker's session must
+// give the same as a session of its own, whichever candidates it had before.
+void margin_population() {
+    const auto circuit = josaic::Circuit::from_text(junction);
+    const auto works = [](const josaic::Result& run) {
+        const double pulses = run["P(B1)"].values().back() / 6.283185307179586;
+        return pulses >= 70 && pulses <= 120;
+    };
+    // The smaller of the lower and the upper margin of ib, from 0 to 0.5. Larger is better.
+    const auto margin = [&](const josaic::Trial& trial) {
+        if (!works(trial.run())) { return 0.0; }
+        double smallest = 0.5;
+        for (double sign : {-1.0, 1.0}) {
+            double good = 0, bad = 0.5;
+            for (int step = 0; step < 6; ++step) {
+                const double middle = (good + bad) / 2;
+                auto point = trial.values;
+                point[0] *= 1 + sign * middle;
+                (works(trial.session.run(point, trial.options)) ? good : bad) = middle;
+            }
+            smallest = std::min(smallest, good);
+        }
+        return smallest;
+    };
+    const std::vector<double> positions{100e-6, 120e-6, 130e-6, 140e-6, 145e-6, 150e-6, 200e-6, 140e-6};
+    std::vector<double> expected;
+    josaic::Options options;
+    options.seed = 42;
+    for (std::size_t row = 0; row < positions.size(); ++row) {
+        josaic::SimulationSession session(circuit, {"ib"}, {"P(B1)"});
+        const std::vector<double> values{positions[row]};
+        expected.push_back(margin(josaic::Trial{row, values, session, options}));
+    }
+    check(expected[0] == 0 && *std::max_element(expected.begin(), expected.end()) > 0.05, "The margins test nothing");
+    for (unsigned workers : {1u, 4u}) {
+        josaic::PopulationEvaluator pool(circuit, {"ib"}, workers, {"P(B1)"});
+        const auto scores = pool.evaluate(positions, margin, options);
+        for (std::size_t i = 0; i < scores.size(); ++i) {
+            check(scores[i].valid() && scores[i].score == expected[i] && scores[i].seed == 42, "Margins differ from a session loop");
+        }
+    }
+
+    // Without a seed, all runs of a candidate still share one, which is reported. That of the netlist counts.
+    const auto noisy = [&](const josaic::Circuit& from) {
+        josaic::PopulationEvaluator pool(from, {"ib"}, 2);
+        return pool.evaluate({130e-6, 130e-6, 130e-6}, [&](const josaic::Trial& trial) {
+            const auto a = trial.run(), b = trial.run();
+            check(a.info().seed == *trial.options.seed && a["P(B1)"].values() == b["P(B1)"].values(), "Runs of a candidate differ");
+            return a["P(B1)"].values().back();
+        });
+    };
+    const auto free = noisy(circuit);
+    check(free[0].seed != free[1].seed && free[1].seed != free[2].seed, "Candidates share a random seed");
+    options.seed = free[2].seed;
+    check(circuit.run_with({{"ib", 130e-6}}, options)["P(B1)"].values().back() == free[2].score, "The seed does not repeat a candidate");
+    for (const auto& one : noisy(josaic::Circuit::from_text(junction + ".option seed=7\n"))) { check(one.seed == 7, "The seed of the netlist is not used"); }
+}
+
 void errors() {
     using josaic::Circuit;
     must_throw<josaic::NetlistError>([] { Circuit::from_file("there-is-no-such-file.cir"); }, "there-is-no-such-file.cir");
@@ -152,23 +382,30 @@ void random_numbers() {
 void many_at_once() {
     // Different seeds, values and solvers at the same time, each compared with a run on its own.
     const auto circuit = josaic::Circuit::from_text(junction);
-    const auto one     = [&](int k) {
-        auto varied = circuit;
-        varied.set_parameter("ib", 100e-6 + 5e-6 * k);
+    const auto independent = josaic::Circuit::from_text(junction);
+    const auto one = [&](int k, bool trial) {
+        const double bias = 100e-6 + 5e-6 * k;
         josaic::Options options;
         options.seed   = static_cast<std::uint64_t>(k / 3);
         options.solver = k % 3 == 0 ? josaic::Solver::Fast : k % 3 == 1 ? josaic::Solver::Blocks : josaic::Solver::Reference;
-        // Half of them share one circuit.
-        return (k % 2 ? circuit : varied).run(options)["V(B1)"].values();
+        // Race the first call as well. Compare with a separate circuit and the original setter.
+        if (trial) {
+            const auto result = k % 2 ? circuit.run(options) : circuit.run_with({{"ib", bias}}, options);
+            return result["V(B1)"].values();
+        }
+        auto varied = independent;
+        if (k % 2 == 0) { varied.set_parameter("ib", bias); }
+        const auto result = varied.run(options);
+        return result["V(B1)"].values();
     };
     constexpr int                    runs = 24;
     std::vector<std::vector<double>> alone(runs), together(runs);
-    for (int k = 0; k < runs; ++k) { alone[k] = one(k); }
+    for (int k = 0; k < runs; ++k) { alone[k] = one(k, false); }
     std::vector<std::thread> threads;
     for (int t = 0; t < 4; ++t) {
         threads.emplace_back([&, t] {
             for (int k = t; k < runs; k += 4) {
-                try { together[k] = one(k); } catch (const std::exception&) {}
+                try { together[k] = one(k, true); } catch (const std::exception&) {}
             }
         });
     }
@@ -182,7 +419,17 @@ void smaller_timestep() {
     text.replace(text.find("0.05p 300p 0 0.5p"), 17, "2p 300p");
     josaic::Options options;
     options.seed      = 3;
-    const auto result = josaic::Circuit::from_text(text).run(options);
+    auto circuit = josaic::Circuit::from_text(text);
+    const auto result = circuit.run_with({{"ib", 140e-6}}, options);
+    circuit.set_parameter("ib", 140e-6);
+    check(result["P(B1)"].values() == circuit.run(options)["P(B1)"].values(), "Retry lost an override");
+    josaic::PopulationEvaluator pool(circuit, {"ib"}, 2, {"p(B1)"});
+    const auto scores = pool.evaluate({140e-6, 140e-6}, [&](const josaic::Trial& trial) {
+        const auto candidate = trial.run();
+        check(candidate.traces().size() == 1 && candidate["P(B1)"].values() == result["P(B1)"].values(), "Retry lost population settings");
+        return 0.;
+    }, options);
+    check(scores[0].valid() && scores[1].valid(), "Retry rejected a candidate");
     check(result.info().timestep < 1.5e-12, "The timestep was not reduced");
     check(result["P(B1)"].size() == result.time().size(), "Times and values do not match");
 }
@@ -253,6 +500,11 @@ int main(int argc, char** argv) {
         fs::create_directory(scratch);
         check(!josaic::version().empty(), "No version");
         results();
+        trials();
+        populations();
+        margin_sessions();
+        noisy_population();
+        margin_population();
         errors();
         messages(scratch);
         random_numbers();

@@ -138,12 +138,21 @@ if(BUILD_TESTING)
   josaic_instrument_target(josaic-library-regression)
   add_test(NAME regression::library COMMAND josaic-library-regression)
   set_tests_properties(regression::library PROPERTIES TIMEOUT 30)
-  # The only test that uses the library as applications do. The others reach into the engine.
+  # Exercise the public library and a separate example application.
   add_executable(josaic-interface-regression interface_regression.cpp)
   target_link_libraries(josaic-interface-regression PRIVATE josaic Threads::Threads)
   josaic_instrument_target(josaic-interface-regression)
   add_test(NAME regression::interface COMMAND josaic-interface-regression)
   set_tests_properties(regression::interface PROPERTIES TIMEOUT 90)
+  add_executable(josaic-optimizer-example ${PROJECT_SOURCE_DIR}/examples/optimizer/main.cpp)
+  target_link_libraries(josaic-optimizer-example PRIVATE josaic)
+  josaic_instrument_target(josaic-optimizer-example)
+  add_test(NAME regression::optimizer_example COMMAND josaic-optimizer-example)
+  set_tests_properties(regression::optimizer_example PROPERTIES TIMEOUT 30 PASS_REGULAR_EXPRESSION "  pass")
+  add_executable(josaic-optimizer-timing optimizer_timing.cpp)
+  target_compile_features(josaic-optimizer-timing PRIVATE cxx_std_17)
+  josaic_instrument_target(josaic-optimizer-timing)
+  add_test(NAME regression::optimizer_timing COMMAND josaic-optimizer-timing)
   add_test(NAME regression::build_options
     COMMAND ${CMAKE_COMMAND}
       "-DTEST_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
@@ -270,7 +279,7 @@ if(BUILD_TESTING)
     # The test is in another directory than josaic.dll. Only it needs the path.
     set(josaic_test_path "$<TARGET_FILE_DIR:josaic>;$ENV{PATH}")
     string(REPLACE ";" "\\;" josaic_test_path "${josaic_test_path}")
-    set_tests_properties(regression::interface regression::interface_output PROPERTIES ENVIRONMENT "PATH=${josaic_test_path}")
+    set_tests_properties(regression::interface regression::interface_output regression::optimizer_example PROPERTIES ENVIRONMENT "PATH=${josaic_test_path}")
   endif()
   add_test(NAME regression::qualification
            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/regression_qualification.py)

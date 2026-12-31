@@ -361,13 +361,15 @@ std::shared_ptr<const LineLoss> line_loss(const LineModel& model, double delay, 
     static std::map<std::vector<double>, std::shared_ptr<const LinePropagation>> known;
     static std::map<std::vector<double>, Prepared> prepared;
     static std::map<std::vector<double>, std::shared_ptr<const LineLoss>> results;
-    const std::lock_guard<std::mutex> lock(guard);
-    auto key = model.key();
-    auto& q = known[key];
-    if (!q) { q = std::make_shared<const LinePropagation>(model); }
+    const auto key = model.key();
     auto full = key;
     full.insert(full.end(), {delay, h, withNoise ? 1.0 : 0.0});
+    std::unique_lock<std::mutex> lock(guard);
     if (const auto it = results.find(full); it != results.end()) { return it->second; }
+    // The model is immutable. Only lookup and publication need the cache lock.
+    auto& entry = known[key];
+    if (!entry) { entry = std::make_shared<const LinePropagation>(model); }
+    const auto q = entry;
 
     const double TD = delay * 1e12, step = h * 1e12;
     const auto weight = [](double f) { return 1 / (1 + std::pow(f / 9e11, 4)); }; // little of an SFQ pulse is above that
@@ -440,8 +442,14 @@ std::shared_ptr<const LineLoss> line_loss(const LineModel& model, double delay, 
     auto at = key;
     at.push_back(bucket);
     auto it = prepared.find(at);
-    if (it == prepared.end()) { it = prepared.emplace(at, prepare(typical, 1)).first; }
+    if (it == prepared.end()) {
+        lock.unlock();
+        auto poles = prepare(typical, 1);
+        lock.lock();
+        it = prepared.emplace(at, std::move(poles)).first;
+    }
     Prepared use = it->second;
+    lock.unlock();
     if (use.ahead > room(TD)) { use = prepare(TD, room(TD)); }
     auto loss = std::make_shared<LineLoss>();
     loss->fit = fit_length(use);
@@ -476,8 +484,9 @@ std::shared_ptr<const LineLoss> line_loss(const LineModel& model, double delay, 
         LineFit fit = vector_fit(e, start, 8);
         loss->noise = LineFilter(fit, h, 0);
     }
+    lock.lock();
     if (results.size() > 100000) { results.clear(); }
-    return results[full] = loss;
+    return results.emplace(full, std::move(loss)).first->second;
 }
 
 } // namespace josaic::engine

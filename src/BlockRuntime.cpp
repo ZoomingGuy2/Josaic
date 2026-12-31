@@ -1389,21 +1389,8 @@ bool Simulation::run_blocks(Matrix& matrix) {
             }
         }
     }
-    std::vector<bool> requested;
-    if (!options_.retainLineHistories && !c.txIndices.empty() && !matrix.relevantTraces.empty()) {
-        requested.resize(matrix.branchIndex,false);
-        const auto trace_indices=[&](const RelevantTrace& trace) {
-            for (const auto& node:{trace.index1,trace.index2,trace.variableIndex}) {
-                if (node) { requested[*node]=true; }
-            }
-        };
-        for (const auto& trace:matrix.relevantTraces) {
-            trace_indices(trace);
-            if (trace.subtract) { trace_indices(*trace.subtract); }
-        }
-    }
     for (auto k : retainedIndices_) {
-        if (!requested.empty() && !requested[k]) { results.xVector[k].reset(); continue; }
+        if (!requested_.empty() && !requested_[k]) { results.xVector[k].reset(); continue; }
         const auto owner=group[reduced[k]];
         blocks[owner].captures.push_back({k,index(k,owner),&results.xVector[k].value()});
     }

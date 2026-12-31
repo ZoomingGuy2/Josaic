@@ -363,9 +363,10 @@ double price(const Domain& d, const Layout& l) {
     return c;
 }
 const Layout& layout_of(Plan& plan, const std::array<int, 3>& key) {
-    const auto [it, fresh] = plan.layouts.try_emplace(key);
-    if (fresh) { it->second = arrange(plan, *plan.domains[key[0]], key[1], key[2]); }
-    return it->second;
+    const auto it = plan.layouts.find(key);
+    if (it != plan.layouts.end()) { return it->second; }
+    auto layout = arrange(plan, *plan.domains[key[0]], key[1], key[2]);
+    return plan.layouts.emplace(key, std::move(layout)).first->second;
 }
 
 // ---- building a plan
@@ -451,17 +452,22 @@ struct Catalogue {
     }
 };
 
-class Planner {
-    static constexpr double insideReward = 14; // for each vertex that need not become a separator
-    static constexpr double stackGain = 0.8;   // a stack must be this much cheaper than four single domains
-    const Catalogue& all;
-    const Network& net;
+// The elimination order and example leaves contain indices only. No references
+// to the per-run network or catalogue may survive a margin point.
+struct Assembly {
     Plan plan;
     // Equations between separators: those of a stamp without a pair, or what is left of a domain or an upper block.
     struct Block { std::vector<int> vertices; int stamp = -1, domain = -1, upper = -1; };
     std::vector<Block> blocks;
     std::vector<std::vector<int>> made;        // per upper block: the blocks it is made of
     std::vector<int> example;                  // per domain: a leaf
+};
+
+class Planner : private Assembly {
+    static constexpr double insideReward = 14; // for each vertex that need not become a separator
+    static constexpr double stackGain = 0.8;   // a stack must be this much cheaper than four single domains
+    const Catalogue& all;
+    const Network& net;
     std::vector<Piece> loose;                  // stamps without any pair
     std::vector<int> local;                    // scratch: vertex -> index within a leaf or block
     std::vector<char> inside;
@@ -708,10 +714,30 @@ class Planner {
         build_groups();
     }
     double estimate() const { return plan.estimate(); }
-    Plan run() {
+    // A changed coefficient can leave the cut and the elimination order intact.
+    // Bind new members in the same order. Never reuse an old numeric layout.
+    Planner(const Catalogue& catalogue, Assembly&& previous)
+        : Assembly(std::move(previous)), all(catalogue), net(catalogue.net), local(net.vertices, -1) {
+        for (size_t i = 0; i < example.size(); ++i) {
+            const auto& leaf = plan.leaves[example[i]];
+            auto& members = plan.domains[i]->members;
+            for (size_t j = 0; j < members.size(); ++j) {
+                const int pair = members[j].pair;
+                members[j] = all.members[leaf.branches[j]];
+                members[j].pair = pair;
+            }
+        }
+        plan.layouts.clear();
+        for (auto& group : plan.groups) {
+            group.keep = false;
+            group.layout = &layout_of(plan, group.key());
+        }
+    }
+
+    Assembly run() {
         solve_domains();
         solve_uppers();
-        return std::move(plan);
+        return std::move(*this);
     }
 };
 
@@ -723,7 +749,7 @@ TunnelSize Plan::size_of(const std::array<int, 4>& set) const {
     return s;
 }
 
-// Fitted to measurements of nine circuits, each planned with seven different weights (9% rms).
+// The original fit used nine circuits, each planned with seven different weights.
 double Plan::estimate() const {
     static constexpr RowKinds kinds = row_kinds();
     double junctions = 0, shunts = 0, lines = 0, solves = 0, feeds = 0, operators = 0, state = 0;
@@ -752,13 +778,139 @@ double Plan::estimate() const {
     }
     // What does not fit into the second-level cache costs extra.
     const double spill = std::clamp((operators + state + 64 * lines - 0.9e6) / 0.4e6, 0.0, 1.0);
-    return 40.0 * groups.size() + 16 * junctions + 2 * shunts + 31 * lines + solves + 0.25 * feeds + upper + 3.5 * gathered + 16 * operators / 1024 + 27 * spill * (operators + 2 * state) / 1024;
+    // A separator gathers contributions from slots scattered across the groups.
+    // Once the working set spills, cutting into more leaves can cost more in
+    // cache misses than it saves in dense products. Charge per gathered value.
+    const double gatherCost = 3.5 + 12 * spill;
+    return 40.0 * groups.size() + 16 * junctions + 2 * shunts + 31 * lines + solves + 0.25 * feeds + upper + gatherCost * gathered + 16 * operators / 1024 + 27 * spill * (operators + 2 * state) / 1024;
 }
+
+namespace {
+// The cut depends on the ordered incidence lists,
+// branch kinds, packing and which pairs have identical coefficients (type).
+// Non-pair stamps also enter the domain equality test, at full precision.
+// A session also checks the individual numeric coefficients below.
+struct DivisionKey {
+    std::vector<int> structure;
+    std::vector<real> matrix;
+
+    explicit DivisionKey(const Catalogue& all) {
+        const auto& net = all.net;
+        structure.reserve(1 + 5 * net.stamps.size() + net.branches.size());
+        structure.insert(structure.end(), {net.vertices, static_cast<int>(net.pairs.size()), static_cast<int>(net.branches.size())});
+        for (size_t k = 0; k < net.stamps.size(); ++k) {
+            const auto& stamp = net.stamps[k];
+            structure.push_back(static_cast<int>(stamp.vertices.size()));
+            structure.insert(structure.end(), stamp.vertices.begin(), stamp.vertices.end());
+            structure.push_back(stamp.pair);
+            structure.push_back(all.type[k]);
+            if (stamp.pair < 0) {
+                matrix.insert(matrix.end(), stamp.matrix.begin(), stamp.matrix.end());
+                continue;
+            }
+            const auto& pair = net.pairs[stamp.pair];
+            structure.insert(structure.end(), {pair.positive, pair.negative, static_cast<int>(pair.branches.size())});
+            for (const int j : all.branches[stamp.pair]) {
+                const auto& m = all.members[j];
+                structure.push_back(j);
+                structure.push_back(4 * m.kind + 2 * m.driven + (m.a != 1 || m.b != 0));
+            }
+        }
+    }
+    bool operator==(const DivisionKey& other) const { return structure == other.structure && matrix == other.matrix; }
+};
+struct DivisionChoice { DivisionKey key; double weight; };
+} // namespace
+
+// The exact numbers in the pair stamps and the branch coefficients used by
+// arrange(). Source values do not enter this key. Tunnels bypass the cache.
+struct PlanCache {
+    DivisionKey key;
+    std::vector<real> matrix;
+    using Coefficients = std::array<double, 11>;
+    std::vector<Coefficients> coefficients;
+    Assembly assembly;
+
+    explicit PlanCache(const DivisionKey& structure) : key(structure) {}
+
+    // Compare and update in one pass. Matching structure guarantees the same
+    // stamp shapes and branch order. There is no hash collision to check.
+    bool bind(const Catalogue& all) {
+        bool same = true;
+        size_t pos = 0;
+        for (const auto& stamp : all.net.stamps) {
+            if (stamp.pair < 0) { continue; }
+            const size_t end = pos + stamp.matrix.size();
+            if (end > matrix.size()) {
+                same = false;
+                matrix.resize(end);
+            }
+            if (!same || !std::equal(stamp.matrix.begin(), stamp.matrix.end(), matrix.begin() + pos)) {
+                same = false;
+                std::copy(stamp.matrix.begin(), stamp.matrix.end(), matrix.begin() + pos);
+            }
+            pos = end;
+        }
+        if (coefficients.size() != all.members.size()) {
+            same = false;
+            coefficients.resize(all.members.size());
+        }
+        for (size_t j = 0; j < all.members.size(); ++j) {
+            const auto& m = all.members[j];
+            const Coefficients row{m.k[0], m.k[1], m.k[2], m.critical, m.a, m.b, m.offset,
+                                   m.advance, m.subgap, m.gain, m.decay};
+            if (coefficients[j] != row) { same = false; coefficients[j] = row; }
+        }
+        return same;
+    }
+};
 
 // How large the leaves should be depends on the circuit. The weight of the dense operators in the cost of a cut steers
 // that, so try a few and take the cheapest plan.
-Plan make_plan(const Network& net) {
+Plan& make_plan(const Network& net, bool reuseWeight, Plan& temporary, std::shared_ptr<PlanCache>* cache) {
     const Catalogue catalogue(net);
+    static thread_local std::optional<DivisionChoice> last;
+    std::optional<DivisionKey> key;
+    if (!net.tunnels.empty()) { cache = nullptr; }
+    if (reuseWeight && net.tunnels.empty()) { key.emplace(catalogue); }
+
+    // Remove the old entry before updating it, including on an exception. A
+    // singular point must never leave a half-solved plan for the next call.
+    std::shared_ptr<PlanCache> next;
+    if (cache && key) {
+        next = std::move(*cache);
+        if (next && next->key == *key) {
+            try {
+                if (next->bind(catalogue)) {
+                    auto& plan = next->assembly.plan;
+                    // Recorded branch currents are selected afresh by the runtime.
+                    for (auto& g : plan.groups) {
+                        if (g.keep) { g.keep = false; g.layout = &layout_of(plan, g.key()); }
+                    }
+                } else {
+                    next->assembly = Planner(catalogue, std::move(next->assembly)).run();
+                }
+                *cache = next;
+                return next->assembly.plan;
+            } catch (const NotCovered&) { last.reset(); }
+        } else {
+            next = std::make_shared<PlanCache>(*key);
+            next->bind(catalogue);
+        }
+    }
+    const auto publish = [&](Assembly&& result) -> Plan& {
+        if (next) {
+            next->assembly = std::move(result);
+            *cache = next;
+            return next->assembly.plan;
+        }
+        temporary = std::move(result.plan);
+        return temporary;
+    };
+    if (key && last && last->key == *key) {
+        try { return publish(Planner(catalogue, last->weight).run()); }
+        catch (const NotCovered&) { last.reset(); }
+    }
     std::map<std::pair<double, int>, Planner> candidates;
     std::optional<NotCovered> problem;
     int tried = 0;
@@ -770,7 +922,13 @@ Plan make_plan(const Network& net) {
         } catch (const NotCovered& reason) { if (!problem) { problem = reason; } }
     }
     for (auto& candidate : candidates) {
-        try { return candidate.second.run(); } catch (const NotCovered& reason) { if (!problem) { problem = reason; } }
+        try {
+            auto best = candidate.second.run();
+            // A lower-ranked fallback could change with numerical parameters.
+            if (key && !problem) { last = DivisionChoice{std::move(*key), best.plan.weight}; }
+            if (problem) { next.reset(); }
+            return publish(std::move(best));
+        } catch (const NotCovered& reason) { if (!problem) { problem = reason; } }
     }
     throw *problem;
 }

@@ -37,6 +37,23 @@ using namespace josaic::engine;
 
 #ifdef JOSAIC_DOMAIN_ENGINE
 namespace josaic::engine::domains {
+
+// Keep the allocations, never their state. The operator stream is overwritten
+// in full. The integrator and solution start at zero on every run and retry.
+struct Buffers {
+    Buffer operators, arena, X;
+    size_t operatorSize = 0, arenaSize = 0, solutionSize = 0;
+
+    static void prepare(Buffer& data, size_t& capacity, size_t count, bool zero = true) {
+        if (!data || count > capacity) {
+            data = make_buffer(count);
+            capacity = count;
+        } else if (zero) {
+            std::fill_n(data.get(), count, 0.0);
+        }
+    }
+};
+
 namespace {
 
 constexpr size_t padded(size_t count) { return (count + 7) & ~size_t(7); }
@@ -57,7 +74,9 @@ struct Request {
 
 class Engine {
     Network net;
-    Plan plan;
+    Plan& plan;
+    Buffers& buffers;
+    Buffer &arena, &X;
     Request& request;
     // What is at rest stands still because the history of its capacitors and resistors does. That holds it in place, the
     // firmer the shorter the step, so a push that would in time move it by `tolerance` moves its boundary by far less.
@@ -71,7 +90,7 @@ class Engine {
     std::vector<Check> checks;
     std::vector<int> boundaryAt, slotAt, slotFirst, unknownAt;    // unknownAt: per vertex, its place in X
     std::vector<Port> ports;
-    Buffer operators, arena, X, zeros, scratch, heldWaves, sourceVectors, sourceWeights, restPhases;
+    Buffer zeros, scratch, heldWaves, sourceVectors, sourceWeights, restPhases;
     std::vector<size_t> heldAt, restAt;
     int unknowns = 0;
     std::vector<int> groupOf, laneOf;                             // per leaf
@@ -242,14 +261,15 @@ class Engine {
             for (size_t j = 0; j < u.unknowns.size(); ++j) { unknownAt[u.unknowns[j]] = unknowns + static_cast<int>(j); }
             unknowns += 4 * packets(static_cast<int>(u.unknowns.size()));
         }
-        operators = make_buffer(ops.size());
+        auto& operators = buffers.operators;
+        Buffers::prepare(operators, buffers.operatorSize, ops.size(), false);
         std::copy(ops.begin(), ops.end(), operators.get());
         std::vector<double>().swap(ops);
-        arena = make_buffer(hot);
+        Buffers::prepare(arena, buffers.arenaSize, hot);
         arenaSize = hot;
         heldWaves = make_buffer(held);
         restPhases = make_buffer(tolerance > 0 ? rest : 0);
-        X = make_buffer(unknowns + 4);
+        Buffers::prepare(X, buffers.solutionSize, unknowns + 4);
 
         // Who contributes to which unknown, and who needs it.
         std::vector<std::vector<int>> slotsInto(net.vertices);
@@ -840,9 +860,15 @@ class Engine {
         stale[k] = 0;
         if (mixOf[k] >= 0) {
             const Mix& m = mixes[mixOf[k]];
-            values.resize(std::max(values.size(), m.signal.size()));
-            for (size_t j = 0; j < m.signal.size(); ++j) { values[j] = signals[m.signal[j]]; }
-            combine(m.packed, m.rows, values.data(), static_cast<int>(m.signal.size()), zeros.get(), const_cast<double*>(groups[k].source));
+            double* const destination = const_cast<double*>(groups[k].source);
+            const int n = static_cast<int>(m.signal.size());
+            if (n <= 3 && m.rows <= 12) {
+                mix_few(m.packed, m.rows, signals.data(), m.signal.data(), n, destination);
+            } else {
+                values.resize(std::max(values.size(), m.signal.size()));
+                for (size_t j = 0; j < m.signal.size(); ++j) { values[j] = signals[m.signal[j]]; }
+                combine(m.packed, m.rows, values.data(), n, zeros.get(), destination);
+            }
         }
         for (const auto& f : feeds[k]) { fed[f.drive] = 0; }
         for (const auto& f : feeds[k]) { fed[f.drive] += f.weight * signals[f.signal]; }
@@ -1249,7 +1275,6 @@ class Engine {
             for (int j = uppers[k].first[0]; j < uppers[k].first[uppers[k].n]; ++j) { const int a = uppers[k].slot[j] / 8; if (seen[a] != k) { seen[a] = k; ++lines[writer[a]]; } }
             suppliers.emplace_back(lines.begin(), lines.end());
         }
-        number_ports();
         for (int k = 0; k < size; ++k) {
             lanes.push_back(std::make_unique<Lane>());
             Lane& l = *lanes.back();
@@ -1622,8 +1647,8 @@ class Engine {
     }
 
   public:
-    Engine(Network&& network, Plan&& division, const std::vector<Observation>& observed, const std::vector<Function>& functions, Request& r)
-        : net(std::move(network)), plan(std::move(division)), request(r), h(r.h), tolerance(r.restTolerance), stirring(0.1 * tolerance * std::min(1.0, (h / 0.05e-12) * (h / 0.05e-12))), steps(static_cast<int64_t>(r.steps)) {
+    Engine(Network&& network, Plan& division, Buffers& storage, bool retainPlan, const std::vector<Observation>& observed, const std::vector<Function>& functions, Request& r)
+        : net(std::move(network)), plan(division), buffers(storage), arena(storage.arena), X(storage.X), request(r), h(r.h), tolerance(r.restTolerance), stirring(0.1 * tolerance * std::min(1.0, (h / 0.05e-12) * (h / 0.05e-12))), steps(static_cast<int64_t>(r.steps)) {
         groupOf.assign(plan.leaves.size(), -1);
         laneOf = groupOf;
         for (size_t k = 0; k < plan.groups.size(); ++k) { const auto& v = plan.groups[k].leaves; for (size_t q = 0; q < v.size(); ++q) { groupOf[v[q]] = static_cast<int>(k); laneOf[v[q]] = static_cast<int>(q); } }
@@ -1636,9 +1661,11 @@ class Engine {
         build_rest();
         build_gaps();
         // The time loop needs neither the matrices nor the bookkeeping that led to them.
-        plan.domains.clear();
-        plan.uppers.clear();
-        plan.leaves.clear();
+        if (!retainPlan) {
+            plan.domains.clear();
+            plan.uppers.clear();
+            plan.leaves.clear();
+        }
         net.stamps.clear();
         net.pairs.clear();
         net.branches.clear();
@@ -1649,6 +1676,8 @@ class Engine {
     Ending run() {
         // Fading states must not turn into denormal numbers, which are slow.
         const FlushToZero guard;
+        // Send consecutive one-step ports in one packet, including on a single thread.
+        if (plan.near || request.threads > 1) { number_ports(); }
         start_team();
         if (!lossyPorts.empty()) { losses.build(std::move(lossyPorts), steps); }
         const auto* stored = request.stored;
@@ -1736,29 +1765,31 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
     if (!results.storedSteps.empty()) { request.stored = &results.storedSteps; }
 
     // Histories of lines are kept for the solver's sake; only what a trace asks for is of interest here.
-    std::vector<char> traced(matrix.branchIndex, 0);
-    const auto mark = [&](const RelevantTrace& t) { for (const auto& k : {t.index1, t.index2, t.variableIndex}) { if (k) { traced[*k] = 1; } } };
-    for (const auto& t : matrix.relevantTraces) { mark(t); if (t.subtract) { mark(*t.subtract); } }
     if (options_.retainLineHistories && !c.txIndices.empty()) { return declined("records the histories of lines"); }
     std::vector<int64_t> columns;
-    for (const auto k : retainedIndices_) { if (traced[k]) { columns.push_back(static_cast<int64_t>(k)); } }
+    for (const auto k : retainedIndices_) { if (requested_.empty() || requested_[k]) { columns.push_back(static_cast<int64_t>(k)); } }
 
+    domains::Plan temporary;
+    domains::Buffers local;
+    auto* workspace = options_.workspace;
+    if (workspace && !workspace->buffers) { workspace->buffers = std::make_shared<domains::Buffers>(); }
+    auto& buffers = workspace ? *workspace->buffers : local;
     std::unique_ptr<domains::Engine> engine;
     try {
         auto [net, observed] = domains::reduce(matrix, stepSize_, request.startup == 0, columns);
-        domains::Plan plan = domains::make_plan(net);
+        auto& plan = domains::make_plan(net, options_.reuseDomainWeight, temporary, workspace ? &workspace->division : nullptr);
         statistics_.domains = plan.leaves.size();
         statistics_.domainGroups = plan.groups.size();
         statistics_.separators = static_cast<size_t>(plan.separators);
         for (const auto k : columns) { request.histories.push_back(&results.xVector[k].value()); }
         if (request.startup) { request.before.resize(columns.size()); }
         for (size_t k = 0; k < results.sourceCurrents.size(); ++k) { if (results.sourceCurrents[k]) { request.sources.push_back({k, &results.sourceCurrents[k].value()}); } }
-        engine = std::make_unique<domains::Engine>(std::move(net), std::move(plan), observed, matrix.sourcegen, request);
+        engine = std::make_unique<domains::Engine>(std::move(net), plan, buffers, &plan != &temporary, observed, matrix.sourcegen, request);
     } catch (const domains::NotCovered& reason) {
         statistics_.domains = 0;
         return declined(reason.reason);
     }
-    for (const auto k : retainedIndices_) { if (!traced[k]) { results.xVector[k].reset(); } }
+    for (const auto k : retainedIndices_) { if (!requested_.empty() && !requested_[k]) { results.xVector[k].reset(); } }
     if (options_.releaseComponentsAfterPrepare) { matrix.components = Components{}; matrix.lm.clear(); matrix.nc.clear(); matrix.nm.clear(); }
     ProgressBar bar;
     if (!minOut_) { bar.start("Simulating", static_cast<float>(simSize_)); request.bar = &bar; }

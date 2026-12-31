@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <vector>
 namespace josaic::engine::detail {
-inline thread_local size_t symbolicCacheHits=0;
 struct SymbolicLease {
     std::shared_ptr<klu_l_symbolic> analysis;
     klu_l_symbolic value;
@@ -31,7 +30,7 @@ inline std::shared_ptr<SymbolicLease> cached_symbolic(std::vector<int64_t>& rows
     for(const auto& entry:cache) {
         if(entry.btf==common.btf && entry.ordering==common.ordering && entry.maxwork==common.maxwork
            && entry.rows==rows && entry.columns==columns) {
-            ++symbolicCacheHits;return std::make_shared<SymbolicLease>(entry.symbolic);
+            return std::make_shared<SymbolicLease>(entry.symbolic);
         }
     }
     auto symbolic=std::shared_ptr<klu_l_symbolic>(klu_l_analyze(rows.size()-1,rows.data(),columns.data(),&common),

@@ -125,7 +125,15 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
     const auto time_of = [&](int64_t i) { return reduced ? static_cast<double>(i) * tran.tstep() : t[static_cast<size_t>(i)]; };
     struct Row { int64_t step, shift; };
     std::vector<Row> rows;
-    for (const auto step : detail::output_rows(tran, steps, time_of)) { rows.push_back({step, 0}); }
+    const bool fullGrid = !reduced && tran.prstart() == 0 && tran.prstep() == tran.tstep();
+    if (fullGrid) {
+        rows.reserve(t.size());
+        for (int64_t j = 0; j < steps; ++j) { rows.push_back({j, 0}); }
+    } else {
+        const auto selected = detail::output_rows(tran, steps, time_of);
+        rows.reserve(selected.size());
+        for (const auto step : selected) { rows.push_back({step, 0}); }
+    }
     if (rows.empty()) {
         Errors::control_errors(ControlErrors::TRANS_ERROR, "Output window contains no simulation samples");
     }
@@ -142,8 +150,11 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
     // Create the time trace
     traces.emplace_back("time");
     traces.back().type_ = 'T';
-    traces.back().data_.reserve(rows.size());
-    for (const auto& row : rows) { traces.back().data_.emplace_back(time_of(row.step)); }
+    if (releaseHistory && fullGrid) { traces.back().data_ = std::move(t); }
+    else {
+        traces.back().data_.reserve(rows.size());
+        for (const auto& row : rows) { traces.back().data_.emplace_back(time_of(row.step)); }
+    }
     // Print only the indices of the relevant traces
     int64_t cc = 0;
     if (mObj.relevantTraces.size() != 0) {
@@ -200,8 +211,23 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                 if (i2 != -1 && x.at(i2).value().size() < xsize) { xsize = x.at(i2).value().size(); }
                 if (vi != -1 && x.at(vi).value().size() < xsize) { xsize = x.at(vi).value().size(); }
             }
-            // If this is a voltage we are storing
-            if (st == StorageType::Voltage) {
+            // A directly solved, unfiltered trace needs no convolution. Keep
+            // the addition of +0 from the accumulator to normalize signed zero.
+            const bool solved = st == StorageType::Voltage && iObj.argAnal == AnalysisType::Phase && detail::is_solved_voltage(i);
+            const bool direct = (st == StorageType::Phase && iObj.argAnal == AnalysisType::Phase && i2 < 0)
+                                || (st == StorageType::Voltage && iObj.argAnal == AnalysisType::Voltage && i2 < 0)
+                                || (st == StorageType::Current && !i.sourceIndex);
+            const auto index = solved ? vi : direct ? i1 : -1;
+            if (fullGrid && firsize == 1 && index >= 0 && x.at(index).value().size() == rows.size()) {
+                traces.emplace_back(i.deviceLabel.value());
+                auto& trace = traces.back();
+                trace.fileIndex = i.fIndex;
+                trace.type_ = st == StorageType::Voltage ? 'V' : st == StorageType::Phase ? 'P' : 'I';
+                auto& samples = x.at(index).value();
+                if (releaseHistory && usage[index] == 1) { trace.data_ = std::move(samples); }
+                else { trace.data_ = samples; }
+                for (auto& sample : trace.data_) { sample += 0.0; }
+            } else if (st == StorageType::Voltage) {
                 // Set the label for the plot
                 traces.emplace_back(i.deviceLabel.value());
                 traces.back().fileIndex = i.fIndex;
@@ -304,7 +330,7 @@ void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, boo
                             auto valin1 = i1 != -1 ? x.at(i1).value().at(j) : 0;
                             auto valin2 = i2 != -1 ? x.at(i2).value().at(j) : 0;
                             auto value  = ((2.0 * iObj.transSim.tstep()) / (3.0 * Constants::SIGMA)) * (valin1 - valin2)
-                                         + (4.0 / 3.0) * (phaseN1) - (1.0 / 3.0) * (phaseN2);
+                                          + (4.0 / 3.0) * (phaseN1) - (1.0 / 3.0) * (phaseN2);
                             phaseN2 = phaseN1;
                             phaseN1 = value;
                             vectphase.emplace_back(value);

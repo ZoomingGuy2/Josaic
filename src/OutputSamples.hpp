@@ -56,6 +56,7 @@ template <class Time> std::vector<int64_t> output_rows(const Transient& tran, in
 
 // Every step that some row reads in a phase-mode run, in ascending order. Empty: all steps.
 inline std::vector<int64_t> output_steps(const Transient& tran, int64_t steps, const std::vector<RelevantTrace>& traces) {
+    if (tran.prstart() == 0 && tran.prstep() == tran.tstep()) { return {}; }
     const auto differentiated = [](const RelevantTrace& t) { return t.storageType == StorageType::Voltage && !is_solved_voltage(t); };
     const bool past = std::any_of(traces.begin(), traces.end(), [&](const RelevantTrace& t) { return differentiated(t) || (t.subtract && differentiated(*t.subtract)); });
     const int64_t half = half_filter(tran);

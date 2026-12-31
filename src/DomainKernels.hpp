@@ -222,6 +222,25 @@ template <bool Stack> JOSAIC_INLINE void multiply(const double* A, int M, const 
 }
 JOSAIC_KERNEL inline void combine(const double* A, int M, const double* x, int n, const double* y0, double* y) { multiply<false>(A, M, x, n, y0, y); }
 
+// Small groups driven by one to three signals (often clock phases) change
+// every step. Broadcast directly from the source table. Match product()'s
+// two accumulators for <= 6 packet rows and its single sum for 7 to 12.
+JOSAIC_KERNEL inline void mix_few(const double* A, int M, const double* x, const int* indices, int n, double* y) {
+    const V a = all(x[indices[0]]);
+    const V b = n > 1 ? all(x[indices[1]]) : zero();
+    const V c = n > 2 ? all(x[indices[2]]) : zero();
+    const int stride = 4 * M;
+    for (int r = 0; r < stride; r += 4) {
+        V p = mla(a, load(A + r), zero());
+        if (n > 1) {
+            const V q = load(A + r + stride);
+            p = M <= 6 ? plus(p, mla(b, q, zero())) : mla(b, q, p);
+        }
+        if (n > 2) { p = mla(c, load(A + r + 2 * stride), p); }
+        store(y + r, p);
+    }
+}
+
 // ---- transmission lines: one ring per distinct delay, each row holding the waves that left in one step
 // If the delays are between two steps, two rows arrive, the second of which may be the one that is just leaving.
 struct Wave {
@@ -635,7 +654,13 @@ JOSAIC_KERNEL inline void send_near(const Context& c, const Group& g, const Near
         V p = load(g.phase + 4 * r->row);
         if (r->folded) { p = mla(load(q), p, mul(load(q + 4), load(z + 8))); }
         p = both(p, running(&c));
-        send(c.waves, g.port + 4 * r->port, minus(plus(p, p), load(z + 4)));
+        const Port* ports = g.port + 4 * r->port;
+        const V v = minus(plus(p, p), load(z + 4));
+        // number_ports() assigns consecutive columns in send order within each
+        // ring. A difference of three implies all four belong to this ring.
+        if (ports[0].wave == ports[3].wave && ports[3].column - ports[0].column == 3) {
+            store_anywhere(leaving(c.waves, ports[0]), v);
+        } else { send(c.waves, ports, v); }
     }
 }
 

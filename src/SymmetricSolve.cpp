@@ -2,7 +2,6 @@
 // This code is licensed under MIT license (see LICENSE for details)
 #include "SymmetricSolve.hpp"
 #include "NodalReduction.hpp"
-#include "SymbolicCache.hpp"
 #include "SeparatorOrdering.hpp"
 #include <deque>
 #include <suitesparse/amd.h>
@@ -69,7 +68,6 @@ bool SymmetricSolve::factor_ordered(const std::vector<int64_t>& rp,const std::ve
     });
     std::vector<size_t> inverse(n);
     if(cached!=cache.end()) {
-        ++symbolicCacheHits;
         reordered=cached->reordered;
         permutation_=cached->permutation;offsets_=cached->offsets;indices_=cached->indices;predecessors_=cached->predecessors;
         for(size_t i=0;i<n;++i) { inverse[permutation_[i]]=i; }

@@ -8,7 +8,7 @@ endif()
 project(Josaic VERSION 1.2.1 LANGUAGES C CXX)
 
 # In another project, by add_subdirectory or FetchContent, only the library is built.
-option(JOSAIC_BUILD_PROGRAMS "Build the programs josaic and josaic-worker" ${PROJECT_IS_TOP_LEVEL})
+option(JOSAIC_BUILD_PROGRAMS "Build the josaic command-line program" ${PROJECT_IS_TOP_LEVEL})
 option(JOSAIC_INSTALL "Add Josaic to the installation" ${PROJECT_IS_TOP_LEVEL})
 
 set(CMAKE_CXX_STANDARD 17)
@@ -62,7 +62,7 @@ endif()
 
 # The engine
 # ----------
-# Everything but the interface. The programs and the tests use it directly; it is not installed.
+# Everything but the interface. The CLI and the tests use it directly; it is not installed.
 
 add_library(
   josaic-engine STATIC
@@ -193,17 +193,8 @@ target_link_libraries(josaic-engine PUBLIC ${josaic_system_libraries})
 target_link_libraries(josaic PRIVATE ${josaic_system_libraries})
 
 if(JOSAIC_BUILD_PROGRAMS)
-# The programs
-# ------------
-
-# Where a * b + c must round the same way on every processor.
-set(josaic_no_contraction "")
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  set(josaic_no_contraction -ffp-contract=off)
-  if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    set(josaic_no_contraction /clang:-ffp-contract=off)
-  endif()
-endif()
+# The command-line program
+# ------------------------
 
 add_executable(josaic-program src/main.cpp src/CliOptions.cpp src/Verbose.cpp)
 # Other files that belong to the program must not have the name of those of the library.
@@ -213,37 +204,23 @@ make_target_static(josaic-program)
 target_add_warnings(josaic-program)
 josaic_instrument_target(josaic-program)
 
-add_executable(josaic-worker src/worker.cpp src/PhaseEvents.cpp)
-target_link_libraries(josaic-worker PRIVATE josaic-engine)
-make_target_static(josaic-worker)
-target_compile_options(josaic-worker PRIVATE ${josaic_no_contraction})
-josaic_instrument_target(josaic-worker)
-
-add_executable(phase-events-probe test/phase_events_probe.cpp src/PhaseEvents.cpp)
-target_include_directories(phase-events-probe PRIVATE src)
-target_compile_options(phase-events-probe PRIVATE ${josaic_no_contraction})
-
 # Default allocator: jemalloc reduces setup/allocation overhead for large
-# netlists. The CLI and worker set a short dirty-page decay and zero muzzy decay
+# netlists. The CLI sets a short dirty-page decay and zero muzzy decay
 # so freed pages are returned promptly instead of inflating peak RSS. Set OFF
 # to use the system allocator.
 option(JOSAIC_USE_JEMALLOC "Link jemalloc when available" ON)
-# Release packaging sets this for the Linux shared-library bundle. The CLI and
-# worker then resolve libjemalloc.so.2 from ../lib relative to their executable.
+# Release packaging sets this for the Linux shared-library bundle. The CLI
+# resolves libjemalloc.so.2 relative to its own directory.
 option(JOSAIC_BUNDLE_JEMALLOC "Resolve bundled jemalloc from ../lib" OFF)
 set(JOSAIC_JEMALLOC_RUNTIME_LIBRARY "" CACHE FILEPATH "Bundled jemalloc runtime library to install")
 if(JOSAIC_USE_JEMALLOC)
   find_library(JEMALLOC_LIBRARY NAMES jemalloc)
   if(JEMALLOC_LIBRARY)
     target_link_libraries(josaic-program PRIVATE ${JEMALLOC_LIBRARY})
-    target_link_libraries(josaic-worker PRIVATE ${JEMALLOC_LIBRARY})
     target_compile_definitions(josaic-program PRIVATE JOSAIC_HAS_JEMALLOC=1)
-    target_compile_definitions(josaic-worker PRIVATE JOSAIC_HAS_JEMALLOC=1)
     target_sources(josaic-program PRIVATE src/JemallocConf.cpp)
-    target_sources(josaic-worker PRIVATE src/JemallocConf.cpp)
     if(JOSAIC_BUNDLE_JEMALLOC AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       set_target_properties(josaic-program PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
-      set_target_properties(josaic-worker PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
       if(JOSAIC_JEMALLOC_RUNTIME_LIBRARY)
         install(FILES "${JOSAIC_JEMALLOC_RUNTIME_LIBRARY}" DESTINATION lib)
       endif()
@@ -259,16 +236,12 @@ endif() # JOSAIC_BUILD_PROGRAMS
 # -------
 
 if(PROJECT_IS_TOP_LEVEL)
-
-# Neccesary includes
-include(CTest)
-include(${PROJECT_SOURCE_DIR}/cmake/integration_test.cmake)
-
-# Enable testing
-enable_testing()
-
-# Add tests
-add_subdirectory(test)
+  include(CTest)
+  # The integration and regression suites invoke the command-line program.
+  if(BUILD_TESTING AND JOSAIC_BUILD_PROGRAMS)
+    include(${PROJECT_SOURCE_DIR}/cmake/integration_test.cmake)
+    add_subdirectory(test)
+  endif()
 endif()
 
 # Install
@@ -287,7 +260,7 @@ if(JOSAIC_INSTALL)
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   if(JOSAIC_BUILD_PROGRAMS)
-    install(TARGETS josaic-program josaic-worker RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(TARGETS josaic-program RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   endif()
 
   install(

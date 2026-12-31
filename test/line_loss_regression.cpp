@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <iostream>
 #include <map>
 #include <random>
@@ -89,6 +90,21 @@ void conductivity() {
 complex theory(const LinePropagation& line, double f, double delay) { return std::exp(complex(0, -2 * pi * f * delay) * line(f)); }
 
 // The filter at the timestep: near the theory, never more than 1, exactly 1 at rest. And its noise.
+void concurrent_fits() {
+    // Different delays in the same pole bucket, and concurrent requests
+    // for exactly the same fit, all on a cold model.
+    LineModel model;
+    model.lossTangent = 0.001234;
+    const auto fit = [model](int i) { return line_loss(model, (100 + i % 2) * 1e-12, 0.05e-12, false); };
+    std::vector<std::future<std::shared_ptr<const LineLoss>>> pending;
+    for (int i = 0; i < 4; ++i) { pending.push_back(std::async(std::launch::async, fit, i)); }
+    for (int i = 0; i < 4; ++i) {
+        const auto result = pending[i].get();
+        require(result && result == fit(i), "Concurrent fits returned different cache entries");
+    }
+    require(fit(0) != fit(1), "Different line lengths shared a filter");
+}
+
 void filters() {
     const double h = 0.05e-12;
     for (const double tand : {0.0, 1.2e-3, 1e-2}) {
@@ -258,7 +274,7 @@ void refusals() {
 } // namespace
 
 int main(int argc, char** argv) {
-    const std::map<std::string, std::vector<void (*)()>> parts = {{"theory", {conductivity, filters, pulses}}, {"noise", {equilibrium}}, {"solvers", {solvers, refusals}}};
+    const std::map<std::string, std::vector<void (*)()>> parts = {{"theory", {conductivity, concurrent_fits, filters, pulses}}, {"noise", {equilibrium}}, {"solvers", {solvers, refusals}}};
     int failures = 0;
     for (const auto& [name, functions] : parts) {
         if (argc > 1 && name != argv[1]) { continue; }

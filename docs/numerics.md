@@ -115,8 +115,8 @@ that can be measured:
 
 - *Rest.* Domains whose complete state repeats to within `1e-12` rad are skipped
   until their boundary or a source moves. Compared with a run in which nothing is
-  skipped, this changed phases by less than `1e-11` rad in the tests. Library
-  callers can set `SimulationOptions::restTolerance` to zero to switch it off.
+  skipped, this changed phases by less than `1e-11` rad in the tests. For a comparison with the
+  [reference solver](API.md#runtime-options), use `-r` or `josaic::Solver::Reference`.
 - *Rounding.* Voltages are computed from differences of phases. The rounding error
   of a phase is proportional to the phase, and a junction that has made many turns
   has a large one, so this error grows with the number of turns and with smaller

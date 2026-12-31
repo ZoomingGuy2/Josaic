@@ -19,7 +19,7 @@ class IV {
 
     IV() = default;
     // Calculates and writes the curves of all .iv lines.
-    IV(const Input iObj);
+    IV(const Input& iObj);
     // The curve of one .iv line. The file that the line names is checked and returned, if it is asked for.
     Curve                                  calculate(const tokens_t& i, const Input& iObj, std::string* file = nullptr);
     void                                   setup_iv(const tokens_t& i, const Input& iObj);

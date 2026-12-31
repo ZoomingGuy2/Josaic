@@ -260,7 +260,9 @@ void voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t 
     } else {
         temp.storageType = StorageType::Phase;
     }
-    for (auto j = 0; j < mObj.components.devices.size(); ++j) {
+    // A node or a pair of nodes cannot match a device. Avoid walking the whole circuit per trace.
+    const bool deviceLabel = tokens.size() == 1 && mObj.lm.count(tokens.front());
+    for (size_t j = 0; deviceLabel && j < mObj.components.devices.size(); ++j) {
         const auto& l = std::visit(
                 [](const auto& device) noexcept -> const std::string& { return device.netlistInfo.label_; },
                 mObj.components.devices.at(j));
@@ -306,7 +308,7 @@ void voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t 
             }
         }
     }
-    if (!temp.deviceLabel && tokens.size() == 1) {
+    if (!temp.deviceLabel && deviceLabel) {
         for (const auto& source : mObj.components.currentsources) {
             if (source.netlistInfo.label_ == tokens[0]) {
                 temp.device = true;

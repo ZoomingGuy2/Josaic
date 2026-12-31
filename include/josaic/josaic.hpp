@@ -8,13 +8,17 @@
 #ifndef JOSAIC_JOSAIC_HPP
 #define JOSAIC_JOSAIC_HPP
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The CMake target josaic::josaic defines JOSAIC_SHARED if the library is a shared one.
@@ -35,8 +39,8 @@
 
 namespace josaic {
 
-// Every error of the library. what() has the same text that the program prints. The only other exception is
-// std::bad_alloc, if memory runs out.
+// Library errors. Allocation failures can throw std::bad_alloc. Exceptions from an application
+// objective propagate to the caller without conversion.
 class JOSAIC_VISIBLE Error : public std::runtime_error {
   public:
     using std::runtime_error::runtime_error;
@@ -141,6 +145,14 @@ struct IvCurve {
     std::vector<double> current; // in A
 };
 
+// A top-level .param override for a single run. Values use the base units of the netlist.
+struct ParameterValue {
+    std::string name;
+    double      value;
+};
+
+class SimulationSession;
+
 // A netlist, read and ready to run any number of times. Runs do not change it and do not depend on each other, so
 // several threads may run one circuit, or several, at the same time.
 class Circuit {
@@ -154,6 +166,9 @@ class Circuit {
     JOSAIC_API void set_parameter(const std::string& name, double value);
 
     JOSAIC_API Result run(const Options& options = {}) const;
+    // Apply the overrides only to this run, without changing the circuit. Names are case-insensitive.
+    // The last value for a repeated name wins. Concurrent calls may use different values and seeds.
+    JOSAIC_API Result run_with(const std::vector<ParameterValue>& overrides, const Options& options = {}) const;
     // Calculates the curves of all .iv lines. The program does this before each run, run() does not.
     JOSAIC_API std::vector<IvCurve> iv_curves() const;
 
@@ -165,7 +180,87 @@ class Circuit {
 
   private:
     struct Data;
+    friend class SimulationSession;
+    Result simulate(const std::vector<ParameterValue>& overrides, const Options& options, SimulationSession* session) const;
     explicit Circuit(std::unique_ptr<Data> data);
+    std::unique_ptr<Data> data_;
+};
+
+// A sequential margin scan. Own one session per particle thread and reuse it
+// across points. Each run starts from fresh initial conditions. Results stay
+// valid across calls. Parameters and optional P/V/I probes are bound once.
+class SimulationSession {
+  public:
+    JOSAIC_API SimulationSession(const Circuit& circuit, const std::vector<std::string>& parameters,
+                                 const std::vector<std::string>& probes = {});
+    JOSAIC_API ~SimulationSession();
+    JOSAIC_API SimulationSession(SimulationSession&&) noexcept;
+    JOSAIC_API SimulationSession& operator=(SimulationSession&&) noexcept;
+    SimulationSession(const SimulationSession&) = delete;
+    SimulationSession& operator=(const SimulationSession&) = delete;
+
+    // One finite value per parameter in constructor order. No background threads.
+    Result run(const std::vector<double>& values, const Options& options = {}) {
+        return run(values.data(), values.size(), options);
+    }
+    JOSAIC_API Result run(const double* values, std::size_t count, const Options& options = {});
+
+  private:
+    friend class Circuit;
+    friend class PopulationEvaluator;
+    struct Data;
+    std::unique_ptr<Data> data_;
+};
+
+// What an objective gets for one candidate. It may run the session as often as
+// it needs, at any values. Everything is borrowed until the objective returns.
+struct Trial {
+    std::size_t                row;     // index of the candidate
+    const std::vector<double>& values;  // its parameters, in constructor order
+    SimulationSession&         session; // belongs to this worker for the duration of the call
+    const Options&             options; // always with a seed, the same for all runs of the candidate
+
+    Result run() const { return session.run(values, options); } // at the values of the candidate
+};
+
+// One candidate. Check valid() before ranking. A failed simulation or a
+// non-finite objective leaves score as NaN and supplies an error message.
+struct Evaluation {
+    double        score = std::numeric_limits<double>::quiet_NaN();
+    std::uint64_t seed = 0; // the seed in the options of the trial
+    std::string   error;
+    bool valid() const noexcept { return error.empty() && std::isfinite(score); }
+};
+
+// Reuse one evaluator across generations. The circuit and parameter names are
+// snapshotted on construction. Each worker runs independent simulations.
+class PopulationEvaluator {
+  public:
+    // Called concurrently, once per candidate. A NetlistError or SimulationError that
+    // leaves it, as from a failed run, marks only this candidate as invalid.
+    using Objective = std::function<double(const Trial&)>;
+
+    // workers includes the calling thread. Optional probes such as {"P(B1)", "V(OUT)"}
+    // replace the netlist's output requests for these trials only.
+    JOSAIC_API PopulationEvaluator(const Circuit& circuit, const std::vector<std::string>& parameters,
+                                   unsigned workers, const std::vector<std::string>& probes = {});
+    JOSAIC_API ~PopulationEvaluator();
+    PopulationEvaluator(const PopulationEvaluator&) = delete;
+    PopulationEvaluator& operator=(const PopulationEvaluator&) = delete;
+
+    // Row-major coordinates, in the parameter order above. An optional seed per
+    // row overrides options.seed. The rows and objective are borrowed until return.
+    // One active batch per evaluator. Other objective exceptions propagate to the caller.
+    std::vector<Evaluation> evaluate(const std::vector<double>& coordinates, const Objective& objective,
+                                     const Options& options = {}, const std::vector<std::uint64_t>& seeds = {}) {
+        return evaluate(coordinates.data(), coordinates.size(), objective, options, seeds);
+    }
+    // For optimizers that already own a contiguous array. valueCount is the total number of doubles.
+    JOSAIC_API std::vector<Evaluation> evaluate(const double* coordinates, std::size_t valueCount, const Objective& objective,
+                                               const Options& options = {}, const std::vector<std::uint64_t>& seeds = {});
+
+  private:
+    struct Data;
     std::unique_ptr<Data> data_;
 };
 

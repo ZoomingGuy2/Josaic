@@ -187,8 +187,26 @@ circuits. Before the run starts it
    small dense matrices per domain: its phases as a function of the currents of
    its branches and of the phases at its boundary.
 
-It prepares four such divisions with domains of different size and takes the one
-with the lowest estimated cost per step.
+It compares four ways of dividing the circuit. The weights 0.8, 1.8, 3.2 and
+4.5 control how much the partitioner penalizes large dense matrices. It estimates
+the cost per step from the resulting groups, device rows, matrix sizes and
+separator equations. When the estimated working set outgrows the cache,
+the estimate also charges more for gathering contributions from different
+groups. Selection is deterministic. A different partition can change rounding.
+
+For repeated library trials each thread remembers the last successful first
+choice. It can skip the other candidates when the connectivity, branch layout,
+pattern of equal cells and inductor matrices match. Circuits with microscopic
+tunnel junctions always use the full search.
+
+A [simulation session](API.md#margin-scans-on-one-thread) also retains the cut and
+the elimination order. If the pair matrices and branch coefficients match exactly,
+a source sweep can reuse solved operators. A changed coefficient requires a new
+numerical solution. The session checks the sparse row and column pattern against
+the current stamps before reuse. The scalar solver can reuse symbolic KLU analysis
+for a matching pattern and ordering. Each run initializes its own state and noise.
+Keeping buffers and one plan per session trades memory for reduced setup time.
+Long transients can spend nearly all their time in the step loop.
 
 A step then evaluates the branches, multiplies, and solves the equations between
 the domains, which are a few levels of small dense blocks. Nearly all of this runs
@@ -235,7 +253,7 @@ requests additional workers). Device kernels assemble directly in
 worker-local solver buffers. Each worker advances complete startup/transient
 loops, with no per-timestep thread barrier. Any requested timestep reduction
 restarts all blocks on the same finer grid. The CLI’s `-V 1` reports whether this
-path was selected and the block/worker counts. See [runtime options](API.md#runtime-optimizations-in-this-checkout)
+path was selected and the block/worker counts. See [runtime options](API.md#runtime-options)
 for eligibility and single-worker controls.
 
 Worker-local waveform descriptions/cursors and solver buffers add storage
@@ -261,12 +279,10 @@ parallel capacitors with identical
 terminals are merged before component construction when their labels are not
 requested. On each worker, lines with the same delay store outgoing
 waves together for each timestep in a bounded buffer. When traces are specified,
-the CLI stores the requested histories. Library callers retain the line-port
-histories by default and can
-set `SimulationOptions::retainLineHistories` to false. Grounded input phases are
+the CLI and library store the requested histories. Grounded input phases are
 prescribed directly. A scaled sparse LDLᵀ
 solver handles eligible symmetric systems. KLU remains available for unsupported
-or numerically unsuitable blocks. See [runtime options](API.md#runtime-optimizations-in-this-checkout).
+or numerically unsuitable blocks. See [runtime options](API.md#runtime-options).
 
 The solver groups independent sparse rows into AVX2 lanes on supported x86
 systems. For long, narrow nodal graphs, it finds small separators from the
@@ -287,10 +303,10 @@ The numbers
 in output files are formatted by the program itself, with the same characters as the C++ library
 but several times faster; this does not depend on the compiler.
 
-The default build links jemalloc when available. The CLI and worker configure
+The default build links jemalloc when available. The CLI configures
 a 50 ms dirty-page decay and zero muzzy decay, keeping allocation throughput
 while returning freed pages promptly instead of retaining them. Configure with
-`-DJOSIM_USE_JEMALLOC=OFF` for the system allocator. Allocation behavior only
+`-DJOSAIC_USE_JEMALLOC=OFF` for the system allocator. Allocation behavior only
 changes peak memory; numerical results are unchanged. Input parsing normalizes
 whitespace without per-line regular-expression passes, scans `CUS(...)` paths
 directly, parses bare numeric literals without the general parameter lookup or
@@ -300,11 +316,10 @@ and affine-expression plans use flat sorted sparse storage.
 
 ## Memory
 
-In phase mode the CLI keeps only the internal samples that the output file needs,
+In phase mode the CLI and library keep only the internal samples that the output file needs,
 so a larger print interval reduces the memory of the run as well as the size of
-the file. All internal samples of the requested traces are kept in voltage mode, by
-the general simulation path when the circuit has transmission lines, and for
-library callers unless they set `SimulationOptions::outputSamplesOnly`.
+the file. All internal samples of the requested traces are kept in voltage mode, and by
+the general simulation path when the circuit has transmission lines.
 
 If `N` samples are kept, the double arrays need roughly
 
@@ -343,10 +358,10 @@ size. An operating-system out-of-memory termination cannot be caught by JoSIM.
 - **What is no longer needed is released early.** The parsed netlist goes before the matrix is
   built, the generic component records once the solver has its own, the solver before
   the output is formatted, and each history after the last trace that uses it. If a
-  timestep has to be halved, the CLI reads the netlist again. Library callers keep
-  everything unless they use the `Output(..., true)` and `write_output(..., true)` overloads.
+  timestep has to be halved, the CLI reads the netlist again. The library expands
+  the parsed circuit again with the current parameter values.
 - **jemalloc** returns freed memory to the system after 50 ms. The build option
-  `-DJOSIM_USE_JEMALLOC=OFF` selects the system allocator; results do not change.
+  `-DJOSAIC_USE_JEMALLOC=OFF` selects the system allocator; results do not change.
 
 None of this changes the arithmetic or the output. The new engine stores small dense
 matrices, so small circuits need somewhat more memory than with the previous one.

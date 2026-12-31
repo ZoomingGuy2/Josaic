@@ -133,16 +133,23 @@ void Netlist::expand_subcircuits() {
 
 void Netlist::expand_maindesign() {
     param_map parameters;
-    expand_design(parameters, false);
+    expand_subcircuits();
+    expand_design(parameters, false, *this);
+    subcircuits.clear();
 }
 
 void Netlist::expand_maindesign(param_map& parameters) {
-    expand_design(parameters, true);
+    expand_subcircuits();
+    expand_from(*this, parameters);
+    subcircuits.clear();
 }
 
-void Netlist::expand_design(param_map& parameters, bool scoped) {
-    maindesignLines = static_cast<int64_t>(maindesign.size());
-    expand_subcircuits();
+void Netlist::expand_from(const Netlist& source, param_map& parameters) {
+    expand_design(parameters, true, source);
+}
+
+void Netlist::expand_design(param_map& parameters, bool scoped, const Netlist& source) {
+    maindesignLines = static_cast<int64_t>(source.maindesign.size());
     std::unordered_map<std::string, std::vector<std::pair<std::string, Parameter>>> definitions;
     std::vector<ParameterName> globals;
     for (const auto& entry : parameters) {
@@ -150,13 +157,13 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         else { definitions[*entry.first.subcircuit()].emplace_back(entry.first.name(), entry.second); }
     }
     parse_parameters(parameters, globals);
-    const auto parsedModels = models_new;
+    const auto parsedModels = source.models_new;
     if (scoped) { models_new.clear(); }
     for (const auto& entry : parsedModels) {
-        if (scoped && !entry.second && !models.count({entry.first.modelName(), std::nullopt})) { models_new.push_back(entry); }
+        if (scoped && !entry.second && !source.models.count({entry.first.modelName(), std::nullopt})) { models_new.push_back(entry); }
     }
     std::unordered_map<std::string, std::vector<tokens_t>> localModels;
-    for (const auto& entry : models) {
+    for (const auto& entry : source.models) {
         if (entry.first.second) { localModels[*entry.first.second].push_back(entry.second); }
         else if (scoped) { Model::parse_model({entry.second, std::nullopt}, models_new, parameters); }
     }
@@ -165,7 +172,6 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         const Subcircuit* definition = nullptr;
         tokens_t io;
         std::string path;
-        std::string type;
         string_o scope;
         size_t next = 0;
         size_t first = 0;
@@ -173,12 +179,11 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
     };
     std::vector<Frame> stack(1);
     expNetlist.clear();
-    expandedOrigins.clear();
     nodeAliases.clear();
     mainNodeCounts.clear();
     while (!stack.empty()) {
         auto& frame = stack.back();
-        const auto size = frame.definition ? frame.definition->lines.size() : maindesign.size();
+        const auto size = frame.definition ? frame.definition->lines.size() : source.maindesign.size();
         if (frame.next == size) {
             // Legacy component-value overrides apply after child expansion,
             // preserving an outer instance's precedence over an inner one.
@@ -189,9 +194,8 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
             stack.pop_back();
             continue;
         }
-        auto tokens = frame.definition ? frame.definition->lines[frame.next++].first : maindesign[frame.next++];
+        auto tokens = frame.definition ? frame.definition->lines[frame.next++].first : source.maindesign[frame.next++];
         if (tokens.front().front() != 'X') {
-            expandedOrigins.emplace_back(frame.type,tokens.front());
             const tokens_t empty;
             const auto& formal = frame.definition ? frame.definition->io : empty;
             expand_line(tokens, formal, frame.io, frame.path, frame.scope,modelIndex);
@@ -201,8 +205,8 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         tokens_t io;
         s_map assignments;
         std::string type, label;
-        id_io_subc_label(tokens, io, assignments, type, label, subcircuits);
-        const auto& definition = subcircuits.at(type);
+        id_io_subc_label(tokens, io, assignments, type, label, source.subcircuits);
+        const auto& definition = source.subcircuits.at(type);
         if (io.size() != definition.io.size()) { Errors::input_errors(InputErrors::IO_MISMATCH, tokens.front()); }
         if (sanityCheck && !frame.definition) {
             for (const auto& node : io) { increment_maindesign_node_count(node); }
@@ -212,7 +216,6 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         }
         Frame child;
         child.definition = &definition;
-        child.type = type;
         child.io = std::move(io);
         child.path = label + (frame.path.empty() ? "" : "|" + frame.path);
         // Leading '|' distinguishes instance environments from type defaults.
@@ -252,7 +255,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
             for (const auto& entry : localModels[type]) { Model::parse_model({entry, child.scope}, models_new, parameters); }
         }
         for (const auto& entry : parsedModels) {
-            if (scoped && entry.second == string_o(type) && !models.count({entry.first.modelName(), type})) {
+            if (scoped && entry.second == string_o(type) && !source.models.count({entry.first.modelName(), type})) {
                 models_new.emplace_back(entry.first, child.scope);
             }
         }
@@ -262,8 +265,7 @@ void Netlist::expand_design(param_map& parameters, bool scoped) {
         }
         stack.push_back(std::move(child));
     }
-    subcktTotal = subcircuits.size();
-    subcircuits.clear();
+    subcktTotal = source.subcircuits.size();
 }
 
 void Netlist::increment_maindesign_node_count(std::string node) {
@@ -325,7 +327,6 @@ void Netlist::release_layout() {
     std::unordered_map<std::string, Subcircuit>().swap(subcircuits);
     std::unordered_map<std::string, int64_t>().swap(subcktLookup);
     std::unordered_map<std::pair<std::string, string_o>, tokens_t, pair_hash>().swap(models);
-    std::vector<std::pair<std::string, std::string>>().swap(expandedOrigins);
     tokens_t().swap(subckts);
 }
 

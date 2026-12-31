@@ -629,23 +629,49 @@ void Matrix::reduce_step(Input& iObj) {
 }
 
 void Matrix::create_csr() {
-    size_t nzCount=0,ciCount=0,rpCount=1;
-    for(const auto& connections:nc) {
-        nzCount+=connections.size();ciCount+=connections.size();++rpCount;
+    // A session lends us its previous CSR layout. Check every connection and
+    // device stamp while counting entries. Equal dimensions alone do not
+    // guarantee equal sparsity (e.g. a switch or a changed ground connection).
+    size_t nzCount = 0, ciCount = 0, rpCount = 1;
+    bool matches = !rp.empty() && rp.front() == 0;
+    int64_t offset = 0;
+    for (const auto& connections : nc) {
+        if (matches) {
+            offset += static_cast<int64_t>(connections.size());
+            matches = rpCount < rp.size() && rp[rpCount] == offset && ciCount + connections.size() <= ci.size()
+                      && std::equal(connections.begin(), connections.end(), ci.begin() + ciCount,
+                                    [](const auto& connection, int64_t column) { return connection.second == column; });
+        }
+        nzCount += connections.size();
+        ciCount += connections.size();
+        ++rpCount;
     }
-    for(auto& device:components.devices) {
+    for (const auto& device : components.devices) {
         std::visit([&](const auto& entry) {
-            nzCount+=entry.matrixInfo.nonZeros_.size();
-            ciCount+=entry.matrixInfo.columnIndex_.size();
-            rpCount+=entry.matrixInfo.rowPointer_.size();
-        },device);
+            const auto& stamp = entry.matrixInfo;
+            const auto& columns = stamp.columnIndex_;
+            if (matches) {
+                matches = ciCount + columns.size() <= ci.size()
+                          && std::equal(columns.begin(), columns.end(), ci.begin() + ciCount);
+            }
+            if (matches) {
+                size_t row = rpCount;
+                for (const auto width : stamp.rowPointer_) {
+                    offset += width;
+                    if (row >= rp.size() || rp[row++] != offset) { matches = false; break; }
+                }
+            }
+            rpCount += stamp.rowPointer_.size();
+            nzCount += stamp.nonZeros_.size();
+            ciCount += columns.size();
+        }, device);
     }
-    nz.reserve(nzCount);ci.reserve(ciCount);rp.reserve(rpCount);
-    // Create the non zero vector
+    nz.reserve(nzCount);
     create_nz();
-    // Create the column index vector
+    if (matches && rpCount == rp.size() && ciCount == ci.size()) { return; }
+    ci.reserve(ciCount);
+    rp.reserve(rpCount);
     create_ci();
-    // Create the row pointer vector
     create_rp();
 }
 
