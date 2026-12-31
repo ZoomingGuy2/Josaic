@@ -173,8 +173,7 @@ class CliRegression(unittest.TestCase):
     def test_nonfinite_derived_output_preserves_destinations(self):
         tail = ".tran 1p 5p 0 1p DST\n"
         cases = [
-            (0, "V1 N 0 DC 1E305\nR1 N 0 1K\n" + tail + ".print P(N)\n", "P(N)"),
-            (0, "V1 NP 0 DC 1E308\nV2 NN 0 DC -1E308\nR1 NP 0 1K\nR2 NN 0 1K\n"
+            (0, "V1 NP 0 DC 1E304\nV2 NN 0 DC -1E304\nR1 NP 0 1K\nR2 NN 0 1K\n"
              + tail + ".print V(NP,NN)\n", "V(NP,NN)"),
             (1, "P1 NP 0 DC 1E308\nP2 NN 0 DC -1E308\nR1 NP 0 1K\nR2 NN 0 1K\n"
              + tail + ".print P(NP,NN)\n", "P(NP,NN)"),
@@ -197,11 +196,11 @@ class CliRegression(unittest.TestCase):
                     self.assertIn('Non-finite output sample: "' + label + '"', result.stdout + result.stderr)
                     self.assertEqual((root / destination).read_text(), "preserved destination\n")
                     self.assertEqual((root / "extra.csv").read_text(), "preserved extra\n")
-        result, rows = self.run_deck(cases[1][1].replace("1E308", "1E307"), extra=("-a", "0"))
+        result, rows = self.run_deck(cases[0][1].replace("1E304", "1E303"), extra=("-a", "0"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for row in rows[1:]:
             self.assertTrue(math.isfinite(float(row[1])))
-            self.assertAlmostEqual(float(row[1]) / 1e307, 2.0, delta=2e-6)
+            self.assertAlmostEqual(float(row[1]) / 1e303, 2.0, delta=2e-6)
 
     def test_recursive_includes(self):
         for files in ({"a.cir": ".include a.cir\n"},
@@ -706,11 +705,11 @@ class CliRegression(unittest.TestCase):
                     self.assertAlmostEqual(value, expected, delta=2e-6)
 
     def test_unrepresentable_startup_interval(self):
-        deck = "V1 N 0 DC 1\nR1 N 0 10\n.tran 1e308 1e308{}\n.print V(N)\n.end\n"
-        result, _ = self.run_deck(deck.format(""), extra=("-a", "0"))
+        deck = "I1 0 N DC 1\nL1 N 0 1p\n.tran 1e308 1e308{}\n.print I(L1)\n.end\n"
+        result, _ = self.run_deck(deck.format(""))
         self.assertIn(result.returncode, (1, 255, 4294967295), result.stdout + result.stderr)
         self.assertIn("Startup interval exceeds", result.stdout + result.stderr)
-        result, rows = self.run_deck(deck.format(" DST"), extra=("-a", "0"))
+        result, rows = self.run_deck(deck.format(" DST"))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertAlmostEqual(float(rows[1][1]), 1.0, delta=2e-6)
 

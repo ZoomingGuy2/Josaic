@@ -4,7 +4,7 @@
 #include "SymmetricSolve.hpp"
 #include "VectorMath.hpp"
 #include <suitesparse/klu.h>
-#include "../src/StableFactor.hpp"
+#include "../src/LinearSolver.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -177,11 +177,10 @@ void pivot_growth() {
         auto* s=klu_l_analyze(n,a.rp.data(),a.ci.data(),&c);
         auto* plain=s?klu_l_factor(a.rp.data(),a.ci.data(),a.nz.data(),s,&c):nullptr;
         const bool grows=plain && klu_l_rgrowth(a.rp.data(),a.ci.data(),a.nz.data(),s,plain,&c) && !(c.rgrowth>1e-20);
-        klu_l_free_numeric(&plain,&c);
-        auto* stable=s?factor_stable(a.rp,a.ci,a.nz,s,c):nullptr;auto x=b;
-        const bool solved=stable && klu_l_tsolve(s,stable,n,1,x.data(),&c);
-        klu_l_free_numeric(&stable,&c);klu_l_free_symbolic(&s,&c);
-        require(grows,"Chain no longer grows with the default threshold");require(solved,"Chain was not solved");
+        klu_l_free_numeric(&plain,&c);klu_l_free_symbolic(&s,&c);
+        require(grows,"Chain no longer grows with the default threshold");
+        josaic::engine::LinearSolver stable(true);auto x=b;
+        stable.factor(a.rp,a.ci,a.nz);stable.solve(x);
         for(size_t i=0;i<n;++i) {close(x[i],expected[i]);}
     }
 }

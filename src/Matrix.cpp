@@ -3,72 +3,31 @@
 
 #include "Matrix.hpp"
 
-#include "Constants.hpp"
+#include "Advice.hpp"
 #include "Errors.hpp"
-#include "Function.hpp"
 #include "Misc.hpp"
 #include "Noise.hpp"
-#include "ProgressBar.hpp"
+#include "Parameters.hpp"
 #include "Rng.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
-#include <iostream>
-#include <locale>
 #include <map>
-#include <set>
-#include <sstream>
-#include <string>
-#include <string_view>
-#include <unordered_map>
+#include <stdexcept>
 
 using namespace josaic::engine;
 
-// What follows the label and the two nodes of a source.
-static std::string source_definition(const tokens_t& line) {
-    return Misc::vector_to_string(tokens_t(line.begin() + std::min<size_t>(3, line.size()), line.end()));
-}
+namespace {
 
-void Matrix::create_matrix(Input& iObj) {
-    while (needsTR_) {
-        // Rewind RNG
-        Rng::rewind();
-        // Do matrix setup
-        setup(iObj);
-        // Create the components
-        create_components(iObj);
-        if (needsTR_) { reduce_step(iObj); }
-    }
-    warn_about_rounded_lines(iObj);
-    warn_about_short_lossy_lines(iObj);
-    warn_about_unused_words(iObj);
-    if (!warnedAboutNoise_) {
-        const std::string advice = Noise::advice(components, iObj);
-        warnedAboutNoise_ = !advice.empty();
-        if (warnedAboutNoise_) { warn::message(advice); }
-    }
-    // Handle mutual inductances
-    handle_mutual_inductance(iObj);
-    validate_inductor_coupling();
-    // Create the compressed storage row format required for simulation
-    create_csr();
-    nodeConfig.clear();
-    nodeConfig.shrink_to_fit();
-    nodeConfig2.clear();
-    nodeConfig2.shrink_to_fit();
-}
-
-// Every line must take at least one step. create_components() would find out as well, but only after creating what
-// comes before the line, and once more after every halving of the step.
-static void fit_step_to_lines(Input& iObj) {
+// Every line must take at least one step.
+void fit_step_to_lines(Input& iObj) {
     double step = iObj.transSim.tstep();
     for (const auto& [tokens, subcircuit] : iObj.netlist.expNetlist) {
         if (tokens.front().front() != 'T') { continue; }
         double delay = 0;
         for (size_t k = 5; k < tokens.size(); ++k) {
             if (tokens[k].size() < 4 || tokens[k].compare(0, 3, "TD=") != 0) { continue; }
-            // Whatever is wrong with a line is reported when it is created.
+            // Anything wrong with the line is reported when it is created.
             try { delay = parse_param(tokens[k].substr(3), iObj.parameters, subcircuit); } catch (const std::exception&) { delay = 0; }
         }
         while (std::isfinite(delay) && delay > 0 && std::round(delay / step) < 1) { step /= 2; }
@@ -78,689 +37,137 @@ static void fit_step_to_lines(Input& iObj) {
     (void)iObj.transSim.simsize();
 }
 
-// Delays are rounded to whole steps. That is harmless for a line of many steps, but it can stretch a chain of short
-// segments a lot. Says so when the lines that are more than 10% off add up to more than a step and more than 0.1 ps.
-void Matrix::warn_about_rounded_lines(const Input& iObj) {
-    if (warnedAboutLines_) { return; }
-    const double step = iObj.transSim.tstep();
-    const auto rounded = [](double delay, double h) { return std::max(1.0, std::round(delay / h)) * h; };
-    const TransmissionLine* worst = nullptr;
-    double worstError = 0, total = 0;
-    size_t count = 0;
-    std::vector<double> delays;
-    for (const auto k : components.txIndices) {
-        const auto& line = std::get<TransmissionLine>(components.devices[k]);
-        if (line.fractionalDelay_ || line.loss_ || !(line.timeDelay_ > 0)) { continue; }
-        delays.push_back(line.timeDelay_);
-        const double difference = std::fabs(static_cast<double>(line.timestepDelay_) * step - line.timeDelay_), error = difference / line.timeDelay_;
-        if (error <= 0.1) { continue; }
-        ++count;
-        total += difference;
-        if (error > worstError) { worstError = error; worst = &line; }
-    }
-    if (!worst || total <= std::max(step, 1e-13)) { return; }
-    warnedAboutLines_ = true;
-    // The largest round step that keeps every line within 1% of its delay, if there is one of at least 1 fs.
-    double better = 0;
-    for (int decade = 0; decade >= -15 && better == 0; --decade) {
-        for (const double digit : {5.0, 2.0, 1.0}) {
-            const double candidate = digit * std::pow(10.0, decade);
-            if (candidate >= step || candidate < 0.999e-15) { continue; }
-            if (std::all_of(delays.begin(), delays.end(), [&](double delay) { return std::fabs(rounded(delay, candidate) - delay) <= 0.01 * delay; })) { better = candidate; break; }
-        }
-    }
-    const auto ps = [](double seconds) { std::ostringstream text; text.imbue(std::locale::classic()); text << std::setprecision(4) << seconds * 1e12 << " ps"; return text.str(); };
-    const std::string exact = "the option -A, which uses the exact delays at any timestep";
-    warn::message("Delays are rounded to whole timesteps of " + ps(step) + ". That makes " + std::to_string(count) + " of " + std::to_string(components.txIndices.size())
-        + " transmission lines more than 10% too long or too short, by " + ps(total) + " in total.\nFor example, " + worst->netlistInfo.label_ + " takes "
-        + ps(static_cast<double>(worst->timestepDelay_) * step) + " instead of " + ps(worst->timeDelay_) + ". Along lines in series such errors add up.\n"
-        + (better > 0 ? "A timestep of " + ps(better) + " (first value of .tran) keeps every line within 1%. So does " + exact + "." : "This does not happen with " + exact + "."));
-}
+} // namespace
 
-// The losses of a line need a delay of a few steps.
-void Matrix::warn_about_short_lossy_lines(const Input& iObj) {
-    if (warnedAboutLosses_) { return; }
-    size_t count = 0;
-    double shortest = std::numeric_limits<double>::infinity();
-    std::string label;
-    for (const auto k : components.txIndices) {
-        const auto& line = std::get<TransmissionLine>(components.devices[k]);
-        if (!line.lossModel_ || line.loss_) { continue; }
-        ++count;
-        if (line.timeDelay_ < shortest) { shortest = line.timeDelay_; label = line.netlistInfo.label_; }
-    }
-    if (!count) { return; }
-    warnedAboutLosses_ = true;
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text << "Lines shorter than 2.5 timesteps have no losses. That leaves out those of " << count << " of " << components.txIndices.size() << " transmission lines.\nThe shortest one, "
-         << label << ", takes " << std::setprecision(4) << shortest * 1e12 << " ps, at a timestep of " << iObj.transSim.tstep() * 1e12 << " ps. The losses of such a line are small, but they add up if many are in series.";
-    warn::message(text.str());
-}
-
-// An element reads its nodes, a value and a few attributes. Whatever else its line contains has no effect, although
-// "R1 1 0 2 * RX" and "I1 0 1 DC 1m * bias" look as if it had. Says so once, with the first few lines as examples.
-// NFREE after a resistance is a mark of some layout tools, like FCHECK after an inductance.
-void Matrix::warn_about_unused_words(const Input& iObj) {
-    if (warnedAboutWords_) { return; }
-    std::set<std::string> lines; // a line of a subcircuit counts once, however often the subcircuit is used
-    std::string           examples;
-    for (const auto& element : iObj.netlist.expNetlist) {
-        const auto& tokens = element.first;
-        std::string used, unused;
-        const auto  words = [&](size_t first, std::initializer_list<const char*> attributes) {
-            if (tokens.size() <= first) { return; }
-            used = tokens[first - 1];
-            for (size_t k = first; k < tokens.size(); ++k) {
-                if (std::none_of(attributes.begin(), attributes.end(), [&](const char* name) { return tokens[k].rfind(name, 0) == 0; })) { unused += tokens[k] + " "; }
-            }
-        };
-        switch (tokens.front().front()) {
-            case 'R': words(4, {"SPREAD=", "TEMP=", "NEB=", "NFREE"}); break;
-            case 'K': words(4, {}); break;
-            case 'E':
-            case 'F':
-            case 'G':
-            case 'H': words(6, {}); break;
-            case 'C':
-                if (tokens.size() <= 4) { break; }
-                used = tokens[3];
-                for (const auto& attribute : parameter_assignments(tokens, 4)) {
-                    if (attribute.first != "IC" && attribute.first != "SPREAD") { unused += attribute.first + "=" + attribute.second + " "; }
-                }
-                break;
-            case 'I':
-            case 'P':
-            case 'V': {
-                const SourceDefinition source(source_definition(tokens));
-                used   = source.name.empty() ? source.values : source.name + "(...)";
-                unused = source.unused.empty() ? "" : source.unused + " ";
-                break;
-            }
-            case 'T':
-                words(5, {"Z0=", "TD=", "TEMP=", "NEB="});
-                if (const auto* model = unused.empty() ? nullptr : Model::find_model(unused.substr(0, unused.size() - 1), iObj.netlist.models_new, element.second); model && model->line()) { unused.clear(); }
-                used = "Z0=, TD= and a model of type PTL";
-                break;
-            default: break;
-        }
-        // What follows a semicolon is meant as a comment.
-        unused.erase(std::min(unused.find(';'), unused.size()));
-        while (!unused.empty() && unused.back() == ' ') { unused.pop_back(); }
-        if (unused.empty()) { continue; }
-        const auto& label = tokens.front();
-        if (!lines.insert(label.substr(0, label.find('|')) + " " + used + " " + unused).second || lines.size() > 5) { continue; }
-        examples += "\n" + label + ": \"" + unused + "\" (used: " + used + ")";
-    }
-    if (lines.empty()) { return; }
-    warnedAboutWords_ = true;
-    warn::message("Components\nThese words in the netlist have no effect:" + examples
-        + (lines.size() > 5 ? "\nand " + std::to_string(lines.size() - 5) + " more lines like these" : "")
-        + "\nExpressions with spaces need braces, {2 * RX}. Attributes have no spaces, TEMP=4.2. Comments need a line of their own.");
-}
-
-void Matrix::setup(Input& iObj) {
-    // Direct embedding callers use the same checked time grid as CLI callers.
-    (void)iObj.transSim.simsize();
-    needsTR_ = false;
-    spread.get_spreads(iObj);
-    Noise::determine_noise_kinds(iObj);
-    Noise::determine_global_temperature(iObj);
-    Noise::determine_noise_effective_bandwidth(iObj);
-    // Create a node counter variable
-    int64_t nodeCounter = 0;
-    // Reserve lookup containers for the expanded component set.
-    nm.reserve(iObj.netlist.expNetlist.size()*2);
-    lm.reserve(iObj.netlist.expNetlist.size());
-    // Variables to store node configs since they are already identified here
-    nodeConfig.resize(iObj.netlist.expNetlist.size(), NodeConfig::GND);
-    // Only available when 4 node components are detected
-    nodeConfig2.resize(iObj.netlist.expNetlist.size(), NodeConfig::GND);
-    int64_t cc = 0;
-    for (auto& i : iObj.netlist.expNetlist) {
-        // Expand all inline parameters
-        expand_inline_parameters(i, iObj.parameters);
-        if (i.first.at(0).at(0) != 'K') {
-            // All devices should atleast have 4 parts
-            if (i.first.size() < 4) {
-                // Complain if it doesnt
-                fail::component(Misc::vector_to_string(i.first));
-            }
-            // Create a node map that maps the node names to numbers
-            if (i.first.at(1) != "GND" && i.first.at(1) != "0") {
-                // Add the first node to the map if not ground
-                if (nm.count(i.first.at(1)) == 0) { nm[i.first.at(1)] = nodeCounter++; }
-                nodeConfig.at(cc) = NodeConfig::POSGND;
-            }
-            if (i.first.at(2) != "GND" && i.first.at(2) != "0") {
-                // Add the second node to the map if not ground
-                if (nm.count(i.first.at(2)) == 0) { nm[i.first.at(2)] = nodeCounter++; }
-                if (nodeConfig.at(cc) == NodeConfig::POSGND) {
-                    nodeConfig.at(cc) = NodeConfig::POSNEG;
-                } else {
-                    nodeConfig.at(cc) = NodeConfig::GNDNEG;
-                }
-            }
-            // If the device is as 4 node device
-            if (std::string("EFGHT").find(i.first.front().at(0)) != std::string::npos) {
-                // Ensure the device has at least 6 parts
-                if (i.first.size() < 6) {
-                    // Complain if it isnt
-                    fail::component(Misc::vector_to_string(i.first));
-                }
-                if (i.first.at(3) != "GND" && i.first.at(3) != "0") {
-                    // Add the third node to the map if not ground
-                    if (nm.count(i.first.at(3)) == 0) { nm[i.first.at(3)] = nodeCounter++; }
-                    nodeConfig2.at(cc) = NodeConfig::POSGND;
-                }
-                if (i.first.at(4) != "GND" && i.first.at(4) != "0") {
-                    // Add the fourth node to the map if not ground
-                    if (nm.count(i.first.at(4)) == 0) { nm[i.first.at(4)] = nodeCounter++; }
-                    if (nodeConfig2.at(cc) == NodeConfig::POSGND) {
-                        nodeConfig2.at(cc) = NodeConfig::POSNEG;
-                    } else {
-                        nodeConfig2.at(cc) = NodeConfig::GNDNEG;
-                    }
-                }
-            }
-        }
-        ++cc;
-    }
-    // Resize the node connection vector to match the size of the node map
-    nc.resize(nm.size());
-    // Set the index to the first branch current to the size of the node map
-    branchIndex = nm.size();
-    fit_step_to_lines(iObj);
-    merge_parallel_capacitors(iObj);
-}
-
-void Matrix::merge_parallel_capacitors(Input& iObj) {
-    if (!spread.deterministic_capacitance()) { return; }
+void josaic::engine::merge_parallel_capacitors(Input& iObj) {
     // Expanded labels use '|', but requests may use '.' as the subcircuit
     // separator. Normalize them as find_relevant_traces does.
     std::vector<std::string> requests;
     for (const auto& line : iObj.controls) {
         for (auto token : line) {
-            std::replace(token.begin(),token.end(),'.','|');
+            std::replace(token.begin(), token.end(), '.', '|');
             requests.push_back(std::move(token));
         }
     }
-    auto referenced=[&](const std::string& label) {
-        return std::any_of(requests.begin(),requests.end(),
-            [&](const std::string& request) { return request.find(label)!=std::string::npos; });
+    const auto requested = [&](const std::string& label) {
+        return std::any_of(requests.begin(), requests.end(), [&](const std::string& request) { return request.find(label) != std::string::npos; });
     };
-    struct Group {
-        size_t first;
-        double sum;
-        std::vector<size_t> indices;
-        std::vector<std::string> labels;
-    };
-    std::map<std::pair<std::string,std::string>,Group> groups;
-    auto& net=iObj.netlist.expNetlist;
-    std::vector<bool> remove(net.size(),false);
-    for (size_t index=0;index<net.size();++index) {
-        auto& entry=net[index];
-        const auto& tokens=entry.first;
-        if (tokens.empty() || tokens.front().empty() || tokens.front().front()!='C' || tokens.size()!=4) { continue; }
-        const double value=parse_param(tokens.at(3),iObj.parameters,entry.second);
-        if (!std::isfinite(value) || value<=0.0) { continue; }
-        auto first=tokens.at(1), second=tokens.at(2);
-        if (first=="GND" || first=="0") { first="0"; }
-        if (second=="GND" || second=="0") { second="0"; }
-        const auto key=first<second?std::make_pair(first,second):std::make_pair(second,first);
-        auto [it,inserted]=groups.try_emplace(key,Group{index,0.0,{}, {}});
-        auto& group=it->second;
-        group.indices.push_back(index);
-        group.labels.push_back(tokens.at(0));
-        group.sum+=value;
+    struct Group { double sum = 0; std::vector<size_t> members; };
+    std::map<std::pair<std::string, std::string>, Group> groups;
+    auto& netlist = iObj.netlist.expNetlist;
+    for (size_t k = 0; k < netlist.size(); ++k) {
+        const auto& [tokens, scope] = netlist[k];
+        if (tokens.front().front() != 'C' || tokens.size() != 4) { continue; }
+        const double value = parse_param(tokens[3], iObj.parameters, scope);
+        if (!std::isfinite(value) || value <= 0.0) { continue; }
+        const auto name = [](const std::string& node) { return node == "GND" ? "0" : node; };
+        auto& group = groups[std::minmax<std::string>(name(tokens[1]), name(tokens[2]))];
+        group.sum += value;
+        group.members.push_back(k);
     }
-    for (auto& [key,group] : groups) {
-        if (group.indices.size()<2 || !std::isfinite(group.sum) || group.sum<=0.0) { continue; }
-        bool allowed=true;
-        for (const auto& label : group.labels) {
-            if (referenced(label)) { allowed=false; break; }
-        }
-        if (!allowed) { continue; }
-        net[group.first].first.at(3)=Misc::precise_to_string(group.sum);
-        for (size_t k=1;k<group.indices.size();++k) { remove[group.indices[k]]=true; }
+    for (auto& [nodes, group] : groups) {
+        const auto& members = group.members;
+        if (members.size() < 2 || !std::isfinite(group.sum)
+            || std::any_of(members.begin(), members.end(), [&](size_t k) { return requested(netlist[k].first[0]); })) { continue; }
+        netlist[members[0]].first[3] = Misc::precise_to_string(group.sum);
+        for (size_t k = 1; k < members.size(); ++k) { netlist[members[k]].first.clear(); }
     }
-    if (std::none_of(remove.begin(),remove.end(),[](bool value) { return value; })) { return; }
-    std::vector<std::pair<tokens_t,string_o>> netlist;
-    std::vector<NodeConfig> config, config2;
-    netlist.reserve(net.size());
-    config.reserve(net.size());
-    config2.reserve(net.size());
-    for (size_t index=0;index<net.size();++index) {
-        if (remove[index]) { continue; }
-        netlist.push_back(std::move(net[index]));
-        config.push_back(nodeConfig[index]);
-        config2.push_back(nodeConfig2[index]);
-    }
-    net=std::move(netlist);
-    nodeConfig=std::move(config);
-    nodeConfig2=std::move(config2);
+    netlist.erase(std::remove_if(netlist.begin(), netlist.end(), [](const auto& element) { return element.first.empty(); }), netlist.end());
 }
 
-void Matrix::create_components(Input& iObj) {
-    components.devices.reserve(iObj.netlist.expNetlist.size());
-    int64_t     cc = 0;
-    ProgressBar bar;
-    if (!iObj.argMin) {
-        bar.set_bar_width(30);
-        bar.fill_bar_progress_with("O");
-        bar.fill_bar_remainder_with(" ");
-        bar.set_status_text("Creating Matrix");
-        bar.set_total((float) iObj.netlist.expNetlist.size());
-        bar.create_thread();
-    }
-    const detail::ModelIndex modelIndex(iObj.netlist.models_new);
-    size_t inductors=0,junctions=0,resistors=0,currentSources=0,capacitors=0;
-    size_t phaseSources=0,voltageSources=0,mutual=0,lines=0,vccs=0,cccs=0,vcvs=0,ccvs=0;
-    for(const auto& entry:iObj.netlist.expNetlist) {
-        switch(entry.first.front().front()) {
-            case 'L': ++inductors; break;
-            case 'B': ++junctions; break;
-            case 'R': ++resistors; break;
-            case 'I': ++currentSources; break;
-            case 'C': ++capacitors; break;
-            case 'P': ++phaseSources; break;
-            case 'V': ++voltageSources; break;
-            case 'K': ++mutual; break;
-            case 'T': ++lines; break;
-            case 'G': ++vccs; break;
-            case 'F': ++cccs; break;
-            case 'E': ++vcvs; break;
-            case 'H': ++ccvs; break;
-            default: break;
-        }
-    }
-    components.inductorIndices.reserve(inductors);
-    components.junctionIndices.reserve(junctions);
-    components.resistorIndices.reserve(resistors);
-    components.currentsources.reserve(currentSources);
-    components.capacitorIndices.reserve(capacitors);
-    components.psIndices.reserve(phaseSources);
-    components.vsIndices.reserve(voltageSources);
-    components.mutualinductances.reserve(mutual);
-    components.txIndices.reserve(lines);
-    components.vccsIndices.reserve(vccs);
-    components.cccsIndices.reserve(cccs);
-    components.vcvsIndices.reserve(vcvs);
-    components.ccvsIndices.reserve(ccvs);
-    sourcegen.reserve(currentSources+phaseSources+voltageSources);
-    // Loop through all the components in the netlist
-    for (auto it = iObj.netlist.expNetlist.begin(); it != iObj.netlist.expNetlist.end(); it++) {
-        const auto& i = *it;
-        // If not minimal printing
-        if (!iObj.argMin) {
-            // Report progress
-            bar.update((float) cc);
-        }
-        // First character of first token indicates device type
-        switch (i.first.front().at(0)) {
-                // Inductors (most common so do them first)
-            case 'L':
-                // Create an inductor and add it to the component list
-                components.devices.emplace_back(std::in_place_type<Inductor>, i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex);
-                // Store this inductor's component list index for reference
-                components.inductorIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // Josephson junction (JJ)
-            case 'B':
-                // Create a JJ and add it to the component list
-                components.devices.emplace_back(std::in_place_type<JJ>, i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex, &modelIndex);
-                // Store this JJ's component list index for reference
-                components.junctionIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // Resistors
-            case 'R':
-                // Create a resistor and add it to the component list
-                components.devices.emplace_back(std::in_place_type<Resistor>, i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex);
-                // Store this resistor's component list index for reference
-                components.resistorIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // Current Source
-            case 'I':
-                // Create a current source and add it to the current sources list
-                components.currentsources.emplace_back(i, nodeConfig.at(cc), nm, lm, sourcegen.size());
-                // Add it to the global sources list
-                sourcegen.emplace_back();
-                sourcegen.back().parse_function(source_definition(i.first), iObj, i.second, Misc::vector_to_string(i.first));
-                break;
-                // Capacitors
-            case 'C':
-                // Create a capacitor and add it to the component list
-                components.devices.emplace_back(std::in_place_type<Capacitor>, i, nodeConfig.at(cc), nm, lm, nc, iObj, spread, branchIndex);
-                // Store this capacitor's component list index for reference
-                components.capacitorIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // Voltage/Phase Source
-            case 'P':
-                // if(iObj.argAnal == AnalysisType::Phase) {
-                //  Create a phase source and add it to the component list
-                components.devices.emplace_back(std::in_place_type<PhaseSource>, i, nodeConfig.at(cc), nm, lm, nc, branchIndex, sourcegen.size());
-                // Add it to the global sources list
-                sourcegen.emplace_back();
-                sourcegen.back().parse_function(source_definition(i.first), iObj, i.second, Misc::vector_to_string(i.first));
-                // Store this phase source component list index for reference
-                components.psIndices.emplace_back(components.devices.size() - 1);
-                break;
-                //} else if(iObj.argAnal == AnalysisType::Voltage) {
-            case 'V':
-                // Create a voltage source and add it to the component list
-                components.devices.emplace_back(std::in_place_type<VoltageSource>, i, nodeConfig.at(cc), nm, lm, nc, branchIndex, sourcegen.size());
-                // Add it to the global sources list
-                sourcegen.emplace_back();
-                sourcegen.back().parse_function(source_definition(i.first), iObj, i.second, Misc::vector_to_string(i.first));
-                // Store this voltage source component list index for reference
-                components.vsIndices.emplace_back(components.devices.size() - 1);
-                //}
-                break;
-                // Mutual inductance
-            case 'K':
-                // Add line to the mutual inductance list for later inspection
-                components.mutualinductances.emplace_back(i);
-                break;
-                // Transmission lines (4 node device)
-            case 'T':
-                // Create a transmission line and add it to the component list
-                components.devices.emplace_back(std::in_place_type<TransmissionLine>, i, nodeConfig.at(cc), nodeConfig2.at(cc), nm, lm, nc, iObj.parameters, iObj.argAnal, iObj.transSim.tstep(), branchIndex, iObj.accurateDelays);
-                std::get<TransmissionLine>(components.devices.back()).set_losses(i, iObj, modelIndex);
-                if (std::get<TransmissionLine>(components.devices.back()).timestepDelay_ < 1) {
-                    needsTR_ = true;
-                    return;
-                }
-                // Store the transmission line component list index for reference
-                components.txIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // Voltage controlled current source (4 node device)
-            case 'G':
-                // Create a vccs and add it to the component list
-                components.devices.emplace_back(VCCS(i,
-                                                     nodeConfig.at(cc),
-                                                     nodeConfig2.at(cc),
-                                                     nm,
-                                                     lm,
-                                                     nc,
-                                                     iObj.parameters,
-                                                     branchIndex,
-                                                     iObj.argAnal,
-                                                     iObj.transSim.tstep()));
-                // Store the vccs component list index for reference
-                components.vccsIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // Current controlled current source (4 node device)
-            case 'F':
-                // Create a cccs and add it to the component list
-                components.devices.emplace_back(
-                        CCCS(i, nodeConfig.at(cc), nodeConfig2.at(cc), nm, lm, nc, iObj.parameters, branchIndex));
-                // Store the cccs component list index for reference
-                components.cccsIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // Voltage controlled voltage source (4 node device)
-            case 'E':
-                // Create a vcvs and add it to the component list
-                components.devices.emplace_back(
-                        VCVS(i, nodeConfig.at(cc), nodeConfig2.at(cc), nm, lm, nc, iObj.parameters, branchIndex));
-                // Store the vcvs component list index for reference
-                components.vcvsIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // Current controlled voltage source (4 node device)
-            case 'H':
-                // Create a ccvs and add it to the component list
-                components.devices.emplace_back(CCVS(i,
-                                                     nodeConfig.at(cc),
-                                                     nodeConfig2.at(cc),
-                                                     nm,
-                                                     lm,
-                                                     nc,
-                                                     iObj.parameters,
-                                                     branchIndex,
-                                                     iObj.argAnal,
-                                                     iObj.transSim.tstep()));
-                // Store the ccvs component list index for reference
-                components.ccvsIndices.emplace_back(components.devices.size() - 1);
-                break;
-                // This is an error. This means that the component was unidentified.
-            default: fail::with("Components", "Unknown device type " + i.first.front() + "\nPlease refer to the syntax guide for a list of device types.");
-        }
-        // Increment the component counter
-        ++cc;
-    }
-    if (!iObj.argMin) {
-        bar.complete();
-        std::cout << "\n";
-    }
+void Matrix::start_over() {
+    Matrix fresh;
+    fresh.warnedAboutNoise_ = warnedAboutNoise_;
+    fresh.warnedAboutWords_ = warnedAboutWords_;
+    *this = std::move(fresh);
 }
 
-void Matrix::handle_mutual_inductance(Input& iObj) {
-    if (components.mutualinductances.empty()) { return; }
-    std::unordered_map<std::string_view, int64_t> inductors;
-    inductors.reserve(components.inductorIndices.size());
-    for (auto index : components.inductorIndices) {
-        const auto& inductor = std::get<Inductor>(components.devices.at(index));
-        inductors.emplace(inductor.netlistInfo.label_, index);
-    }
-    const bool nonlinear = std::any_of(components.inductorIndices.begin(), components.inductorIndices.end(),
-        [&](int64_t index) { return std::get<Inductor>(components.devices[index]).alpha_ > 0; });
-    int64_t     cc = 0;
-    ProgressBar bar2;
-    if (!iObj.argMin && components.mutualinductances.size() != 0) {
-        bar2.create_thread();
-        bar2.set_bar_width(30);
-        bar2.fill_bar_progress_with("O");
-        bar2.fill_bar_remainder_with(" ");
-        bar2.set_status_text("Adding Mutual Inductances");
-        bar2.set_total((float) iObj.netlist.expNetlist.size());
-    }
-    // Loop through all identified mutual inductances
-    for (const auto& s : components.mutualinductances) {
-        // If not minimal printing
-        if (!iObj.argMin && components.mutualinductances.size() != 0) {
-            // Report progress
-            bar2.update((float) cc);
+void Matrix::number_nodes(Input& iObj) {
+    nm.reserve(iObj.netlist.expNetlist.size() * 2);
+    for (auto& element : iObj.netlist.expNetlist) {
+        expand_inline_parameters(element, iObj.parameters);
+        const auto& tokens = element.first;
+        const char  type   = tokens.at(0).at(0);
+        if (type == 'K') { continue; }
+        const size_t nodes = std::string("EFGHT").find(type) == std::string::npos ? 2 : 4;
+        if (tokens.size() < 4) { fail::component(Misc::vector_to_string(tokens)); }
+        for (size_t k = 1; k <= nodes; ++k) {
+            if (k == 3 && tokens.size() < 6) { fail::component(Misc::vector_to_string(tokens)); }
+            if (tokens[k] != "GND" && tokens[k] != "0") { nm.try_emplace(tokens[k], static_cast<int64_t>(nm.size())); }
         }
-        // If the mutual inductance line has less than 4 tokens
-        if (s.first.size() < 4) {
-            // Complain
-            fail::coupling(Misc::vector_to_string(s.first));
-        }
-        const auto first = inductors.find(s.first[1]);
-        const auto second = inductors.find(s.first[2]);
-        if (first == inductors.end()) { fail::missing_inductor(s.first[1]); }
-        if (second == inductors.end()) { fail::missing_inductor(s.first[2]); }
-        const auto ind1Index = first->second;
-        const auto ind2Index = second->second;
-        // Fetch the relevant inductors in the component list given the indices
-        auto&  ind1   = std::get<Inductor>(components.devices.at(ind1Index));
-        auto&  ind2   = std::get<Inductor>(components.devices.at(ind2Index));
-        // Calculate the coupling factor
-        double cf     = parse_param(s.first.at(3), iObj.parameters, s.second);
-        // Two inductors cannot share more than all of their flux. The rest is for factors that were calculated.
-        if (!(std::abs(cf) <= 1 + 1e-9)) {
-            std::ostringstream factor;
-            factor.imbue(std::locale::classic());
-            factor << cf;
-            fail::coupling(Misc::vector_to_string(s.first)
-                + "\nThe coupling factor must lie between -1 and 1. Here it is " + factor.str() + ".");
-        }
-        // Calculate the mutual inductance for this pair
-        double mutual = cf * (nonlinear ? std::sqrt(ind1.netlistInfo.value_) * std::sqrt(ind2.netlistInfo.value_)
-                                        : std::sqrt(ind1.netlistInfo.value_ * ind2.netlistInfo.value_));
-        if (mutual != 0) {
-            // Add the mutual inductance to each inductor respectively
-            ind1.add_mutualInductance(
-                    mutual, iObj.argAnal, iObj.transSim.tstep(), ind2.indexInfo.currentIndex_.value());
-            ind2.add_mutualInductance(
-                    mutual, iObj.argAnal, iObj.transSim.tstep(), ind1.indexInfo.currentIndex_.value());
-            // Add this mutual inductance to each inductor's matrix stamp
-            ind1.set_mutualInductance(std::make_pair(ind2Index, mutual));
-            ind2.set_mutualInductance(std::make_pair(ind1Index, mutual));
-        }
-        ++cc;
     }
-    // Led the user know the matrix creation is complete
-    if (!iObj.argMin && components.mutualinductances.size() != 0) {
-        bar2.complete();
-        std::cout << "\n";
-    }
+    nc.resize(nm.size());
+    branchIndex = static_cast<int64_t>(nm.size()); // the currents follow the nodes
 }
 
-void Matrix::reduce_step(Input& iObj) {
-    iObj.transSim.tstep(iObj.transSim.tstep() / 2);
-    nodeConfig.clear();
-    nodeConfig2.clear();
-    Components newComponents;
-    components = newComponents;
-    sourcegen.clear();
-    sourcegen.shrink_to_fit();
-    nm.clear();
-    nodeconnections newNC;
-    nc = newNC;
-    lm.clear();
-    branchIndex = 0;
-    nz.clear();
-    ci.clear();
-    rp.clear();
-    relevantIndices.clear();
-    relevantTraces.clear();
+void Matrix::create_matrix(Input& iObj) {
+    Rng::rewind();
+    (void)iObj.transSim.simsize();
+    spread.get_spreads(iObj);
+    Noise::determine_noise_kinds(iObj);
+    Noise::determine_global_temperature(iObj);
+    Noise::determine_noise_effective_bandwidth(iObj);
+    lm.reserve(iObj.netlist.expNetlist.size());
+    number_nodes(iObj);
+    fit_step_to_lines(iObj);
+    if (spread.deterministic_capacitance()) { merge_parallel_capacitors(iObj); }
+    create_devices(iObj, *this);
+    Advice::give(Advice::rounded_lines(components, iObj));
+    Advice::give(Advice::short_lossy_lines(components, iObj));
+    if (!warnedAboutWords_) { warnedAboutWords_ = Advice::give(Advice::unused_words(iObj)); }
+    if (!warnedAboutNoise_) { warnedAboutNoise_ = Advice::give(Advice::noise(components, iObj)); }
+    couple_inductors(iObj, components);
+    create_csr();
 }
 
 void Matrix::create_csr() {
-    // A session lends us its previous CSR layout. Check every connection and
-    // device stamp while counting entries. Equal dimensions alone do not
-    // guarantee equal sparsity (e.g. a switch or a changed ground connection).
-    size_t nzCount = 0, ciCount = 0, rpCount = 1;
-    bool matches = !rp.empty() && rp.front() == 0;
-    int64_t offset = 0;
-    for (const auto& connections : nc) {
-        if (matches) {
-            offset += static_cast<int64_t>(connections.size());
-            matches = rpCount < rp.size() && rp[rpCount] == offset && ciCount + connections.size() <= ci.size()
-                      && std::equal(connections.begin(), connections.end(), ci.begin() + ciCount,
-                                    [](const auto& connection, int64_t column) { return connection.second == column; });
+    nz.clear();
+    ci.clear();
+    rp.assign(1, 0);
+    for (const auto& node : nc) {
+        for (const auto& [factor, current] : node) {
+            nz.push_back(factor);
+            ci.push_back(current);
         }
-        nzCount += connections.size();
-        ciCount += connections.size();
-        ++rpCount;
+        rp.push_back(static_cast<int64_t>(ci.size()));
     }
     for (const auto& device : components.devices) {
-        std::visit([&](const auto& entry) {
-            const auto& stamp = entry.matrixInfo;
-            const auto& columns = stamp.columnIndex_;
-            if (matches) {
-                matches = ciCount + columns.size() <= ci.size()
-                          && std::equal(columns.begin(), columns.end(), ci.begin() + ciCount);
-            }
-            if (matches) {
-                size_t row = rpCount;
-                for (const auto width : stamp.rowPointer_) {
-                    offset += width;
-                    if (row >= rp.size() || rp[row++] != offset) { matches = false; break; }
-                }
-            }
-            rpCount += stamp.rowPointer_.size();
-            nzCount += stamp.nonZeros_.size();
-            ciCount += columns.size();
-        }, device);
+        const auto& stamp = std::visit([](const auto& d) -> const Stamp& { return d.stamp; }, device);
+        ci.insert(ci.end(), stamp.columns.begin(), stamp.columns.end());
+        for (const auto width : stamp.widths) { rp.push_back(rp.back() + width); }
     }
-    nz.reserve(nzCount);
-    create_nz();
-    if (matches && rpCount == rp.size() && ciCount == ci.size()) { return; }
-    ci.reserve(ciCount);
-    rp.reserve(rpCount);
-    create_ci();
-    create_rp();
+    create_device_values();
 }
 
-void Matrix::create_nz() {
-    // Non zero vector should be empty, but clear it to make sure
-    nz.clear();
-    // Loop through all the node connections
-    for (const auto& it : nc) {
-        // Loop through each connection
-        for (const auto& ti : it) {
-            // Store the non zero values of the connection
-            nz.emplace_back(ti.first);
-        }
-    }
-    // Offsets are rebuilt with the full numeric array, including after retries.
+void Matrix::create_device_values() {
+    nz.resize(static_cast<size_t>(rp[nc.size()]));
     deviceOffsets_.clear();
-    deviceOffsets_.reserve(components.devices.size());
-    // Loop through all the devices
-    for (auto& i : components.devices) {
+    for (const auto& device : components.devices) {
+        const auto& stamp = std::visit([](const auto& d) -> const Stamp& { return d.stamp; }, device);
         deviceOffsets_.push_back(nz.size());
-        // Get each device's non zero vector
-        const auto& nonZeros = std::visit(
-                [](const auto& device) noexcept -> const std::vector<double>& { return device.matrixInfo.nonZeros_; },
-                i);
-        // Insert the non zero vector of the device into the greater vector
-        nz.insert(nz.end(), nonZeros.begin(), nonZeros.end());
+        nz.insert(nz.end(), stamp.values.begin(), stamp.values.end());
     }
 }
 
 void Matrix::update_coefficient(size_t device, size_t localIndex, double value) {
-    if (!std::isfinite(value)) {
-        fail::matrix("Non-finite coefficient.");
-    }
+    if (!std::isfinite(value)) { fail::matrix("Non-finite coefficient."); }
     const auto begin = deviceOffsets_.at(device);
-    const auto end = device + 1 < deviceOffsets_.size() ? deviceOffsets_[device + 1] : nz.size();
+    const auto end   = device + 1 < deviceOffsets_.size() ? deviceOffsets_[device + 1] : nz.size();
     if (localIndex >= end - begin) { throw std::out_of_range("Invalid device coefficient index"); }
     nz.at(begin + localIndex) = value;
 }
 
-void Matrix::create_ci() {
-    // Clear the column index vector as safety precaution
-    ci.clear();
-    // Loop through all the node connections
-    for (const auto& it : nc) {
-        // Loop through each connection
-        for (const auto& ti : it) {
-            // Add the column index for the connection to the column index vector
-            ci.emplace_back(ti.second);
-        }
-    }
-    // Loop through all the devices
-    for (auto& i : components.devices) {
-        // Get each device's column index vector
-        const auto& columnIndices = std::visit(
-                [](const auto& device) noexcept -> const std::vector<int64_t>& {
-                    return device.matrixInfo.columnIndex_;
-                },
-                i);
-        // Insert the column index vector of the device into the greater vector
-        ci.insert(ci.end(), columnIndices.begin(), columnIndices.end());
-    }
-}
-
-void Matrix::create_rp() {
-    // Clear the row pointer vector
-    rp.clear();
-    // First entry should always be zero
-    rp.emplace_back(0);
-    // Add the number of node connections in each row to the row pointer vector
-    for (const auto& it : nc) { rp.emplace_back(rp.back() + it.size()); }
-    // Loop through all the devices
-    for (auto& i : components.devices) {
-        // Get the row pointer vector for each device
-        const auto& rowPointer = std::visit(
-                [](const auto& device) noexcept -> const std::vector<int64_t>& {
-                    return device.matrixInfo.rowPointer_;
-                },
-                i);
-        // For each entry in the row pointer vector of the device
-        for (const auto& ti : rowPointer) {
-            // Add it to the last entry of the greater row pointer vector
-            rp.emplace_back(rp.back() + ti);
-        }
-    }
+void Matrix::release_devices() {
+    components = Components{};
+    decltype(nc)().swap(nc);
+    decltype(nm)().swap(nm);
+    decltype(lm)().swap(lm);
 }
 
 void Matrix::release_simulation_storage() {
-    components = Components{};
-    std::vector<Function>().swap(sourcegen);
-    std::vector<double>().swap(nz);
-    std::vector<int64_t>().swap(ci);
-    std::vector<int64_t>().swap(rp);
-    std::vector<std::vector<std::pair<double, int64_t>>>().swap(nc);
+    release_devices();
+    decltype(sourcegen)().swap(sourcegen);
+    decltype(nz)().swap(nz);
+    decltype(ci)().swap(ci);
+    decltype(rp)().swap(rp);
 }

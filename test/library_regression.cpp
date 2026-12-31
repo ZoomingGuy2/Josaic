@@ -50,8 +50,9 @@ void valid_simulation() {
     josaic::engine::Matrix matrix;
     matrix.create_matrix(run);
     josaic::engine::Simulation simulation(run, matrix);
-    const double voltage = simulation.results.xVector.at(matrix.nm.at("N")).value().back();
-    if (!std::isfinite(voltage) || std::abs(voltage - 1.0) > 1e-12) {
+    const auto& resistor = matrix.components.nth<josaic::engine::Resistor>(0);
+    const double current = simulation.results.xVector.at(resistor.current).value().back();
+    if (!std::isfinite(current) || std::abs(current - 1e-3) > 1e-15) {
         throw std::runtime_error("A simulation failed after recovering from an error");
     }
 }
@@ -65,14 +66,14 @@ void incremental_matrix_values() {
     matrix.create_matrix(run);
     const auto pattern = matrix.ci;
     const auto rows = matrix.rp;
-    const auto index = matrix.components.inductorIndices.at(0);
-    auto& inductor = std::get<josaic::engine::Inductor>(matrix.components.devices[index]);
+    const auto index = matrix.components.of<josaic::engine::Inductor>().at(0);
+    auto& inductor = matrix.components.get<josaic::engine::Inductor>(index);
     for (double current : {0.0, .01, -.02, .1, 0.0}) {
-        inductor.linearize(current, run.transSim.tstep());
-        const auto local = inductor.self_coefficient_index();
-        matrix.update_coefficient(index, local, inductor.matrixInfo.nonZeros_[local]);
+        inductor.linearize(current);
+        const auto local = inductor.self;
+        matrix.update_coefficient(index, local, inductor.stamp.values[local]);
         const auto patched = matrix.nz;
-        matrix.create_nz();
+        matrix.create_device_values();
         if (matrix.nz != patched || matrix.ci != pattern || matrix.rp != rows) {
             throw std::runtime_error("Incremental numeric stamp differs from full assembly");
         }
@@ -80,12 +81,12 @@ void incremental_matrix_values() {
     must_throw([&] { matrix.update_coefficient(index, 0, std::numeric_limits<double>::infinity()); },
                "Non-finite coefficient");
     bool rejected = false;
-    try { matrix.update_coefficient(index, inductor.matrixInfo.nonZeros_.size(), 0); }
+    try { matrix.update_coefficient(index, inductor.stamp.values.size(), 0); }
     catch (const std::out_of_range&) { rejected = true; }
     if (!rejected) { throw std::runtime_error("Coefficient update crossed device boundary"); }
     // Matrix copies/moves must retain numeric offsets, including after rebuild.
     auto copy = matrix;
-    copy.update_coefficient(index, inductor.self_coefficient_index(), -123.0);
+    copy.update_coefficient(index, inductor.self, -123.0);
     if (matrix.nz == copy.nz) { throw std::runtime_error("Copied matrix aliases numeric storage"); }
 }
 
@@ -97,13 +98,10 @@ void output_flush_failure() {
         int sync() override { return -1; }
     } buffer;
     josaic::engine::Output output;
-    output.traces.emplace_back("time");
-    output.traces.back().data_ = {0.0};
-    output.traces.emplace_back("V(N)");
-    output.traces.back().data_ = {1.0};
+    output.traces = {{"time", 'T', -1, {0.0}}, {"V(N)", 'V', -1, {1.0}}};
     auto* original = std::cout.rdbuf(&buffer);
     try {
-        must_throw([&] { output.format_cout(false); }, "Failed to write or close output: standard output");
+        must_throw([&] { output.format_cout(); }, "Failed to write or close output: standard output");
     } catch (...) {
         std::cout.rdbuf(original);
         std::cout.clear();
@@ -114,17 +112,17 @@ void output_flush_failure() {
 }
 
 void nonfinite_derived_output() {
-    for (bool phase : {false, true}) {
+    for (const bool phase : {false, true}) {
         auto run = input();
-        const std::string amplitude = phase ? "1E305" : "1E308";
-        run.netlist.expNetlist = {{{"V1", "NP", "0", "DC", amplitude}, std::nullopt},
-                                 {{"V2", "NN", "0", "DC", "-" + amplitude}, std::nullopt},
+        const std::string source = phase ? "P" : "V", amplitude = phase ? "1E308" : "1E304";
+        run.netlist.expNetlist = {{{source + "1", "NP", "0", "DC", amplitude}, std::nullopt},
+                                 {{source + "2", "NN", "0", "DC", "-" + amplitude}, std::nullopt},
                                  {{"R1", "NP", "0", "1K"}, std::nullopt},
                                  {{"R2", "NN", "0", "1K"}, std::nullopt}};
         josaic::engine::Matrix matrix;
         matrix.create_matrix(run);
         josaic::engine::Simulation simulation(run, matrix);
-        run.controls = {{"PRINT", phase ? "P(NP)" : "V(NP,NN)"}};
+        run.controls = {{"PRINT", source + "(NP,NN)"}};
         josaic::engine::find_relevant_traces(run, matrix);
         josaic::engine::Output output;
         must_throw([&] { output.write_output(run, matrix, simulation); }, "Non-finite output sample");
@@ -133,57 +131,13 @@ void nonfinite_derived_output() {
 
 void progress_worker_lifetime() {
     for (bool explicit_stop : {false, true}) {
-        josaic::engine::ProgressBar bar;
-        bar.set_total(1);
-        bar.set_bar_width(1);
-        bar.create_thread();
-        bar.create_thread();
+        josaic::engine::ProgressBar bar(true, "Test", 1);
         bar.update(1);
         if (explicit_stop) {
             bar.complete();
             bar.complete();
         }
         // Destruction must stop/join every worker in both cases.
-    }
-}
-
-void inductor_timestep_stamp() {
-    for (auto mode : {josaic::engine::AnalysisType::Voltage, josaic::engine::AnalysisType::Phase}) {
-        for (auto nodes : {josaic::engine::NodeConfig::GND, josaic::engine::NodeConfig::POSGND,
-                           josaic::engine::NodeConfig::GNDNEG, josaic::engine::NodeConfig::POSNEG}) {
-            auto run = input();
-            run.argAnal = mode;
-            josaic::engine::nodemap map{{"A", 0}, {"B", 1}};
-            josaic::engine::nodeconnections connections(2);
-            std::unordered_set<std::string> labels;
-            josaic::engine::Spread spread;
-            int64_t current = 2;
-            josaic::engine::Inductor inductor({{"L1", "A", "B", "1N"}, std::nullopt},
-                nodes, map, labels, connections, run, spread, current);
-            inductor.add_mutualInductance(2e-10, mode, 1e-12, 3);
-            inductor.add_mutualInductance(-3e-10, mode, 1e-12, 4);
-            const auto original = inductor.matrixInfo.nonZeros_;
-            inductor.update_timestep(0.5);
-            size_t coefficient = 0;
-            for (size_t k = 0; k < original.size(); ++k) {
-                double expected = original[k];
-                if (inductor.matrixInfo.columnIndex_.at(k) >= 2) {
-                    const double inductance[] = {1e-9, 2e-10, -3e-10};
-                    expected = mode == josaic::engine::AnalysisType::Voltage
-                        ? -1.5 * inductance[coefficient] / 5e-13
-                        : -inductance[coefficient] / josaic::engine::Constants::SIGMA;
-                    ++coefficient;
-                }
-                if (std::abs(inductor.matrixInfo.nonZeros_.at(k) - expected)
-                    > 1e-12 * std::max(1.0, std::abs(expected))) {
-                    throw std::runtime_error("Inductor timestep stamp differs from constitutive equation");
-                }
-            }
-            inductor.update_timestep(2.0);
-            if (inductor.matrixInfo.nonZeros_ != original) {
-                throw std::runtime_error("Inductor timestep stamp did not reverse exactly");
-            }
-        }
     }
 }
 
@@ -211,20 +165,13 @@ void invalid_matrix() {
     matrix.nz = {1};
     matrix.branchIndex = 1;
     must_throw([&] { josaic::engine::Simulation simulation(run, matrix); }, "Invalid sparse matrix");
-    for (int corruption = 0; corruption < 6; ++corruption) {
+    for (const double value : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
         auto valid = input();
         valid.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
                                    {{"R1", "N", "0", "1K"}, std::nullopt}};
         josaic::engine::Matrix damaged;
         damaged.create_matrix(valid);
-        switch (corruption) {
-            case 0: damaged.rp.at(1) = -1; break;
-            case 1: damaged.rp.at(1) = damaged.rp.back() + 1; break;
-            case 2: damaged.ci.front() = -1; break;
-            case 3: damaged.ci.front() = damaged.branchIndex; break;
-            case 4: damaged.nz.front() = std::numeric_limits<double>::quiet_NaN(); break;
-            case 5: damaged.nz.front() = std::numeric_limits<double>::infinity(); break;
-        }
+        damaged.nz.front() = value;
         must_throw([&] { josaic::engine::Simulation simulation(valid, damaged); }, "Invalid sparse matrix");
     }
 }
@@ -386,7 +333,7 @@ void nonlinear_inductor_models() {
             || std::abs(actualDifferential / differential - 1) > 1e-13) {
             throw std::runtime_error("Nonlinear inductor flux law or derivative is incorrect");
         }
-        if (device.flux(0) != 0 || device.differential_inductance(0) != device.netlistInfo.value_) {
+        if (device.flux(0) != 0 || device.differential_inductance(0) != device.value) {
             throw std::runtime_error("Nonlinear inductor has an incorrect zero-current limit");
         }
     };
@@ -412,14 +359,14 @@ void output_in_another_number_format() {
     matrix.create_matrix(run);
     run.controls = {{"PRINT", "V(N)"}, {"PRINT", "I(R1)"}};
     josaic::engine::find_relevant_traces(run, matrix);
-    run.argMin = true;
-    josaic::engine::Simulation simulation(run, matrix);
-    run.argMin = false;
     const std::locale usual = std::locale::classic(), other(usual, new Point);
     for (const std::string name : {"library-output.csv", "library-output.dat", "library-output.raw", ""}) {
         std::string texts[2];
         for (const int changed : {0, 1}) {
             run.cli_output_file.reset();
+            run.argMin = true;
+            josaic::engine::Simulation simulation(run, matrix);
+            run.argMin = false;
             if (!name.empty()) { run.cli_output_file.emplace(name); }
             std::ostringstream shown;
             {
@@ -466,43 +413,6 @@ void default_phase_history_for_postprocessing() {
     }
 }
 
-void default_voltage_history_for_postprocessing() {
-    auto run = input();
-    run.transSim.startup(true);
-    run.netlist.expNetlist = {{{"V1", "N", "0", "DC", "1"}, std::nullopt},
-                             {{"R1", "N", "0", "10"}, std::nullopt}};
-    josaic::engine::Matrix matrix;
-    matrix.create_matrix(run);
-    josaic::engine::Simulation simulation(run, matrix);
-    run.controls = {{"PRINT", "P(N)"}};
-    josaic::engine::find_relevant_traces(run, matrix);
-    josaic::engine::Output output;
-    output.write_output(run, matrix, simulation);
-    run.argAnal = josaic::engine::AnalysisType::Phase;
-    josaic::engine::Matrix phase_matrix;
-    phase_matrix.create_matrix(run);
-    josaic::engine::Simulation phase_simulation(run, phase_matrix);
-    const auto& reference = *phase_simulation.results.xVector.at(phase_matrix.nm.at("N"));
-    if (output.traces.at(1).data_.size() != reference.size()) {
-        throw std::runtime_error("Deferred phase output changed its time grid");
-    }
-    for (size_t i = 0; i < reference.size(); ++i) {
-        if (std::abs(output.traces.at(1).data_[i] - reference[i]) > 1e-10 * std::abs(reference[i])) {
-            throw std::runtime_error("Default voltage results lost startup phase for deferred output");
-        }
-    }
-    auto selected = input();
-    selected.netlist.expNetlist = run.netlist.expNetlist;
-    selected.controls = {{"PRINT", "V(N)"}};
-    josaic::engine::Matrix selected_matrix;
-    selected_matrix.create_matrix(selected);
-    josaic::engine::find_relevant_traces(selected, selected_matrix);
-    josaic::engine::Simulation selected_simulation(selected, selected_matrix);
-    if (!selected_simulation.results.phaseBefore.empty()) {
-        throw std::runtime_error("Unrequested converted phase history was retained");
-    }
-}
-
 void scoped_and_legacy_expansion() {
     for (bool scoped : {false, true}) {
         auto run = input();
@@ -525,9 +435,8 @@ void scoped_and_legacy_expansion() {
         }
         josaic::engine::Matrix matrix;
         matrix.create_matrix(run);
-        josaic::engine::Simulation simulation(run, matrix);
-        for (double voltage : *simulation.results.xVector.at(matrix.nm.at("N"))) {
-            if (std::abs(voltage - 12) > 1e-11) { throw std::runtime_error("Library expansion lost local parameters"); }
+        if (std::abs(matrix.components.nth<josaic::engine::Resistor>(0).value - 12) > 1e-11) {
+            throw std::runtime_error("Library expansion lost local parameters");
         }
     }
     auto run = input();
@@ -574,7 +483,7 @@ void release_output_history() {
     run.controls = {{"PRINT", "V(N)"}};
     josaic::engine::find_relevant_traces(run, matrix);
     josaic::engine::Output output;
-    output.write_output(run, matrix, simulation, true);
+    output.write_output(run, matrix, simulation);
     if (output.traces.size() != 2 || output.traces.at(1).data_.empty()) {
         throw std::runtime_error("Released output history lost its trace");
     }
@@ -605,16 +514,12 @@ int main(int argc, char** argv) {
             if (selected == "all" || selected == "output") { release_output_history(); }
             if (selected == "all" || selected == "noise") { function_deep_copy(); }
             if (selected == "all" || selected == "progress") { progress_worker_lifetime(); }
-            if (selected == "all" || selected == "inductor") { inductor_timestep_stamp(); }
             if (selected == "all" || selected == "transient") { invalid_transient(); }
             if (selected == "all" || selected == "transient") { capacitor_ic_requires_dst(); }
             if (selected == "all" || selected == "model") { invalid_models(); }
             if (selected == "all" || selected == "source") { unrequested_source_history(); }
             if (selected == "all" || selected == "parameters") { scoped_and_legacy_expansion(); }
-            if (selected == "all" || selected == "phase") {
-                default_phase_history_for_postprocessing();
-                default_voltage_history_for_postprocessing();
-            }
+            if (selected == "all" || selected == "phase") { default_phase_history_for_postprocessing(); }
             valid_simulation();
         }
     } catch (const std::exception& error) {

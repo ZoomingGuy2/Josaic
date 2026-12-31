@@ -595,30 +595,29 @@ Run run(const std::string& circuit, const std::function<void(SimulationOptions&)
         options.restTolerance = options.tunnelRestTolerance = settings.rest;
         choose(options);
         std::vector<char> voltages(static_cast<size_t>(matrix.branchIndex), 0);
-        for (const auto k : matrix.components.junctionIndices) { voltages[static_cast<size_t>(std::get<JJ>(matrix.components.devices[k]).variableIndex_)] = 1; }
+        for (const auto k : matrix.components.of<JJ>()) { voltages[static_cast<size_t>(matrix.components.get<JJ>(k).variable)] = 1; }
         Simulation simulation(input, matrix, options);
         auto& results = simulation.results;
         r.step = input.transSim.tstep();
         r.steps = results.storedSteps;
         r.statistics = simulation.statistics();
-        const auto keep = [&](const std::string& name, const std::optional<int64_t>& index) {
-            if (!index) { return; }
-            const double floor = *index < static_cast<int64_t>(matrix.nm.size()) ? 1e-2 : voltages[static_cast<size_t>(*index)] ? 1e-5 : 1e-6;
-            r.columns[name] = {results.xVector[static_cast<size_t>(*index)].value(), floor};
-            const auto before = results.phaseBefore.find(*index);
+        const auto keep = [&](const std::string& name, int64_t index) {
+            const double floor = index < static_cast<int64_t>(matrix.nm.size()) ? 1e-2 : voltages[static_cast<size_t>(index)] ? 1e-5 : 1e-6;
+            r.columns[name] = {results.xVector[static_cast<size_t>(index)].value(), floor};
+            const auto before = results.phaseBefore.find(index);
             if (before != results.phaseBefore.end()) { r.columns[name + " before the start"] = {{before->second[0], before->second[1]}, floor}; }
         };
-        const auto keep_all = [&](const RelevantTrace& trace, const char* role) {
-            auto name = trace.deviceLabel.value_or("?") + role;
+        const auto keep_all = [&](std::string name, const Signal& signal) {
             name.erase(std::remove(name.begin(), name.end(), '"'), name.end());
-            keep(name + " 1", trace.index1);
-            keep(name + " 2", trace.index2);
-            keep(name, trace.variableIndex);
-            if (trace.sourceIndex) { r.columns[name + " of the source"] = {results.sourceCurrents[static_cast<size_t>(*trace.sourceIndex)].value(), 1e-6}; }
+            int part = 0;
+            for_each_unknown(signal, [&](int64_t k) { keep(name + " " + std::to_string(++part), k); });
+            if (const auto* s = std::get_if<SourceCurrent>(&signal)) {
+                r.columns[name + " of the source"] = {results.sourceCurrents[static_cast<size_t>(s->source)].value(), 1e-6};
+            }
         };
         for (const auto& trace : matrix.relevantTraces) {
-            keep_all(trace, "");
-            if (trace.subtract) { keep_all(*trace.subtract, " subtracted"); }
+            keep_all(trace.label, trace.signal);
+            if (trace.subtract) { keep_all(trace.label + " subtracted", *trace.subtract); }
         }
     } catch (const std::exception& e) { r.error = *e.what() ? e.what() : "unknown"; }
     std::filesystem::remove(file);

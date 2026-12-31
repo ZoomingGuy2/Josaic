@@ -10,7 +10,7 @@ using namespace josaic::engine;
 
 void DrivenInductors::build(const Matrix& matrix, const std::vector<size_t>& retained, bool enabled) {
     *this = DrivenInductors{};
-    if (!enabled || matrix.components.inductorIndices.empty()) { return; }
+    if (!enabled || matrix.components.of<Inductor>().empty()) { return; }
     const auto n = static_cast<int64_t>(matrix.nm.size());
     // Node zero in a SPICE deck is represented here by the extra graph vertex n.
     struct Edge { int64_t other, device; };
@@ -20,21 +20,21 @@ void DrivenInductors::build(const Matrix& matrix, const std::vector<size_t>& ret
         std::visit([&](const auto& device) {
             using T = std::decay_t<decltype(device)>;
             if constexpr (!std::is_same_v<T, Inductor>) {
-                for (auto column : device.matrixInfo.columnIndex_) {
+                for (auto column : device.stamp.columns) {
                     if (column >= 0 && column < n) { blocked[column] = true; }
                 }
                 if constexpr (std::is_same_v<T, JJ>) {
-                    if (device.gateIndex_) { blocked[*device.gateIndex_] = true; }
+                    if (device.gate) { blocked[*device.gate] = true; }
                 }
             }
         }, variant);
     }
-    for (auto index : matrix.components.inductorIndices) {
-        const auto& device = std::get<Inductor>(matrix.components.devices[index]);
-        const auto p = device.indexInfo.posIndex_.value_or(n), q = device.indexInfo.negIndex_.value_or(n);
+    for (auto index : matrix.components.of<Inductor>()) {
+        const auto& device = matrix.components.get<Inductor>(index);
+        const auto p = device.port.positive.value_or(n), q = device.port.negative.value_or(n);
         graph[p].push_back({q, index});
         graph[q].push_back({p, index});
-        if (device.alpha_ != 0) {
+        if (device.alpha != 0) {
             if (p < n) { blocked[p] = true; }
             if (q < n) { blocked[q] = true; }
         }
@@ -69,11 +69,11 @@ void DrivenInductors::build(const Matrix& matrix, const std::vector<size_t>& ret
         std::vector<Pending> order{{root, rootDevice, -1, n}};
         for (size_t k = 0; k < order.size(); ++k) {
             const auto current = order[k];
-            const auto& inductor = std::get<Inductor>(matrix.components.devices[current.device]);
-            const auto branch = *inductor.indexInfo.currentIndex_;
+            const auto& inductor = matrix.components.get<Inductor>(current.device);
+            const auto branch = inductor.current;
             const auto position = static_cast<int64_t>(nodes_.size());
             Node node{current.node, branch, current.parent,
-                      inductor.indexInfo.posIndex_ == int_o(current.node) ? 1.0 : -1.0,
+                      inductor.port.positive == int_o(current.node) ? 1.0 : -1.0,
                       terms_.size(), 0, requested[current.node]};
             for (auto j = matrix.rp[branch]; j < matrix.rp[branch + 1]; ++j) {
                 if (matrix.ci[j] >= n) { terms_.push_back({matrix.ci[j], matrix.nz[j]}); }

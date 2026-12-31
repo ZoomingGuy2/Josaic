@@ -23,11 +23,10 @@ inline int64_t half_filter(const Transient& tran) {
     return static_cast<int64_t>(window <= 0. ? 0 : .5 * window / tran.tstep());
 }
 
-// In phase mode a voltage follows from the phases of three steps, unless the solver supplies it for a junction.
-inline bool is_solved_voltage(const RelevantTrace& trace) { return trace.deviceLabel.value().at(3) == 'B' && trace.variableIndex.has_value(); }
 
-// For each row of the output, the first step that reaches its print point. time(i) is the time of step i.
-template <class Time> std::vector<int64_t> output_rows(const Transient& tran, int64_t steps, Time time) {
+// For each row of the output, the first step that reaches its print point.
+inline std::vector<int64_t> output_rows(const Transient& tran, int64_t steps) {
+    const auto time = [&](int64_t i) { return static_cast<double>(i) * tran.tstep(); };
     const auto reaches_print_point = [&](double sample, double requested) {
         // Treat roundoff at an exact grid tie consistently. The tolerance is
         // a few ulps of time, not a fraction of the physical timestep.
@@ -54,13 +53,13 @@ template <class Time> std::vector<int64_t> output_rows(const Transient& tran, in
     return rows;
 }
 
-// Every step that some row reads in a phase-mode run, in ascending order. Empty: all steps.
+// Every step that some row reads, in ascending order. Empty: all steps.
 inline std::vector<int64_t> output_steps(const Transient& tran, int64_t steps, const std::vector<RelevantTrace>& traces) {
     if (tran.prstart() == 0 && tran.prstep() == tran.tstep()) { return {}; }
-    const auto differentiated = [](const RelevantTrace& t) { return t.storageType == StorageType::Voltage && !is_solved_voltage(t); };
-    const bool past = std::any_of(traces.begin(), traces.end(), [&](const RelevantTrace& t) { return differentiated(t) || (t.subtract && differentiated(*t.subtract)); });
+    bool past = false; // a derivative reads two steps before its own
+    for_each_signal(traces, [&](const Signal& signal) { past = past || std::holds_alternative<VoltageAcross>(signal); });
     const int64_t half = half_filter(tran);
-    const auto rows = output_rows(tran, steps, [&](int64_t i) { return static_cast<double>(i) * tran.tstep(); });
+    const auto rows = output_rows(tran, steps);
     std::vector<int64_t> needed;
     int64_t next = 0, count = 0;
     const auto each_step = [&](auto&& take) {

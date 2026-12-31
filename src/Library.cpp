@@ -308,7 +308,7 @@ Result Circuit::simulate(const std::vector<ParameterValue>& overrides, const Opt
         exchangeStorage();
         matrix.release_simulation_storage();
         input.netlist.release_retry_data();
-        output->write_output(input, matrix, simulation, true);
+        output->write_output(input, matrix, simulation);
     });
     result->output = output;
     for (size_t k = 1; k < output->traces.size(); ++k) {

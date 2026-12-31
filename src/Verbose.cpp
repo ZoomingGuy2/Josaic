@@ -40,12 +40,12 @@ void Verbose::print_circuit_stats(const Input& iObj, const Matrix& mObj) {
     // Print matrix dimensions
     std::cout << std::left << std::setw(26) << "MxN size:" << mObj.rp.size() << "x" << mObj.rp.size() << "\n";
     // Print the total jj count
-    if (mObj.components.junctionIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "JJ count:" << mObj.components.junctionIndices.size() << "\n";
+    if (mObj.components.of<JJ>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "JJ count:" << mObj.components.of<JJ>().size() << "\n";
     }
     // Print the total inductor count
-    if (mObj.components.inductorIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "Inductor count:" << mObj.components.inductorIndices.size() << "\n";
+    if (mObj.components.of<Inductor>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "Inductor count:" << mObj.components.of<Inductor>().size() << "\n";
     }
     // Print the total Mutual inductance count
     if (mObj.components.mutualinductances.size() != 0) {
@@ -53,12 +53,12 @@ void Verbose::print_circuit_stats(const Input& iObj, const Matrix& mObj) {
                   << "Mutual inductance count:" << mObj.components.mutualinductances.size() << "\n";
     }
     // Print the total resistor count
-    if (mObj.components.resistorIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "Resistor count:" << mObj.components.resistorIndices.size() << "\n";
+    if (mObj.components.of<Resistor>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "Resistor count:" << mObj.components.of<Resistor>().size() << "\n";
     }
     // Print the total capacitor count
-    if (mObj.components.capacitorIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "Capacitor count:" << mObj.components.capacitorIndices.size()
+    if (mObj.components.of<Capacitor>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "Capacitor count:" << mObj.components.of<Capacitor>().size()
                   << "\n";
     }
     // Print the total Current source count
@@ -67,32 +67,32 @@ void Verbose::print_circuit_stats(const Input& iObj, const Matrix& mObj) {
                   << "\n";
     }
     // Print the total Voltage source count
-    if (mObj.components.vsIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "Voltage source count:" << mObj.components.vsIndices.size() << "\n";
+    if (mObj.components.of<VoltageSource>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "Voltage source count:" << mObj.components.of<VoltageSource>().size() << "\n";
     }
     // Print the total Phase source count
-    if (mObj.components.psIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "Phase source count:" << mObj.components.psIndices.size() << "\n";
+    if (mObj.components.of<PhaseSource>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "Phase source count:" << mObj.components.of<PhaseSource>().size() << "\n";
     }
     // Print the total TX line count
-    if (mObj.components.txIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "TX line count:" << mObj.components.txIndices.size() << "\n";
+    if (mObj.components.of<TransmissionLine>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "TX line count:" << mObj.components.of<TransmissionLine>().size() << "\n";
     }
     // Print the total CCCS count
-    if (mObj.components.cccsIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "CCCS count:" << mObj.components.cccsIndices.size() << "\n";
+    if (mObj.components.of<CCCS>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "CCCS count:" << mObj.components.of<CCCS>().size() << "\n";
     }
     // Print the total CCVS count
-    if (mObj.components.ccvsIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "CCVS count:" << mObj.components.ccvsIndices.size() << "\n";
+    if (mObj.components.of<CCVS>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "CCVS count:" << mObj.components.of<CCVS>().size() << "\n";
     }
     // Print the total VCCS count
-    if (mObj.components.vccsIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "VCCS count:" << mObj.components.vccsIndices.size() << "\n";
+    if (mObj.components.of<VCCS>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "VCCS count:" << mObj.components.of<VCCS>().size() << "\n";
     }
     // Print the total VCVS count
-    if (mObj.components.vcvsIndices.size() != 0) {
-        std::cout << std::left << std::setw(26) << "VCVS count:" << mObj.components.vcvsIndices.size() << "\n";
+    if (mObj.components.of<VCVS>().size() != 0) {
+        std::cout << std::left << std::setw(26) << "VCVS count:" << mObj.components.of<VCVS>().size() << "\n";
     }
     std::cout << std::endl;
 }

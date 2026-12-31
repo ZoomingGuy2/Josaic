@@ -60,14 +60,13 @@ int main(int argc, const char** argv) {
         // Create the matrix in csr format
         mObj.create_matrix(iObj);
         // Do sanity check
-        iObj.netlist.sanity_check(mObj.components);
+        iObj.netlist.sanity_check();
         // Do verbosity
         Verbose::handle_verbosity(iObj.argVerb, iObj, mObj);
         //  Find the relevant traces to store
         find_relevant_traces(iObj, mObj);
         // Create a simulation object
         auto runtime = SimulationOptions::standard(cli_options.threads, cli_options.blocks, cli_options.reference);
-        runtime.reduceCoupledInductors=cli_options.coupledReduction;
         if (cli_options.cir_file_name) {
             // The expanded netlist is the largest retry-only structure. The CLI
             // drops it during the transient and reparses the original input if
@@ -110,7 +109,7 @@ int main(int argc, const char** argv) {
         mObj.release_simulation_storage();
         iObj.netlist.release_retry_data();
         // Create an output object
-        Output     oObj(iObj, mObj, sObj, true);
+        Output     oObj(iObj, mObj, sObj);
         // Finish
         return 0;
     } catch (std::runtime_error& formattedMessage) {

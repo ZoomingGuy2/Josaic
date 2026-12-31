@@ -3,86 +3,57 @@
 #ifndef JOSAIC_SIMULATION_HPP
 #define JOSAIC_SIMULATION_HPP
 
-#include "Errors.hpp"
 #include "CompactDevices.hpp"
 #include "DrivenInductors.hpp"
-#include "LUSolve.hpp"
 #include "Matrix.hpp"
-#include "Misc.hpp"
 
-#include <cassert>
 #include <array>
-#include <limits>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
-#include <suitesparse/klu.h>
+#include <vector>
 
 namespace josaic::engine {
-
-#define TRANSIENT      0
-#define DC             1
-#define AC             2
-#define PHASE          3
-#define NONE_SPECIFIED 4
 
 // A requested history. The vector is heap-owned so an unused slot costs a
 // pointer rather than an inline std::vector object; most matrix unknowns are
 // not retained when explicit traces are selected.
 class History {
     std::unique_ptr<std::vector<double>> data_;
+
   public:
     History() = default;
-    History(const History& other)
-        : data_(other.data_ ? std::make_unique<std::vector<double>>(*other.data_) : nullptr) {}
-    History& operator=(const History& other) {
-        if (this != &other) {
-            if (other.data_) {
-                if (data_) { *data_ = *other.data_; }
-                else { data_ = std::make_unique<std::vector<double>>(*other.data_); }
-            } else { data_.reset(); }
-        }
+    History(const History& other) : data_(other ? std::make_unique<std::vector<double>>(*other) : nullptr) {}
+    History(History&&) noexcept = default;
+    History& operator=(History other) noexcept {
+        data_ = std::move(other.data_);
         return *this;
     }
-    History(History&&) noexcept = default;
-    History& operator=(History&&) noexcept = default;
+    ~History() = default;
 
-    bool has_value() const noexcept { return data_ != nullptr; }
-    explicit operator bool() const noexcept { return has_value(); }
-    std::vector<double>& value() {
+    explicit operator bool() const noexcept { return data_ != nullptr; }
+    bool     has_value() const noexcept { return data_ != nullptr; }
+    std::vector<double>& value() const {
         if (!data_) { throw std::runtime_error("History is not engaged"); }
         return *data_;
     }
-    const std::vector<double>& value() const {
-        if (!data_) { throw std::runtime_error("History is not engaged"); }
-        return *data_;
-    }
-    std::vector<double>& operator*() { return value(); }
-    const std::vector<double>& operator*() const { return value(); }
-    std::vector<double>* operator->() { return data_.get(); }
-    const std::vector<double>* operator->() const { return data_.get(); }
-    template <class... Args>
-    std::vector<double>& emplace(Args&&... args) {
-        data_ = std::make_unique<std::vector<double>>(std::forward<Args>(args)...);
-        return *data_;
-    }
+    std::vector<double>& operator*() const { return value(); }
+    std::vector<double>* operator->() const { return data_.get(); }
+    void emplace() { data_ = std::make_unique<std::vector<double>>(); }
     void reset() noexcept { data_.reset(); }
-    friend bool operator==(const History& a, const History& b) {
-        if (a.has_value() != b.has_value()) { return false; }
-        return !a.data_ || *a.data_ == *b.data_;
-    }
+    friend bool operator==(const History& a, const History& b) { return a && b ? *a == *b : !a && !b; }
     friend bool operator!=(const History& a, const History& b) { return !(a == b); }
 };
 
-class Results {
-  public:
+struct Results {
     std::vector<History> xVector;
     std::vector<double>  timeAxis;
     // Requested applied current-source samples, indexed by sourcegen index.
     std::vector<History> sourceCurrents;
-    // Nodal phase at -h and -2h for BDF2 output conversion in either mode.
+    // Phase of nodes one and two steps before the first, for the voltages of the output.
     std::unordered_map<int64_t, std::array<double, 2>> phaseBefore;
     // Steps the histories hold, in ascending order; empty if they hold every
     // step. timeAxis then has the times of these steps only.
@@ -101,13 +72,9 @@ struct SimulationWorkspace {
 };
 
 struct SimulationOptions {
-    bool reduceDrivenInductors = true;
-    bool compactDevices = true;
-    bool directLayout = true;
     bool parallelBlocks = true;
     // Zero selects the available CPU count; workers are bounded by block count.
     unsigned maxWorkers = 0;
-    bool tuneKlu = true;
     bool condenseNodes = true;
     bool symmetricSolve = true;
     bool vectorJunctions = true;
@@ -115,12 +82,6 @@ struct SimulationOptions {
     size_t minNodalUnknowns = 16;
     // Reduced lines keep their own delay buffers. CLI output can omit unrequested histories.
     bool retainLineHistories = true;
-    // Coupled-inductor Schur reduction enables the fastest path. Automatic
-    // mode uses it for all positive stop times by default; a finite horizon
-    // keeps the stock reference path for longer runs.
-    bool reduceCoupledInductors = false;
-    bool autoCoupledReduction = true;
-    double coupledReductionHorizon = std::numeric_limits<double>::infinity();
     // Use the full scalar reference path (no reduced block layout).
     bool referenceMode = false;
     // CLI ownership: drop generic device objects after compact block setup.
@@ -146,7 +107,7 @@ struct SimulationOptions {
     // The same for circuits with microscopic tunnel junctions (LEVEL=3), unless restTolerance is larger. These
     // remember the past for hundreds of picoseconds, and their model is accurate to about 0.1% only.
     double tunnelRestTolerance = 1e-8;
-    // Keep only the steps that the output files of a phase-mode run need.
+    // Keep only the steps that the output files of a run need.
     bool outputSamplesOnly = false;
 
     // What the program and the library use. The defaults above are for tests of single solvers.
@@ -169,80 +130,81 @@ struct SimulationStatistics {
     std::string domainsDeclined; // why another solver was used
 };
 
+class LinearSolver;
+
+// What the flux of the nonlinear inductors lacks from what their voltage asks for, and what counts as none.
+struct FluxError { std::vector<double> residuals, tolerances; };
+
 class Simulation {
-  private:
-    std::vector<double> x_, b_;
-    // Workspaces survive steps and Newton/backtracking iterations.
-    std::vector<double> trial_, candidate_, next_, residuals_, tolerances_, nextResiduals_;
-    std::vector<size_t> retainedIndices_;
-    // When the scalar solver needs extra transmission-line histories, mark
-    // the subset of retainedIndices_ which are also requested as outputs.
-    std::vector<char> requested_;
-    SimulationOptions options_;
-    SimulationStatistics statistics_;
-    DrivenInductors driven_;
-    std::vector<CompactJunction> compactJunctions_;
-    std::vector<CompactResistor> compactResistors_;
-    std::vector<ThermalJunction> thermalJunctions_;
-    std::vector<int64_t> genericJunctions_, genericResistors_;
-    void prepare_compact(Matrix& matrix, bool thermal = false);
-    void sync_compact(Matrix& matrix);
-    void handle_compact_junctions(Matrix& matrix, int64_t i);
-    void handle_compact_resistors();
-    int64_t             simSize_;
-    josaic::engine::AnalysisType atyp_;
-    bool                minOut_;
-    bool                needsLU_;
-    bool                needsTR_ = true;
-    bool                startup_;
-    bool                capacitorIC_ = false;
-    bool                longRunReference_ = false;
-    std::vector<int64_t> nonlinearInductors_;
-    int                 nonlinearRetries_ = 0;
-    std::string         nonlinearFailure_;
-    double              stepSize_, prstep_, prstart_;
-    int64_t         simOK_;
-    klu_l_symbolic* Symbolic_ = nullptr;
-    klu_l_common    Common_{};
-    klu_l_numeric*  Numeric_ = nullptr;
-
-    bool initialize_capacitors(Matrix& mObj);
-    void factorize(Matrix& mObj);
-    bool solve_step(Matrix& mObj);
-    bool run_blocks(Matrix& mObj);
-    enum class DomainRun { NotUsed, Complete, StepTooLarge, Abandoned };
-    DomainRun run_domains(Matrix& mObj);
-    bool    domainsAllowed_ = true; // until an attempt had to be abandoned
-    int64_t startup_steps() const;
-    size_t  nextStored_ = 0; // position in results.storedSteps
-    bool    storing_ = true; // the step at hand belongs to the stored ones
-    void    select_step(int64_t step);
-    void setup(Input& iObj, Matrix& mObj);
-    void trans_sim(Matrix& mObj);
-    void setup_b(Matrix& mObj, int64_t i, double step, double factor = 1);
-    void reduce_step(Input& iObj, Matrix& mObj);
-    void rebuild(Input& iObj, Matrix& mObj);
-
-    void handle_cs(Matrix& mObj, double& step, const int64_t& i);
-    void handle_resistors(Matrix& mObj, double& step);
-    void handle_inductors(Matrix& mObj, double factor = 1);
-    void handle_capacitors(Matrix& mObj);
-    void handle_jj(Matrix& mObj, int64_t& i, double& step, double factor = 1);
-    void handle_vs(Matrix& mObj, const int64_t& i, double& step, double factor = 1);
-    void handle_ps(Matrix& mObj, const int64_t& i, double& step, double factor = 1);
-    void handle_ccvs(Matrix& mObj);
-    void handle_vccs(Matrix& mObj);
-    void handle_lossy_line(TransmissionLine& line, int64_t i, double time);
-    void handle_tx(Matrix& mObj, const int64_t& i, double& step, double factor = 1);
-
   public:
     Results results;
 
     Simulation(Input& iObj, Matrix& mObj, SimulationOptions options = {});
     const SimulationStatistics& statistics() const { return statistics_; }
-    // The CLI calls this once output histories are the only state it needs.
-    // Library callers can continue to inspect solver-adjacent internals.
     void release_runtime_storage();
+
+  private:
+    enum class Outcome { NotUsed, Complete, StepTooLarge, Abandoned };
+
+    SimulationOptions    options_;
+    SimulationStatistics statistics_;
+    double               stepSize_ = 0;
+    int64_t              simSize_  = 0;
+    bool                 minOut_ = false, startup_ = false;
+    std::vector<size_t>  retainedIndices_;
+    std::vector<char>    requested_; // by unknown; empty: every history that is kept is an output
+    size_t               nextStored_ = 0; // position in results.storedSteps
+
+    void    setup(Input& iObj, Matrix& mObj);
+    void    select_outputs(const Matrix& mObj);
+    void    reserve_outputs();
+    void    set_times();
+    int64_t startup_steps() const;
+    void    rebuild(Input& iObj, Matrix& mObj);
+
+    // The three solvers. The last one covers every circuit.
+    Outcome run_domains(Matrix& mObj);
+    Outcome run_blocks(Matrix& mObj);
+    Outcome run_scalar(Matrix& mObj);
+
+    // Data of the scalar solver
+    struct Sparse { std::vector<int64_t>&rp, &ci; std::vector<double>& nz; };
+    std::vector<double>          x_, b_, next_; // one more than the unknowns: ground
+    std::vector<double>          sourceValues_;
+    DrivenInductors              driven_;
+    std::vector<CompactJunction> compactJunctions_;
+    std::vector<CompactResistor> compactResistors_;
+    std::vector<int64_t>         genericJunctions_, nonlinearInductors_;
+    int                          nonlinearRetries_ = 0;
+    std::string                  nonlinearFailure_;
+    bool                         needsLU_ = false, capacitorIC_ = false;
+    LinearSolver*                linear_  = nullptr;
+    struct { FluxError error, trial; std::vector<double> solution, damped; } newton_; // storage of solve_nonlinear()
+
+    Sparse equations(Matrix& mObj);
+    void   prepare_elimination(const Matrix& mObj);
+    void   prepare_compact(Matrix& matrix);
+    bool   initialize_capacitors(Matrix& mObj);
+    void   factorize(Matrix& mObj);
+    void   store_step(int64_t step);
+
+    // False if the timestep is too large.
+    bool   run_steps(Matrix& mObj);
+    bool   setup_b(Matrix& mObj, int64_t i, double time); // the right-hand side
+    bool   linearize_inductors(Matrix& mObj);
+    bool   compact_junctions(Matrix& mObj, double time, bool checkAdvance);
+    bool   generic_junctions(Matrix& mObj, double time, bool checkAdvance);
+    bool   solve_step(Matrix& mObj);
+    bool   solve_nonlinear(Matrix& mObj);
+
+    void   currentsources(Matrix& mObj, double time);
+    void   phase_devices(Matrix& mObj, double time);
+    void   transmission_line(TransmissionLine& line, int64_t i, double time);
+    void   solve_linear(std::vector<double>& solution);
+    double across(const Port& port) const;
+    void   inject(const Port& port, double current);
 };
+
 } // namespace josaic::engine
+
 #endif // JOSAIC_SIMULATION_HPP

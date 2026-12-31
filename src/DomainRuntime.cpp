@@ -1735,37 +1735,36 @@ class Engine {
 } // namespace josaic::engine::domains
 #endif // JOSAIC_DOMAIN_ENGINE
 
-Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
+Simulation::Outcome Simulation::run_domains(Matrix& matrix) {
     statistics_.domains = 0;
-    if (!options_.domains || options_.referenceMode || atyp_ != AnalysisType::Phase) { return DomainRun::NotUsed; }
-    const auto declined = [&](std::string why) { statistics_.domainsDeclined = std::move(why); return DomainRun::NotUsed; };
+    const auto declined = [&](std::string why) { statistics_.domainsDeclined = std::move(why); return Outcome::NotUsed; };
 #ifdef JOSAIC_DOMAIN_ENGINE
     if (!domains::processor_suits()) { return declined("needs a CPU with AVX2 and FMA"); }
     // Voltages follow from differences of phases here, and their rounding errors grow with 1 / step^2.
     if (stepSize_ < 0.999e-15) { return declined("a time step below 1 fs"); }
     const auto& c = matrix.components;
-    if (c.devices.size() != c.junctionIndices.size() + c.resistorIndices.size() + c.inductorIndices.size() + c.capacitorIndices.size() + c.vsIndices.size() + c.psIndices.size() + c.txIndices.size()) { return declined("controlled sources"); }
+    if (c.devices.size() != c.of<JJ>().size() + c.of<Resistor>().size() + c.of<Inductor>().size() + c.of<Capacitor>().size() + c.of<VoltageSource>().size() + c.of<PhaseSource>().size() + c.of<TransmissionLine>().size()) { return declined("controlled sources"); }
     if (matrix.relevantTraces.empty()) { return declined("records every unknown"); }
     bool quiet = true; // nothing can happen before the start
     for (const auto& source : matrix.sourcegen) {
         if (source.stochastic()) { return declined("random source"); }
         quiet = quiet && source.zero_before_start();
     }
-    for (const auto k : c.junctionIndices) { quiet = quiet && std::get<JJ>(c.devices[k]).model_.phiOff() == 0; }
+    for (const auto k : c.of<JJ>()) { quiet = quiet && c.get<JJ>(k).model.phiOff() == 0; }
     domains::Request request;
     request.threads = static_cast<int>(std::clamp(options_.stepThreads, 1u, 1024u));
     request.threadsVary = options_.stepThreadsVary;
     request.h = stepSize_;
     request.steps = static_cast<size_t>(simSize_);
     request.restTolerance = options_.restTolerance;
-    if (request.restTolerance > 0 && std::any_of(c.junctionIndices.begin(), c.junctionIndices.end(), [&](const auto k) { return std::get<JJ>(c.devices[k]).tunnel_ != nullptr; })) {
+    if (request.restTolerance > 0 && std::any_of(c.of<JJ>().begin(), c.of<JJ>().end(), [&](const auto k) { return c.get<JJ>(k).tunnel != nullptr; })) {
         request.restTolerance = std::max(request.restTolerance, options_.tunnelRestTolerance);
     }
-    if (startup_ && !quiet) { request.startup = static_cast<size_t>(startup_steps()); }
+    if (!quiet) { request.startup = static_cast<size_t>(startup_steps()); }
     if (!results.storedSteps.empty()) { request.stored = &results.storedSteps; }
 
     // Histories of lines are kept for the solver's sake; only what a trace asks for is of interest here.
-    if (options_.retainLineHistories && !c.txIndices.empty()) { return declined("records the histories of lines"); }
+    if (options_.retainLineHistories && !c.of<TransmissionLine>().empty()) { return declined("records the histories of lines"); }
     std::vector<int64_t> columns;
     for (const auto k : retainedIndices_) { if (requested_.empty() || requested_[k]) { columns.push_back(static_cast<int64_t>(k)); } }
 
@@ -1790,29 +1789,26 @@ Simulation::DomainRun Simulation::run_domains(Matrix& matrix) {
         return declined(reason.reason);
     }
     for (const auto k : retainedIndices_) { if (!requested_.empty() && !requested_[k]) { results.xVector[k].reset(); } }
-    if (options_.releaseComponentsAfterPrepare) { matrix.components = Components{}; matrix.lm.clear(); matrix.nc.clear(); matrix.nm.clear(); }
-    ProgressBar bar;
-    if (!minOut_) { bar.start("Simulating", static_cast<float>(simSize_)); request.bar = &bar; }
+    if (options_.releaseComponentsAfterPrepare) { matrix.release_devices(); }
+    ProgressBar bar(!minOut_, "Simulating", request.steps);
+    if (!minOut_) { request.bar = &bar; }
     const auto ending = engine->run();
-    if (!minOut_ && ending == domains::Ending::Complete) { bar.complete(); std::cout << "\n"; }
+    if (ending == domains::Ending::Complete) { bar.complete(); }
     statistics_.awakeShare = engine->awake_share();
     statistics_.gapSteps = engine->gap_steps();
     statistics_.workers = static_cast<size_t>(engine->threads());
     statistics_.sharedSteps = engine->shared_steps();
     switch (ending) {
-        case domains::Ending::StepTooLarge: return DomainRun::StepTooLarge;
-        case domains::Ending::LeftSubgap: statistics_.domains = 0; statistics_.domainsDeclined = "too many junctions beyond their gap at once"; return DomainRun::Abandoned;
-        case domains::Ending::NotFinite: statistics_.domains = 0; statistics_.domainsDeclined = "the solution is not finite"; return DomainRun::Abandoned;
+        case domains::Ending::StepTooLarge: return Outcome::StepTooLarge;
+        case domains::Ending::LeftSubgap: statistics_.domains = 0; statistics_.domainsDeclined = "too many junctions beyond their gap at once"; return Outcome::Abandoned;
+        case domains::Ending::NotFinite: statistics_.domains = 0; statistics_.domainsDeclined = "the solution is not finite"; return Outcome::Abandoned;
         default: break;
     }
     for (size_t k = 0; k < request.before.size(); ++k) { if (const auto it = results.phaseBefore.find(columns[k]); it != results.phaseBefore.end()) { it->second = request.before[k]; } }
-    results.timeAxis.clear();
-    if (request.stored) { for (const auto k : results.storedSteps) { results.timeAxis.push_back(static_cast<double>(k) * stepSize_); } }
-    else { for (int64_t i = 0; i < simSize_; ++i) { results.timeAxis.push_back(static_cast<double>(i) * stepSize_); } }
     statistics_.solverUnknowns = statistics_.separators;
     statistics_.originalUnknowns = static_cast<size_t>(matrix.branchIndex);
     statistics_.domainsDeclined.clear();
-    return DomainRun::Complete;
+    return Outcome::Complete;
 #else
     return declined("not available on this platform");
 #endif

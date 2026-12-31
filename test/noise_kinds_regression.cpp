@@ -3,6 +3,7 @@
 
 // Thermal, quantum, shot and 1/f noise of whole runs against the formulas they are meant to follow, what .option noise=
 // switches on, and the warnings about settings that make the noise come out wrong.
+#include "Advice.hpp"
 #include "Input.hpp"
 #include "Matrix.hpp"
 #include "Noise.hpp"
@@ -64,8 +65,8 @@ Waves run(const std::string& deck) {
     Waves waves;
     const auto first = static_cast<std::ptrdiff_t>(std::llround(l.input.transSim.prstart() / l.input.transSim.tstep()));
     for (const auto& t : l.matrix.relevantTraces) {
-        const auto& label = t.deviceLabel.value(); // "I(V1)", with the quotes
-        const auto& x = simulation.results.xVector[static_cast<size_t>(t.index1.value())].value();
+        const auto& label = t.label; // "I(V1)", with the quotes
+        const auto& x = simulation.results.xVector[static_cast<size_t>(std::get<Unknown>(t.signal).index)].value();
         waves[label.substr(label.find('(') + 1, label.find(')') - label.find('(') - 1)] = {x.begin() + first, x.end()};
     }
     return waves;
@@ -201,7 +202,7 @@ void flicker() {
     const auto amplitude = [&](const std::string& junction, const std::string& kelvin) {
         Loaded l;
         load(deck(junction) + controls + ".temp " + kelvin + "\n", l);
-        const auto& d = std::get<JJ>(l.matrix.components.devices[l.matrix.components.junctionIndices.front()]);
+        const auto& d = l.matrix.components.nth<JJ>(0);
         return d.icNoise ? std::pow(d.icNoise->ampValues().front(), 2) : 0;
     };
     near(amplitude("jj", "4.2"), 1e-4, 1e-9, "KF");
@@ -250,7 +251,7 @@ void warnings() {
     const auto say = [](const std::string& deck) {
         Loaded l;
         load(".model jj jj(rtype=1, vg=2.8m, delv=0.1m, cap=0.07p, r0=160, rn=16, icrit=0.1m)\n.print V(a)\n" + deck, l);
-        return Noise::advice(l.matrix.components, l.input);
+        return Advice::noise(l.matrix.components, l.input);
     };
     const auto expect = [&](const std::string& deck, const std::vector<std::string>& parts) {
         const auto text = say(deck);

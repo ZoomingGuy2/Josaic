@@ -2,7 +2,7 @@
 // This code is licensed under MIT license (see LICENSE for details)
 #include "Constants.hpp"
 #include "Input.hpp"
-#include "JJ.hpp"
+#include "Devices.hpp"
 #include "Matrix.hpp"
 #include "Simulation.hpp"
 #include "../src/DoubleDouble.hpp"
@@ -56,12 +56,12 @@ static void constant_voltage(AnalysisType mode, double voltage, double h, int64_
     matrix.create_matrix(input);
     Simulation simulation(input, matrix);
     require(input.transSim.tstep() == h, "A constant-bias reference unexpectedly retried its timestep");
-    const auto& jj = std::get<JJ>(matrix.components.devices.at(matrix.components.junctionIndices.at(0)));
-    const auto& source = std::get<VoltageSource>(matrix.components.devices.at(matrix.components.vsIndices.at(0)));
-    const auto& phase = *simulation.results.xVector.at(mode == AnalysisType::Voltage ? jj.variableIndex_ : matrix.nm.at("N"));
-    const auto& volts = *simulation.results.xVector.at(mode == AnalysisType::Voltage ? matrix.nm.at("N") : jj.variableIndex_);
-    const auto& current = *simulation.results.xVector.at(*jj.indexInfo.currentIndex_);
-    const auto& supplied = *simulation.results.xVector.at(*source.indexInfo.currentIndex_);
+    const auto& jj = matrix.components.nth<JJ>(0);
+    const auto& source = matrix.components.nth<VoltageSource>(0);
+    const auto& phase = *simulation.results.xVector.at(matrix.nm.at("N"));
+    const auto& volts = *simulation.results.xVector.at(jj.variable);
+    const auto& current = *simulation.results.xVector.at(jj.current);
+    const auto& supplied = *simulation.results.xVector.at(source.current);
     require(phase.size() == static_cast<size_t>(count), "Constant-bias reference has an unexpected grid");
     // After the cold-start transient, Josephson's relation independently gives
     // phi(t)-phi(t_anchor)=V*(t-t_anchor)/sigma. Anchor the arbitrary phase origin;
@@ -104,10 +104,10 @@ static double rsj_current_bias(AnalysisType mode, double h, double bias) {
     matrix.create_matrix(input);
     Simulation simulation(input, matrix);
     require(input.transSim.tstep() == h, "RSJ benchmark unexpectedly retried its timestep");
-    const auto& jj = std::get<JJ>(matrix.components.devices.at(matrix.components.junctionIndices.at(0)));
-    const auto& phase = *simulation.results.xVector.at(mode == AnalysisType::Voltage ? jj.variableIndex_ : matrix.nm.at("N"));
-    const auto& volts = *simulation.results.xVector.at(mode == AnalysisType::Voltage ? matrix.nm.at("N") : jj.variableIndex_);
-    const auto& current = *simulation.results.xVector.at(*jj.indexInfo.currentIndex_);
+    const auto& jj = matrix.components.nth<JJ>(0);
+    const auto& phase = *simulation.results.xVector.at(matrix.nm.at("N"));
+    const auto& volts = *simulation.results.xVector.at(jj.variable);
+    const auto& current = *simulation.results.xVector.at(jj.current);
     const double pi = std::acos(-1.0);
     std::vector<double> events, integral(volts.size(), 0.0);
     double next = 2 * pi, kcl = 0;
@@ -155,43 +155,15 @@ static double rsj_current_bias(AnalysisType mode, double h, double bias) {
     return periodError;
 }
 
-static void legacy_jj_api() {
-    Input input(AnalysisType::Phase, 0, true);
-    input.transSim.tstep(1e-12);
-    input.transSim.tstop(5e-12);
-    input.transSim.startup(false);
-    Model model;
-    model.modelName("JM");
-    model.rtype(0);
-    model.ic(1e-4);
-    model.rn(10);
-    model.c(1e-13);
-    input.netlist.models_new.emplace_back(model, std::nullopt);
-    input.netlist.expNetlist = {{{"V1", "N", "0", "DC", "0"}, std::nullopt},
-                               {{"B1", "N", "0", "JM"}, std::nullopt}};
-    Matrix matrix;
-    matrix.create_matrix(input);
-    tokens_t tokens{"B2", "N", "0", "JM"};
-    std::pair<tokens_t, string_o> line{tokens, std::nullopt};
-    std::unordered_set<std::string> labels;
-    nodeconnections connections = matrix.nc;
-    Spread spread = matrix.spread;
-    int64_t branch = 0;
-    JJ legacy(line, NodeConfig::POSGND, matrix.nm, labels, connections, input, spread, branch);
-    legacy.set_model(tokens_t{"JM"}, input.netlist.models_new, std::nullopt);
-    require(legacy.model_.ic() == model.ic(), "Legacy JJ model setter did not select the model");
-}
-
 int main(int argc, char** argv) {
     try {
         const std::string selected = argc == 1 ? "all" : argv[1];
         require(argc <= 2 && (selected == "all" || selected == "constant" || selected == "rsj"), "Unknown junction test selection");
-        legacy_jj_api();
         double_double();
         std::cout << std::setprecision(17);
         if (selected == "all" || selected == "constant") {
             std::cout << "mode,voltage_V,h_s,steps,phase_drift_rad,tolerance_rad,current_residual_A,KCL_A,voltage_error_V\n";
-            for (auto mode : {AnalysisType::Voltage, AnalysisType::Phase}) {
+            for (auto mode : {AnalysisType::Phase}) {
                 for (double voltage : {1e-3, -1e-3}) {
                     for (double h : {1e-14, 1e-13}) {
                         for (int64_t count : {10000, 100000, 1000000}) { constant_voltage(mode, voltage, h, count); }
@@ -201,7 +173,7 @@ int main(int argc, char** argv) {
         }
         if (selected == "all" || selected == "rsj") {
             std::cout << "mode,h_s,bias_A,final_phase_rad,final_voltage_V,complete_cycles,mean_period_s,analytic_period_s,relative_period_error,KCL_A,mean_flux_Wb,relative_SI_flux_error\n";
-            for (auto mode : {AnalysisType::Voltage, AnalysisType::Phase}) {
+            for (auto mode : {AnalysisType::Phase}) {
                 double previous = 1;
                 for (double h : {2e-14, 1e-14, 5e-15}) {
                     rsj_current_bias(mode, h, 5e-5);

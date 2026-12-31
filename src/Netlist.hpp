@@ -37,7 +37,6 @@ class Subcircuit {
           };
 };
 
-class Components;
 class Input;
 
 class Netlist {
@@ -80,7 +79,7 @@ class Netlist {
     void expand_maindesign(param_map& parameters);
     // Expand a previously checked circuit into this run's private storage.
     void expand_from(const Netlist& source, param_map& parameters);
-    void sanity_check(const Components& components);
+    void sanity_check();
     // After a CLI build has materialized components and output traces, the
     // original subcircuit definitions are cold. Keep only the expanded lines,
     // model table and node aliases needed by timestep retries and trace lookup.

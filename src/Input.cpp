@@ -207,24 +207,12 @@ void Input::parse_lines(std::vector<tokens_t> fileLines) {
     string_o    subckt;
     // Create boolean to determine if in a control block
     bool        control = false;
-    ProgressBar bar;
-    if (!argMin) {
-        bar.create_thread();
-        bar.set_bar_width(30);
-        bar.fill_bar_progress_with("O");
-        bar.fill_bar_remainder_with(" ");
-        bar.set_status_text("Parsing Input");
-        bar.set_total((float) fileLines.size());
-    }
+    ProgressBar bar(!argMin, "Parsing Input", fileLines.size());
     // If not minimal printing
     netlist.argMin = argMin;
     // Loop through all the tokenized input
     for (auto i = 0; i < fileLines.size(); ++i) {
-        // If not minimal printing
-        if (!argMin) {
-            // Report progress
-            bar.update((float) i);
-        }
+        bar.update(static_cast<double>(i));
         // Determine if the line is a control (subcircuit, analysis, print, etc.)
         if (fileLines.at(i).front().at(0) == '.') {
             // If the line is the begining of a subcircuit
@@ -325,10 +313,7 @@ void Input::parse_lines(std::vector<tokens_t> fileLines) {
         Rng::start_run_auto();
     }
     // Let the user know the input reading is complete
-    if (!argMin) {
-        bar.complete();
-        std::cout << "\n";
-    }
+    bar.complete();
     if (argVerb) { std::cout << "RNG seed: " << Rng::base_seed() << "\n"; }
     // If main is empty, complain
     if (netlist.maindesign.empty()) { fail::with("Input", "Missing main design in netlist.\nThis design will not simulate without a main design."); }

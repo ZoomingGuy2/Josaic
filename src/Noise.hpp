@@ -42,8 +42,6 @@ class Noise {
     static std::vector<NoiseStage> quantum_stages(double T, double interval);
     // x*coth(x). Shot noise exceeds the thermal noise of the same conductance by this factor, with x = e*V/(2*k*T).
     static double excess(double x);
-    // What to tell the user about settings that make the noise come out wrong; empty if there is nothing to say.
-    static std::string advice(const Components& components, const Input& iObj);
 };
 } // namespace josaic::engine
 

@@ -79,7 +79,7 @@ Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& 
     if (write) {
         input.output_files.clear();
         input.output_files.emplace_back(written);
-        Output output(input, matrix, simulation, true);
+        Output output(input, matrix, simulation);
         std::stringstream text;
         { std::ifstream f(written); text << f.rdbuf(); } // closed again, or Windows would not remove it
         r.output = text.str();
@@ -88,9 +88,8 @@ Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& 
         return r;
     }
     std::vector<char> wanted(static_cast<size_t>(matrix.branchIndex), 0), voltage(wanted);
-    const auto want = [&](const RelevantTrace& t) { for (const auto& k : {t.index1, t.index2, t.variableIndex}) { if (k) { wanted[*k] = 1; } } };
-    for (const auto& t : matrix.relevantTraces) { want(t); if (t.subtract) { want(*t.subtract); } }
-    for (const auto k : matrix.components.junctionIndices) { voltage[std::get<JJ>(matrix.components.devices[k]).variableIndex_] = 1; }
+    for_each_signal(matrix.relevantTraces, [&](const Signal& signal) { for_each_unknown(signal, [&](int64_t k) { wanted[k] = 1; }); });
+    for (const auto k : matrix.components.of<JJ>()) { voltage[matrix.components.get<JJ>(k).variable] = 1; }
     for (size_t k = 0; k < wanted.size(); ++k) {
         if (wanted[k]) { r.columns["x" + std::to_string(k)] = {simulation.results.xVector[k].value(), k < matrix.nm.size() ? phaseFloor : voltage[k] ? voltageFloor : currentFloor}; }
     }
@@ -98,10 +97,10 @@ Run run(const std::string& deck, const std::function<void(SimulationOptions&)>& 
         if (const auto& s = simulation.results.sourceCurrents[k]) { r.columns["source" + std::to_string(k)] = {*s, currentFloor}; }
     }
     for (const auto& t : matrix.relevantTraces) {
-        auto& values = r.requests[*t.deviceLabel];
+        auto& values = r.requests[t.label];
         if (!values.empty()) { continue; } // asked for twice
-        for (const auto& k : {t.index1, t.index2, t.variableIndex}) { if (k) { values.push_back(simulation.results.xVector[*k].value()); } }
-        if (t.sourceIndex) { values.push_back(simulation.results.sourceCurrents[*t.sourceIndex].value()); }
+        for_each_unknown(t.signal, [&](int64_t k) { values.push_back(simulation.results.xVector[k].value()); });
+        if (const auto* s = std::get_if<SourceCurrent>(&t.signal)) { values.push_back(simulation.results.sourceCurrents[s->source].value()); }
     }
     for (const auto& [k, phases] : simulation.results.phaseBefore) { r.columns["before" + std::to_string(k)] = {{phases[0], phases[1]}, phaseFloor}; }
     std::filesystem::remove(file);

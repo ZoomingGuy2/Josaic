@@ -5,41 +5,39 @@
 
 #include "Input.hpp"
 #include "Matrix.hpp"
-#include "Misc.hpp"
 #include "Simulation.hpp"
 
+#include <string>
+#include <vector>
+
 namespace josaic::engine {
-class Trace {
-  public:
+
+struct Trace {
     std::string         name_;
-    char                type_;
+    char                type_     = 'T';
     int64_t             fileIndex = -1;
     std::vector<double> data_;
-
-    Trace(const std::string& name) { name_ = name; }
-
-    ~Trace() {};
 };
 
 class Output {
   public:
-    std::vector<Trace>  traces;
-    std::vector<double> timesteps;
-    Output() {};
-    Output(Input& iObj, Matrix& mObj, Simulation& sObj);
-    Output(Input& iObj, Matrix& mObj, Simulation& sObj, bool releaseHistory);
-    void write_output(const Input& iObj, Matrix& mObj, Simulation& sObj);
-    void write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, bool releaseHistory);
+    std::vector<Trace> traces; // the first one is the time
 
-    // In the format of the file. All traces, or those that follow a certain .file line.
+    Output() = default;
+    // Calculates the traces and writes all files that the program and the netlist ask for.
+    Output(const Input& iObj, const Matrix& mObj, Simulation& sObj);
+
+    // Calculates the traces. Takes the histories out of the simulation, one after the other, to keep memory low.
+    void write_output(const Input& iObj, const Matrix& mObj, Simulation& sObj);
+    // Files with an index hold only the traces requested below their own .file line.
     void write_file(const OutputFile& file, bool argmin = true, int64_t fIndex = -1) const;
+    void format_cout() const;
 
-    void format_csv_or_dat(const std::string& filename, const char& delimiter, bool argmin = true, int64_t fIndex = -1) const;
-
-    void format_raw(const std::string& filename, bool argmin = true, int64_t fIndex = -1) const;
-
-    void format_cout(const bool& argMin);
+  private:
+    using Columns = std::vector<const Trace*>;
+    static void format_csv_or_dat(const Columns& columns, const std::string& filename, char delimiter, bool argmin);
+    static void format_raw(const Columns& columns, const std::string& filename, bool argmin);
 };
-} // namespace josaic::engine
 
+} // namespace josaic::engine
 #endif // JOSAIC_OUTPUT_HPP

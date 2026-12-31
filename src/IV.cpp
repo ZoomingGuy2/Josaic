@@ -90,7 +90,7 @@ IV::Curve IV::calculate(const tokens_t& i, const Input& iObj, std::string* file)
     }
     // Create an input object for this simulation
     Input ivInp = iObj;
-    ivInp.controls.clear();
+    ivInp.controls = {{"PRINT", "V(B01)"}};
     // A type-level model IV uses that definition's defaults, independently of
     // any instantiated copies and their overrides. Resolve only this scope.
     std::vector<ParameterName> defaultNames;
@@ -136,7 +136,6 @@ IV::Curve IV::calculate(const tokens_t& i, const Input& iObj, std::string* file)
                   << "; stop (s): " << Misc::precise_to_string(tstop)
                   << "; average start (s): " << Misc::precise_to_string(averageStart) << "\n";
     }
-    ivInp.argAnal = josaic::engine::AnalysisType::Voltage;
     ivInp.argMin  = true;
     return {i.at(1), generate_iv(maxC, currentIncrement, ivInp)};
 }
@@ -153,6 +152,7 @@ std::vector<std::pair<double, double>> IV::generate_iv(double maxC, double curre
         bias.at(8) = Misc::precise_to_string(target) + ")";
         ivMat = Matrix{};
         ivMat.create_matrix(ivInp);
+        find_relevant_traces(ivInp, ivMat);
     };
     auto step_towards = [](double cur, double target, double step) {
         return (cur < target) ? std::min(cur + step, target) : std::max(cur - step, target);
@@ -186,10 +186,11 @@ std::vector<std::pair<double, double>> IV::generate_iv(double maxC, double curre
 
 std::pair<double, double> IV::do_simulate(Input& ivInp, Matrix& ivMat) {
     // Simulate the iv curve
+    const auto   variable = static_cast<size_t>(ivMat.components.nth<JJ>(0).variable);
     Simulation   ivSim(ivInp, ivMat);
     // Add the results to the stack
     double       current  = ivMat.sourcegen.back().ampValues().back();
-    auto&        voltVect = ivSim.results.xVector.front().value();
+    auto&        voltVect = ivSim.results.xVector.at(variable).value();
     const double averageStart = ivInp.transSim.prstart();
     if (!std::isfinite(averageStart) || averageStart < 0) {
         fail::iv("Invalid IV average start");

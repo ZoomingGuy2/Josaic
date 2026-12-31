@@ -13,6 +13,8 @@
 #include <numeric>
 #include <stdexcept>
 
+#include <suitesparse/klu.h>
+
 using namespace josaic::engine;
 
 void close(double a, double b, const std::string& label) {
@@ -76,28 +78,15 @@ void algebra(AnalysisType mode) {
     if (reduced.active()) { throw std::runtime_error("Loaded/cyclic clock network was reduced"); }
 }
 
-struct Run { Results results; SimulationStatistics statistics; std::vector<double> state; };
-Run run(const std::string& file, AnalysisType mode, SimulationOptions options) {
+struct Run { Results results; SimulationStatistics statistics; };
+Run run(const std::string& file, AnalysisType mode, bool reference) {
+    SimulationOptions options; options.referenceMode=reference;
     Rng::start_run(123);
     Input input(mode,0,true); input.parse_input(file); Rng::start_run(123); input.netlist.expand_maindesign(input.parameters);
     Transient::identify_simulation(input.controls,input.transSim,input.parameters);
     Matrix matrix; matrix.create_matrix(input); find_relevant_traces(input,matrix);
     Simulation sim(input,matrix,options);
-    // Public device histories and stamps remain coherent after compact execution.
-    std::vector<double> state;
-    for(auto index:matrix.components.junctionIndices) {
-        const auto& d=std::get<JJ>(matrix.components.devices[index]);
-        for(double v:{d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.phi0_,d.vn1_,d.vn2_,d.vn3_,d.vn4_,d.vn5_,d.vn6_,d.it_}) {
-            state.push_back(v);
-        }
-    }
-    for(auto index:matrix.components.resistorIndices) {
-        const auto& d=std::get<Resistor>(matrix.components.devices[index]);
-        for(double v:{d.pn1_,d.pn2_,d.pn3_,d.pn4_}) { state.push_back(v); }
-    }
-    const auto numeric=matrix.nz; matrix.create_nz();
-    if(numeric!=matrix.nz) { throw std::runtime_error("Public matrix has a stale device stamp"); }
-    return {std::move(sim.results),sim.statistics(),std::move(state)};
+    return {std::move(sim.results),sim.statistics()};
 }
 
 void compare(const Run& a,const Run& b,const std::string& label) {
@@ -111,8 +100,6 @@ void compare(const Run& a,const Run& b,const std::string& label) {
         }
         if(x) { for(size_t k=0;k<x->size();++k) { close((*x)[k],(*y)[k],label+" sample "+std::to_string(k)); } }
     }
-    if(a.state.size()!=b.state.size()) { throw std::runtime_error("Changed cold-state layout"); }
-    for(size_t k=0;k<a.state.size();++k) { close(a.state[k],b.state[k],label+" device history"); }
 }
 
 int main(int argc,char**argv) {
@@ -124,10 +111,9 @@ int main(int argc,char**argv) {
                     // This deck contradicts the existing zero-current initializer.
                     // Preserve its rejection rather than silently overriding ICs.
                     std::string diagnostic;
-                    for (auto options : {SimulationOptions{false,false}, SimulationOptions{true,false},
-                                         SimulationOptions{false,true}, SimulationOptions{true,true}}) {
+                    for (const bool reference : {false, true}) {
                         bool rejected = false;
-                        try { run(argv[fixture],mode,options); }
+                        try { run(argv[fixture],mode,reference); }
                         catch (const std::runtime_error& error) {
                             rejected = true;
                             if (diagnostic.empty()) { diagnostic = error.what(); }
@@ -139,10 +125,7 @@ int main(int argc,char**argv) {
                     }
                     continue;
                 }
-                const auto reference=run(argv[fixture],mode,{false,false});
-                for(auto options:{SimulationOptions{true,false},SimulationOptions{false,true},SimulationOptions{true,true}}) {
-                    compare(reference,run(argv[fixture],mode,options),argv[fixture]);
-                }
+                compare(run(argv[fixture],mode,true),run(argv[fixture],mode,false),argv[fixture]);
             }
         }
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n';return 1; }

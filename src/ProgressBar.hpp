@@ -7,97 +7,63 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <iostream>
 #include <mutex>
 #include <string>
 #include <thread>
-#include <vector>
+#include <utility>
 
 namespace josaic::engine {
 
+// A bar on the terminal, drawn by a thread of its own, so that the work itself only stores a number.
 class ProgressBar {
-  private:
-    std::atomic<bool>        complete_ = false;
-    std::atomic<float>       c_progress_{0.0f};
-    std::atomic<float>       progress_{0.0f};
-    std::atomic<float>       total_{1.0f};
-    std::atomic<size_t>      bar_width_{60};
-    std::string              fill_{"#"}, remainder_{" "}, status_text_{""};
-    std::vector<std::thread> threads_;
-    std::mutex              wait_mutex_;
+    static constexpr size_t width = 30;
+    std::string             status_;
+    double                  total_;
+    std::atomic<double>     value_{0};
+    bool                    finished_ = false;
+    std::mutex              mutex_;
     std::condition_variable wake_;
+    std::thread             thread_;
 
-  public:
-    void set_progress(float value) { progress_ = value; }
-
-    void set_total(float value) { total_ = value; }
-
-    void set_currentprogress(float value) { c_progress_ = value; }
-
-    void set_bar_width(size_t width) { bar_width_ = width; }
-
-    void fill_bar_progress_with(const std::string& chars) { fill_ = chars; }
-
-    void fill_bar_remainder_with(const std::string& chars) { remainder_ = chars; }
-
-    void set_status_text(const std::string& status) { status_text_ = status; }
-
-    void update(float value, std::ostream& os = std::cout) { set_progress(value); }
-
-    void write_progress(float perc, std::ostream& os = std::cout) {
-        os << "\r" << std::flush;
-        os << "[";
-        const auto completed = static_cast<size_t>(perc) * static_cast<size_t>(bar_width_) / 100.0;
-        for (size_t i = 0; i < bar_width_; ++i) {
-            if (i <= completed) {
-                os << fill_;
-            } else {
-                os << remainder_;
-            }
+    void draw(double percent) const {
+        const auto   whole     = static_cast<size_t>(std::min(percent, 100.0));
+        const size_t completed = std::min(width, whole * width / 100 + 1);
+        std::cout << "\r[" << std::string(completed, 'O') << std::string(width - completed, ' ') << "] " << whole << "% " << status_
+                  << std::flush;
+    }
+    void watch() {
+        std::unique_lock<std::mutex> lock(mutex_);
+        for (double drawn = 0; !finished_; wake_.wait_for(lock, std::chrono::milliseconds(20), [this] { return finished_; })) {
+            const double percent = value_ / total_ * 100;
+            if (percent > drawn) { draw(drawn = percent); }
         }
-        os << "]";
-        os << " " << std::min(static_cast<size_t>(perc), size_t(100)) << "%";
-        os << " " << status_text_;
+        draw(100);
     }
-
-    void thread_print() {
-        std::unique_lock<std::mutex> lock(wait_mutex_);
-        while (!complete_) {
-            float perc = progress_ / total_ * 100;
-            if (perc > c_progress_) {
-                write_progress(perc);
-                set_currentprogress(perc);
-            }
-            wake_.wait_for(lock, std::chrono::milliseconds(20), [this] { return complete_.load(); });
-        }
-        write_progress(100.0f);
-    }
-
-    // Shows a bar with this text from now on.
-    void start(const std::string& status, float total) {
-        bar_width_   = 30;
-        fill_        = "O";
-        remainder_   = " ";
-        status_text_ = status;
-        total_       = total;
-        create_thread();
-    }
-
-    void create_thread() { threads_.push_back(std::thread(&ProgressBar::thread_print, this)); }
-
-    void complete(std::ostream& os = std::cout) {
+    void stop() {
         {
-            std::lock_guard<std::mutex> lock(wait_mutex_);
-            complete_ = true;
+            const std::lock_guard<std::mutex> lock(mutex_);
+            finished_ = true;
         }
         wake_.notify_all();
-        for (auto& thread : threads_) {
-            if (thread.joinable()) { thread.join(); }
-        }
+        if (thread_.joinable()) { thread_.join(); }
     }
 
-    ~ProgressBar() { complete(); }
+  public:
+    ProgressBar(bool shown, std::string status, size_t total) : status_(std::move(status)), total_(static_cast<double>(total)) {
+        if (shown) { thread_ = std::thread(&ProgressBar::watch, this); }
+    }
+    ProgressBar(const ProgressBar&)            = delete;
+    ProgressBar& operator=(const ProgressBar&) = delete;
+    ~ProgressBar() { stop(); }
 
+    void update(double value) { value_.store(value, std::memory_order_relaxed); }
+    void complete(const char* end = "\n") {
+        if (!thread_.joinable()) { return; }
+        stop();
+        std::cout << end;
+    }
 };
 
 } // namespace josaic::engine

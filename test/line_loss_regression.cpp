@@ -57,7 +57,7 @@ Result run(const std::string& deck, const std::function<void(SimulationOptions&)
     Result r;
     r.statistics = simulation.statistics();
     r.step = input.transSim.tstep();
-    for (const auto& t : matrix.relevantTraces) { r.values.push_back(simulation.results.xVector[*t.index1].value()); }
+    for (const auto& t : matrix.relevantTraces) { for_each_unknown(t.signal, [&](int64_t k) { r.values.push_back(simulation.results.xVector[k].value()); }); }
     return r;
 }
 Result domains(const std::string& deck, bool accurate = false) {

@@ -3,63 +3,58 @@
 #ifndef JOSAIC_RELEVANTTRACES_HPP
 #define JOSAIC_RELEVANTTRACES_HPP
 
-#include "Errors.hpp"
-#include "Misc.hpp"
 #include "TypeDefines.hpp"
 
-#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
 
 namespace josaic::engine {
 
 class Matrix;
 class Input;
-enum class StorageType : int64_t { Voltage = 0, Phase = 1, Current = 2 };
 
-struct target_less {
-    template <class It> bool operator()(It const& a, It const& b) const { return *a < *b; }
+// What an output reads from the results of a run. Nodes are missing where they are ground.
+struct PhaseAcross { int_o positive, negative; };
+struct VoltageAcross { int_o positive, negative; };  // the derivative of the phase
+struct Unknown { int64_t index; };                   // a branch current, or the voltage of a junction
+struct SourceCurrent { int64_t source; };            // what a current source supplies
+using Signal = std::variant<PhaseAcross, VoltageAcross, Unknown, SourceCurrent>;
+
+enum class Quantity : char { Voltage = 'V', Phase = 'P', Current = 'I' };
+
+// One column of the output files.
+struct RelevantTrace {
+    std::string           label;
+    Quantity              quantity;
+    int64_t               file; // the .file line above the request, -1: none
+    Signal                signal;
+    std::optional<Signal> subtract;
 };
 
-struct target_equal {
-    template <class It> bool operator()(It const& a, It const& b) const { return *a == *b; }
-};
+template <class... Cases> struct match : Cases... { using Cases::operator()...; };
+template <class... Cases> match(Cases...) -> match<Cases...>;
 
-template <class It> It uniquify(It begin, It const end) {
-    std::vector<It> v;
-    v.reserve(static_cast<size_t>(std::distance(begin, end)));
-    for (It i = begin; i != end; ++i) { v.push_back(i); }
-    std::sort(v.begin(), v.end(), target_less());
-    v.erase(std::unique(v.begin(), v.end(), target_equal()), v.end());
-    std::sort(v.begin(), v.end());
-    size_t j = 0;
-    for (It i = begin; i != end && j != v.size(); ++i) {
-        if (i == v[j]) {
-            using std::iter_swap;
-            iter_swap(i, begin);
-            ++j;
-            ++begin;
-        }
+// Calls use(index) for every unknown whose history the signal reads.
+template <class Use> void for_each_unknown(const Signal& signal, Use&& use) {
+    const auto across = [&](const auto& nodes) {
+        if (nodes.positive) { use(*nodes.positive); }
+        if (nodes.negative) { use(*nodes.negative); }
+    };
+    std::visit(match{[&](const PhaseAcross& s) { across(s); }, [&](const VoltageAcross& s) { across(s); },
+                     [&](const Unknown& s) { use(s.index); }, [](const SourceCurrent&) {}}, signal);
+}
+template <class Use> void for_each_signal(const std::vector<RelevantTrace>& traces, Use&& use) {
+    for (const auto& trace : traces) {
+        use(trace.signal);
+        if (trace.subtract) { use(*trace.subtract); }
     }
-    return begin;
 }
 
-class RelevantTrace {
-  public:
-    bool        device;
-    string_o    deviceLabel;
-    StorageType storageType = StorageType::Voltage;
-    int_o       index1;
-    int_o       index2;
-    int_o       sourceIndex;
-    int_o       variableIndex;
-    int64_t     fIndex = -1;
-    std::shared_ptr<RelevantTrace> subtract;
-
-    RelevantTrace() : device(false) {};
-}; // class RelevantTrace
-
-void find_relevant_traces(Input& iObj, Matrix& mObj);
-void handle_current(const std::string& s, Matrix& mObj, int64_t fIndex);
-void handle_voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t fIndex);
+// Reads the output requests. Without any, all nodes are written.
+void find_relevant_traces(const Input& iObj, Matrix& mObj);
 
 } // namespace josaic::engine
 

@@ -66,49 +66,38 @@ endif()
 
 add_library(
   josaic-engine STATIC
-  src/Capacitor.cpp
-  src/CCCS.cpp
-  src/CCVS.cpp
-  src/CurrentSource.cpp
+  src/Advice.cpp
+  src/Devices.cpp
   src/DrivenInductors.cpp
   src/DomainNetwork.cpp
   src/DomainPlan.cpp
   src/DomainRuntime.cpp
-  src/CompactDevices.cpp
-  src/BlockRuntime.cpp
+  src/Coupling.cpp
+  src/ScalarSolver.cpp
+  src/BlockSolver.cpp
   src/NodalReduction.cpp
   src/SymmetricSolve.cpp
   src/VectorMath.cpp
   src/NumericChecks.cpp
   src/Errors.cpp
   src/Function.cpp
-  src/Inductor.cpp
   src/InitialState.cpp
   src/Input.cpp
-  src/JJ.cpp
   src/LineLoss.cpp
   src/Matrix.cpp
   src/FileNames.cpp
   src/Misc.cpp
   src/Model.cpp
   src/Netlist.cpp
-  src/NonlinearInductor.cpp
   src/Output.cpp
   src/Parameters.cpp
-  src/PhaseSource.cpp
   src/RelevantTrace.cpp
-  src/Resistor.cpp
   src/Rng.cpp
   src/Simulation.cpp
   src/Transient.cpp
-  src/TransmissionLine.cpp
   src/Tunnel.cpp
   src/TunnelNoise.cpp
-  src/VCCS.cpp
-  src/VCVS.cpp
-  src/VoltageSource.cpp
   src/Noise.cpp
-  src/NoiseAdvice.cpp
   src/Spread.cpp
   src/IV.cpp)
 

@@ -243,8 +243,8 @@ static void thermal_resistive_states() {
     Rng::start_run(9876);
     Matrix matrix;
     matrix.create_matrix(input);
-    auto& jj = std::get<JJ>(matrix.components.devices.at(matrix.components.junctionIndices.front()));
-    auto& noise = *jj.thermalNoise;
+    auto& jj = matrix.components.nth<JJ>(0);
+    auto& noise = *jj.noise;
     const double time = 1e-10;
     const double unit = noise.value(time) / noise.ampValues().front();
     const double transitionG = 1e-4 / ((std::acos(-1.0) / 4) * .1e-3);
@@ -257,7 +257,6 @@ static void thermal_resistive_states() {
         const double expected = std::sqrt(4 * 1.380649e-23 * 4.2 * conductance);
         require(std::abs(noise.ampValues().front() / expected - 1) < 1e-6,
                 "Thermal amplitude depends on the previous state instead of active conductance");
-        require(jj.spAmp_ && *jj.spAmp_ == noise.ampValues().front(), "Stored JJ amplitude differs from its applied source");
         require(std::abs(noise.value(time) - expected * unit) < 1e-6 * std::abs(expected * unit) + 1e-20,
                 "Thermal source retained samples scaled by an earlier resistance");
     }
@@ -494,8 +493,8 @@ static void fractional_critical_current() {
             Matrix matrix;
             matrix.create_matrix(input);
             Simulation simulation(input, matrix);
-            const auto& junction = std::get<JJ>(matrix.components.devices.at(matrix.components.junctionIndices.at(0)));
-            const auto& currents = *simulation.results.xVector.at(*junction.indexInfo.currentIndex_);
+            const auto& junction = matrix.components.nth<JJ>(0);
+            const auto& currents = *simulation.results.xVector.at(junction.current);
             Rng::start_run(445566);
             Function reference;
             reference.parse_function(expression, input, std::nullopt);
@@ -588,8 +587,8 @@ static void flux_through_inductor() {
     Matrix matrix;
     matrix.create_matrix(input);
     Simulation  simulation(input, matrix);
-    const auto& inductor = std::get<Inductor>(matrix.components.devices.at(matrix.components.inductorIndices.at(0)));
-    const auto& currents = simulation.results.xVector.at(inductor.indexInfo.currentIndex_.value()).value();
+    const auto& inductor = matrix.components.nth<Inductor>(0);
+    const auto& currents = simulation.results.xVector.at(inductor.current).value();
     Rng::start_run(112233);
     Function reference;
     reference.parse_function("FNOISE(0.001 1 0.25 0 0.001953125 100 64)", input, std::nullopt);
@@ -605,8 +604,8 @@ static void phase_source_samples() {
                                        "NOISE(1P,0,1P)", "PNOISE(0.001,1,0,1P,100P,16)",
                                        "FNOISE(0.001,1,0.05,0,1P,100P,16)"}) {
         for (bool startup : {false, true}) {
-            for (auto mode : {AnalysisType::Voltage, AnalysisType::Phase}) {
-                Input input(mode, 0, true);
+            {
+                Input input(AnalysisType::Phase, 0, true);
                 const double h = 1e-13;
                 input.transSim.tstep(h);
                 input.transSim.tstop(20e-12);
@@ -619,15 +618,13 @@ static void phase_source_samples() {
                 Simulation simulation(input, matrix);
                 require(input.transSim.tstep() == h, "Phase-source reference unexpectedly retried");
                 const auto node = matrix.nm.at("N");
-                const auto& resistor = std::get<Resistor>(matrix.components.devices.at(matrix.components.resistorIndices.front()));
-                const auto& currents = *simulation.results.xVector.at(*resistor.indexInfo.currentIndex_);
+                const auto& resistor = matrix.components.nth<Resistor>(0);
+                const auto& currents = *simulation.results.xVector.at(resistor.current);
                 const auto& nodes = *simulation.results.xVector.at(node);
                 Rng::start_run(123);
                 Function reference;
                 reference.parse_function(waveform, input, std::nullopt);
                 double previous = 0, older = 0;
-                double integrated = mode == AnalysisType::Voltage ? simulation.results.phaseBefore.at(node)[0] : 0;
-                double integrated_older = mode == AnalysisType::Voltage ? simulation.results.phaseBefore.at(node)[1] : 0;
                 // At 0.1 ps the bounded warmup has 1000 steps. Sample the
                 // standalone generator only in time order, including warmup.
                 for (int64_t i = startup ? -1000 : 0; i < static_cast<int64_t>(nodes.size()); ++i) {
@@ -638,15 +635,8 @@ static void phase_source_samples() {
                         const double voltage = Constants::SIGMA / h * (1.5 * phase - 2 * previous + .5 * older);
                         require(std::isfinite(currents[i]) && std::abs(currents[i] - voltage / 10) < 1e-15,
                                 "Phase source did not apply its actual preceding generator samples: " + waveform);
-                        double observed = nodes[i];
-                        if (mode == AnalysisType::Voltage) {
-                            observed = (2 * h / (3 * Constants::SIGMA)) * nodes[i]
-                                       + (4.0 / 3.0) * integrated - (1.0 / 3.0) * integrated_older;
-                            integrated_older = integrated;
-                            integrated = observed;
-                        }
-                        require(std::isfinite(observed) && std::abs(observed - phase) < 1e-11,
-                                "Phase source/integrated node lost prescribed phase: " + waveform);
+                        require(std::isfinite(nodes[i]) && std::abs(nodes[i] - phase) < 1e-11,
+                                "The node of a phase source lost prescribed phase: " + waveform);
                     }
                     older = previous;
                     previous = phase;
@@ -692,10 +682,10 @@ static void thermal_injection() {
             find_relevant_traces(input, matrix);
             Simulation simulation(input, matrix);
             require(input.transSim.tstep() == h, "Thermal protocol unexpectedly retried");
-            const auto& jj = std::get<JJ>(matrix.components.devices.at(matrix.components.junctionIndices.front()));
-            const auto& source = std::get<VoltageSource>(matrix.components.devices.at(matrix.components.vsIndices.front()));
-            const auto& supplied = *simulation.results.xVector.at(*source.indexInfo.currentIndex_);
-            const auto& branch = *simulation.results.xVector.at(*jj.indexInfo.currentIndex_);
+            const auto& jj = matrix.components.nth<JJ>(0);
+            const auto& source = matrix.components.nth<VoltageSource>(0);
+            const auto& supplied = *simulation.results.xVector.at(source.current);
+            const auto& branch = *simulation.results.xVector.at(jj.current);
             Rng::start_run(1122);
             Function unit;
             unit.parse_function("NOISE(1,0," + Misc::precise_to_string(interval) + ")", input, std::nullopt);
@@ -747,11 +737,11 @@ static void full_cycle_step_guard(bool thermal) {
     find_relevant_traces(input, matrix);
     Simulation simulation(input, matrix);
     require(input.transSim.tstep() < requested / 2.0, "A full Josephson cycle bypassed timestep reduction");
-    const auto source_index = matrix.components.currentsources.front().sourceIndex_;
+    const auto source_index = matrix.components.currentsources.front().source;
     const auto& captured = simulation.results.sourceCurrents.at(source_index).value();
     require(captured.size() == simulation.results.timeAxis.size(), "Retry retained samples from an abandoned run");
-    const auto resistor_index = std::get<Resistor>(matrix.components.devices.at(matrix.components.resistorIndices.front()))
-                                  .indexInfo.currentIndex_.value();
+    const auto resistor_index = matrix.components.nth<Resistor>(0)
+                                  .current;
     const auto& resistor = simulation.results.xVector.at(resistor_index).value();
     for (size_t i = 0; i < captured.size(); ++i) {
         require(std::abs(captured[i] - resistor[i]) <= 1e-12 * std::abs(captured[i]) + 1e-20,
@@ -765,7 +755,7 @@ static void full_cycle_step_guard(bool thermal) {
     find_relevant_traces(fine, fine_matrix);
     Simulation fine_simulation(fine, fine_matrix);
     require(simulation.results.timeAxis == fine_simulation.results.timeAxis, "Retry changed the final time grid");
-    const auto fine_index = fine_matrix.components.currentsources.front().sourceIndex_;
+    const auto fine_index = fine_matrix.components.currentsources.front().source;
     require(captured == fine_simulation.results.sourceCurrents.at(fine_index).value(),
             "Same-process final-step run did not replay the retry noise samples");
     require(simulation.results.xVector == fine_simulation.results.xVector

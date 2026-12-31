@@ -6,340 +6,180 @@
 #include "Input.hpp"
 #include "Matrix.hpp"
 
-#include <filesystem>
+#include <algorithm>
 
-using namespace josaic::engine;
-
+namespace josaic::engine {
 namespace {
+
+// The operands of V(...), P(...) or I(...): one, or two of which the second is subtracted.
 tokens_t trace_operands(const std::string& s) {
     const auto operands = Misc::tokenize(s, " ,\t");
-    const auto comma = s.find(',');
-    if (operands.empty() || operands.size() > 2
-        || (comma != std::string::npos && (s.find(',', comma + 1) != std::string::npos
-            || Misc::tokenize(s.substr(0, comma)).empty() || Misc::tokenize(s.substr(comma + 1)).empty()))) {
-        fail::output_request(s);
-    }
+    const auto comma    = s.find(',');
+    const bool halves   = comma == std::string::npos
+                       || (s.find(',', comma + 1) == std::string::npos && !Misc::tokenize(s.substr(0, comma)).empty()
+                           && !Misc::tokenize(s.substr(comma + 1)).empty());
+    if (operands.empty() || operands.size() > 2 || !halves) { fail::output_request(s); }
     return operands;
 }
 
-void voltage_or_phase(const std::string& s, bool voltage, Matrix& matrix, int64_t file,
-                      const s_map* aliases);
-}
+class Requests {
+    const Input& input_;
+    Matrix&      matrix_;
+    int64_t      file_ = -1;
 
-void josaic::engine::find_relevant_traces(Input& iObj, Matrix& mObj) {
-    const auto node_trace = [&](const std::string& s, bool voltage, Matrix& matrix, int64_t file) {
-        voltage_or_phase(s, voltage, matrix, file, &iObj.netlist.nodeAliases);
-    };
-    // Temporary trace to store in known traces
-    RelevantTrace          temp;
-    int64_t                fIndex = -1;
-    std::vector<tokens_t>& c      = iObj.controls;
-    // Loop through and handle plot, print and save commands
-    for (auto i = 0; i < c.size(); ++i) {
-        if ((c.at(i).front() == "PRINT") || (c.at(i).front() == "PLOT") || (c.at(i).front() == "SAVE")) {
-            // Mutable version of the control line tokens
-            tokens_t t = c.at(i);
-            // Ensure that the store command conforms to syntax
-            if (t.size() < 2 && t.at(0) != "SAVE") {
-                fail::output_request(Misc::vector_to_string(t));
-            }
-            // Fix any naming issues, '.' should be '|'
-            for (auto& l : t) {
-                if (l.find('.') != std::string::npos) { std::replace(l.begin(), l.end(), '.', '|'); }
-            }
-            // TRAN is an optional analysis selector directly after PRINT/PLOT.
-            if (t.size() > 1 && t[1] == "TRAN") { t.erase(t.begin() + 1); }
-            if (t.size() < 2 && t.front() != "SAVE") {
-                fail::output_request(Misc::vector_to_string(t));
-            }
-            // Determine the type of plot
-            for (size_t j = 1; j < t.size(); ++j) {
-                if (t[j].empty()) { fail::output_request(""); }
-                const auto suffix = t[j].back();
-                if (suffix == ')' && (t[j].size() < 4 || t[j][1] != '(')) {
-                    fail::output_request(t[j]);
-                }
-                if (suffix != ')' && suffix != ']' && suffix != 'H') {
-                    const auto& command = t[j];
-                    if (command != "DEVV" && command != "NODEV" && command != "DEVI"
-                        && command != "PHASE" && command != "NODEP" && command != "DEVP") {
-                        fail::plot(command);
-                    }
-                    if (j + 1 >= t.size()) { fail::output_request(command); }
-                    const auto operands = t.size() - j - 1;
-                    if (operands > 2 || ((command == "DEVI" || command == "PHASE") && operands > 1)) {
-                        fail::output_request(Misc::vector_to_string(t));
-                    }
-                }
-                switch (t.at(j).back()) {
-                    case ')':
-                        switch (t.at(j).at(0)) {
-                            case 'I':
-                            case 'C':
-                                t.at(j).erase(0, 2);
-                                t.at(j).erase(t.at(j).size() - 1, t.at(j).size());
-                                handle_current(t.at(j), mObj, fIndex);
-                                break;
-                            case 'V':
-                                t.at(j).erase(0, 2);
-                                t.at(j).erase(t.at(j).size() - 1, t.at(j).size());
-                                node_trace(t.at(j), true, mObj, fIndex);
-                                break;
-                            case 'P':
-                                t.at(j).erase(0, 2);
-                                t.at(j).erase(t.at(j).size() - 1, t.at(j).size());
-                                node_trace(t.at(j), false, mObj, fIndex);
-                                break;
-                            default: fail::plot(t[j]);
-                        }
-                        break;
-                    case 'V':
-                        if (t.size() - j < 3) {
-                            node_trace(t.at(j + 1), true, mObj, fIndex);
-                        } else {
-                            node_trace(t.at(j + 1) + " " + t.at(j + 2), true, mObj, fIndex);
-                        }
-                        j = t.size();
-                        break;
-                    case 'E':
-                        node_trace(t.at(j + 1), false, mObj, fIndex);
-                        j = t.size();
-                        break;
-                    case 'P':
-                        if (t.size() - j < 3) {
-                            node_trace(t.at(j + 1), false, mObj, fIndex);
-                        } else {
-                            node_trace(t.at(j + 1) + " " + t.at(j + 2), false, mObj, fIndex);
-                        }
-                        j = t.size();
-                        break;
-                    case 'I':
-                        handle_current(t.at(j + 1), mObj, fIndex);
-                        j = t.size();
-                        break;
-                    case 'H':
-                        if (t.at(j).find("#BRANCH") != std::string::npos) {
-                            t.at(j) = t.at(j).substr(0, t.at(j).find("#BRANCH"));
-                            handle_current(t.at(j), mObj, fIndex);
-                            break;
-                        } else {
-                            fail::output_request(t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
-                            break;
-                        }
-                    case ']':
-                        if (t.at(j).size() >= 4 && t.at(j).at(0) == '@') {
-                            switch (t.at(j).at(t.at(j).size() - 2)) {
-                                case 'C':
-                                    t.at(j).erase(0, 1);
-                                    t.at(j).erase(t.at(j).size() - 3, t.at(j).size());
-                                    handle_current(t.at(j), mObj, fIndex);
-                                    break;
-                                case 'V':
-                                    t.at(j).erase(0, 1);
-                                    t.at(j).erase(t.at(j).size() - 3, t.at(j).size());
-                                    node_trace(t.at(j), true, mObj, fIndex);
-                                    break;
-                                case 'P':
-                                    t.at(j).erase(0, 1);
-                                    t.at(j).erase(t.at(j).size() - 3, t.at(j).size());
-                                    node_trace(t.at(j), false, mObj, fIndex);
-                                    break;
-                                default: fail::plot(t[j]);
-                            }
-                            break;
-                        } else {
-                            fail::output_request(t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
-                            break;
-                        }
-                    default:
-                        fail::output_request(t.at(j) + " in line:\n" + Misc::vector_to_string(c.at(i)));
-                        break;
-                }
-                if (t.at(1) == "NODE") { break; }
-            }
-        } else if (c.at(i).front() == "FILE") {
-            fIndex++;
+    void add(Quantity quantity, const std::string& operands, Signal signal, std::optional<Signal> subtract = std::nullopt) {
+        const std::string label = std::string("\"") + static_cast<char>(quantity) + "(" + operands + ")\"";
+        matrix_.relevantTraces.push_back({label, quantity, file_, std::move(signal), std::move(subtract)});
+    }
+    template <class Use> bool with_device(const std::string& label, Use&& use) const {
+        const auto& devices = matrix_.components.devices;
+        const auto  found   = std::find_if(devices.begin(), devices.end(), [&](const auto& device) {
+            return std::visit([&](const auto& d) { return d.label == label; }, device);
+        });
+        if (found != devices.end()) { std::visit(use, *found); }
+        return found != devices.end();
+    }
+    const CurrentSource* current_source(const std::string& label) const {
+        const auto& sources = matrix_.components.currentsources;
+        const auto  found   = std::find_if(sources.begin(), sources.end(), [&](const auto& s) { return s.label == label; });
+        return found == sources.end() ? nullptr : &*found;
+    }
+    int_o node(std::string name) const {
+        const auto alias = input_.netlist.nodeAliases.find(name);
+        if (alias != input_.netlist.nodeAliases.end()) { name = alias->second; }
+        if (name == "0" || name == "GND") { return std::nullopt; }
+        const auto found = matrix_.nm.find(name);
+        if (found == matrix_.nm.end()) { fail::trace(name); }
+        return found->second;
+    }
+    static Signal across(Quantity quantity, int_o positive, int_o negative) {
+        if (quantity == Quantity::Voltage) { return VoltageAcross{positive, negative}; }
+        return PhaseAcross{positive, negative};
+    }
+    // Of a device, or of a node if no device has this name.
+    Signal across(Quantity quantity, const std::string& name) const {
+        if (!matrix_.lm.count(name)) { return across(quantity, node(name), std::nullopt); }
+        if (const auto* source = current_source(name)) {
+            return across(quantity, source->port.positive, source->port.negative);
+        }
+        Signal signal;
+        with_device(name, match{[&](const JJ& d) {
+                                    if (quantity == Quantity::Voltage) { signal = Unknown{d.variable}; }
+                                    else { signal = across(quantity, d.port.positive, d.port.negative); }
+                                },
+                                [&](const auto& d) { signal = across(quantity, d.port.positive, d.port.negative); }});
+        return signal;
+    }
+    Signal current(const std::string& name) const {
+        if (name.front() == 'I') {
+            const auto* source = current_source(name);
+            if (!source) { fail::trace(name); }
+            return SourceCurrent{source->source};
+        }
+        Unknown branch{};
+        if (!with_device(name, [&](const auto& d) { branch.index = d.current; })) {
+            fail::with("Controls", "Request for current of " + name + " is invalid.\nCannot find device or cannot store current of a node.");
+        }
+        return branch;
+    }
+    void request(Quantity quantity, const std::string& text) {
+        const auto operands = trace_operands(text);
+        const auto signal   = [&](const std::string& name) { return quantity == Quantity::Current ? current(name) : across(quantity, name); };
+        if (operands.size() == 1) { return add(quantity, operands[0], signal(operands[0])); }
+        const bool nodes = quantity != Quantity::Current && !matrix_.lm.count(operands[0]) && !matrix_.lm.count(operands[1]);
+        if (nodes) { return add(quantity, operands[0] + "," + operands[1], across(quantity, node(operands[0]), node(operands[1]))); }
+        const Signal first = signal(operands[0]);
+        add(quantity, text, first, signal(operands[1]));
+    }
+    static Quantity quantity_of(char letter, const std::string& word) {
+        switch (letter) {
+            case 'I':
+            case 'C': return Quantity::Current;
+            case 'V': return Quantity::Voltage;
+            case 'P': return Quantity::Phase;
+            default: fail::plot(word);
         }
     }
-    // Store the indices of the identified traces
-    const auto store_indices = [&](const RelevantTrace& i) {
-        if (i.index1) { mObj.relevantIndices.emplace_back(i.index1.value()); }
-        if (i.index2) { mObj.relevantIndices.emplace_back(i.index2.value()); }
-        if (i.variableIndex) { mObj.relevantIndices.emplace_back(i.variableIndex.value()); }
-    };
-    for (const auto& i : mObj.relevantTraces) {
-        store_indices(i);
-        if (i.subtract) { store_indices(*i.subtract); }
+    // V(N), P(B1), I(L1), C(L1), L1#BRANCH, @B1[C]
+    bool closed_request(const std::string& word, const std::string& line) {
+        const auto unusable = [&] { fail::output_request(word + " in line:\n" + line); };
+        const auto size     = word.size();
+        switch (word.back()) {
+            case ')':
+                if (size < 4 || word[1] != '(') { fail::output_request(word); }
+                request(quantity_of(word.front(), word), word.substr(2, size - 3));
+                return true;
+            case 'H':
+                if (word.find("#BRANCH") == std::string::npos) { unusable(); }
+                request(Quantity::Current, word.substr(0, word.find("#BRANCH")));
+                return true;
+            case ']':
+                if (size < 4 || word.front() != '@') { unusable(); }
+                request(word[size - 2] == 'I' ? quantity_of(' ', word) : quantity_of(word[size - 2], word), word.substr(1, size - 4));
+                return true;
+            default: return false;
+        }
     }
-    // Store the indices of all the transmission lines
-    for (const auto& i : mObj.components.txIndices) {
-        const auto& tempLocal = std::get<TransmissionLine>(mObj.components.devices.at(i));
-        if (tempLocal.indexInfo.posIndex_) { mObj.relevantIndices.emplace_back(tempLocal.indexInfo.posIndex_.value()); }
-        if (tempLocal.indexInfo.negIndex_) { mObj.relevantIndices.emplace_back(tempLocal.indexInfo.negIndex_.value()); }
-        if (tempLocal.posIndex2_) { mObj.relevantIndices.emplace_back(tempLocal.posIndex2_.value()); }
-        if (tempLocal.negIndex2_) { mObj.relevantIndices.emplace_back(tempLocal.negIndex2_.value()); }
-        mObj.relevantIndices.emplace_back(tempLocal.indexInfo.currentIndex_.value());
-        mObj.relevantIndices.emplace_back(tempLocal.currentIndex2_);
+    // NODEV 1 0, DEVI L1, PHASE B1: a word for the quantity, and all other words of the line are operands.
+    void open_request(const std::string& word, const tokens_t& operands, const std::string& line) {
+        static const std::unordered_map<std::string, std::pair<Quantity, size_t>> commands
+            = {{"DEVV", {Quantity::Voltage, 2}}, {"NODEV", {Quantity::Voltage, 2}}, {"DEVI", {Quantity::Current, 1}},
+               {"PHASE", {Quantity::Phase, 1}},  {"NODEP", {Quantity::Phase, 2}},   {"DEVP", {Quantity::Phase, 2}}};
+        const auto command = commands.find(word);
+        if (command == commands.end()) { fail::plot(word); }
+        if (operands.empty()) { fail::output_request(word); }
+        if (operands.size() > command->second.second) { fail::output_request(line); }
+        request(command->second.first, operands.size() == 1 ? operands[0] : operands[0] + " " + operands[1]);
     }
-    // Remove any dupicate indices used for storing
-    mObj.relevantIndices.erase(uniquify(mObj.relevantIndices.begin(), mObj.relevantIndices.end()),
-                               mObj.relevantIndices.end());
-}
 
-void josaic::engine::handle_current(const std::string& s, Matrix& mObj, int64_t fIndex) {
-    if (s.empty()) { fail::output_request(s); }
-    const auto operands = trace_operands(s);
-    if (operands.size() == 2) {
-        const auto start = mObj.relevantTraces.size();
-        handle_current(operands[0], mObj, fIndex);
-        handle_current(operands[1], mObj, fIndex);
-        auto first = mObj.relevantTraces[start];
-        first.subtract = std::make_shared<RelevantTrace>(mObj.relevantTraces[start + 1]);
-        first.deviceLabel = "\"I(" + s + ")\"";
-        mObj.relevantTraces.resize(start);
-        mObj.relevantTraces.emplace_back(std::move(first));
-        return;
-    }
-    RelevantTrace temp;
-    temp.fIndex      = fIndex;
-    temp.storageType = StorageType::Current;
-    if (s.at(0) != 'I') {
-        for (auto j = 0; j < mObj.components.devices.size(); ++j) {
-            const auto& l = std::visit(
-                    [](const auto& device) noexcept -> const std::string& { return device.netlistInfo.label_; },
-                    mObj.components.devices.at(j));
-
-            if (l == s) {
-                temp.deviceLabel = "\"I(" + s + ")\"";
-                temp.device      = true;
-                temp.index1      = std::visit(
-                        [](const auto& device) noexcept -> const int64_t& {
-                            return device.indexInfo.currentIndex_.value();
-                        },
-                        mObj.components.devices.at(j));
-                mObj.relevantTraces.emplace_back(temp);
-                break;
-            }
-        }
-        if (!temp.deviceLabel) { fail::with("Controls", "Request for current of " + s + " is invalid.\nCannot find device or cannot store current of a node."); }
-    } else {
-        for (auto i = 0; i < mObj.components.currentsources.size(); ++i) {
-            if (s == mObj.components.currentsources.at(i).netlistInfo.label_) {
-                temp.deviceLabel = "\"I(" + s + ")\"";
-                temp.device      = true;
-                temp.sourceIndex = mObj.components.currentsources.at(i).sourceIndex_;
-                mObj.relevantTraces.emplace_back(temp);
-                break;
-            }
+  public:
+    Requests(const Input& input, Matrix& matrix) : input_(input), matrix_(matrix) {}
+    void next_file() { ++file_; }
+    void read(tokens_t line) {
+        const auto original = Misc::vector_to_string(line);
+        const bool save     = line.front() == "SAVE";
+        if (line.size() > 1 && line[1] == "TRAN") { line.erase(line.begin() + 1); }
+        for (auto& word : line) { std::replace(word.begin(), word.end(), '.', '|'); }
+        const auto cleaned = Misc::vector_to_string(line);
+        if (line.size() < 2 && !save) { fail::output_request(cleaned); }
+        for (size_t k = 1; k < line.size(); ++k) {
+            if (line[k].empty()) { fail::output_request(""); }
+            if (closed_request(line[k], original)) { continue; }
+            return open_request(line[k], tokens_t(line.begin() + static_cast<std::ptrdiff_t>(k) + 1, line.end()), cleaned);
         }
     }
-    if (!temp.deviceLabel) { fail::trace(s); }
-}
-
-namespace {
-void voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t fIndex, const s_map* aliases) {
-    const auto tokens = trace_operands(s);
-    if (tokens.size() == 2 && (mObj.lm.count(tokens[0]) || mObj.lm.count(tokens[1]))) {
-        const auto start = mObj.relevantTraces.size();
-        voltage_or_phase(tokens[0], voltage, mObj, fIndex, aliases);
-        voltage_or_phase(tokens[1], voltage, mObj, fIndex, aliases);
-        auto first = mObj.relevantTraces[start];
-        first.subtract = std::make_shared<RelevantTrace>(mObj.relevantTraces[start + 1]);
-        first.deviceLabel = "\"" + std::string(voltage ? "V(" : "P(") + s + ")\"";
-        mObj.relevantTraces.resize(start);
-        mObj.relevantTraces.emplace_back(std::move(first));
-        return;
-    }
-    RelevantTrace            temp;
-    temp.fIndex = fIndex;
-    if (voltage) {
-        temp.storageType = StorageType::Voltage;
-    } else {
-        temp.storageType = StorageType::Phase;
-    }
-    // A node or a pair of nodes cannot match a device. Avoid walking the whole circuit per trace.
-    const bool deviceLabel = tokens.size() == 1 && mObj.lm.count(tokens.front());
-    for (size_t j = 0; deviceLabel && j < mObj.components.devices.size(); ++j) {
-        const auto& l = std::visit(
-                [](const auto& device) noexcept -> const std::string& { return device.netlistInfo.label_; },
-                mObj.components.devices.at(j));
-
-        if (l == tokens.at(0) && tokens.size() == 1) {
-            if (tokens.size() < 1) {
-                fail::with("Controls", "Mathematical operations on output vectors are not yet supported.\nInvalid output expression: " + s);
-            } else {
-                if (s.at(0) != 'B') {
-                    if (voltage) {
-                        temp.deviceLabel = "\"V(" + s + ")\"";
-                    } else {
-                        temp.deviceLabel = "\"P(" + s + ")\"";
-                    }
-                    temp.device = true;
-                    temp.index1 = std::visit(
-                            [](const auto& device) noexcept -> const int_o& { return device.indexInfo.posIndex_; },
-                            mObj.components.devices.at(j));
-                    temp.index2 = std::visit(
-                            [](const auto& device) noexcept -> const int_o& { return device.indexInfo.negIndex_; },
-                            mObj.components.devices.at(j));
-                    mObj.relevantTraces.emplace_back(temp);
-                    break;
-                } else {
-                    if (voltage) {
-                        temp.deviceLabel = "\"V(" + s + ")\"";
-                    } else {
-                        temp.deviceLabel = "\"P(" + s + ")\"";
-                    }
-                    temp.device = true;
-                    temp.index1 = std::visit(
-                            [](const auto& device) noexcept -> const int_o& { return device.indexInfo.posIndex_; },
-                            mObj.components.devices.at(j));
-                    temp.index2 = std::visit(
-                            [](const auto& device) noexcept -> const int_o& { return device.indexInfo.negIndex_; },
-                            mObj.components.devices.at(j));
-                    try {
-                        temp.variableIndex = std::get<JJ>(mObj.components.devices.at(j)).variableIndex_;
-                        mObj.relevantTraces.emplace_back(temp);
-                        break;
-                    } catch (const std::bad_variant_access&) {}
-                }
-            }
+    void all_nodes() {
+        const auto quantity = input_.argAnal == AnalysisType::Voltage ? Quantity::Voltage : Quantity::Phase;
+        for (const auto& [name, index] : matrix_.nm) {
+            const std::string label = std::string(1, static_cast<char>(quantity)) + "(" + name + ")";
+            matrix_.relevantTraces.push_back({label, quantity, -1, across(quantity, index, std::nullopt), std::nullopt});
         }
     }
-    if (!temp.deviceLabel && deviceLabel) {
-        for (const auto& source : mObj.components.currentsources) {
-            if (source.netlistInfo.label_ == tokens[0]) {
-                temp.device = true;
-                temp.index1 = source.indexInfo.posIndex_;
-                temp.index2 = source.indexInfo.negIndex_;
-                temp.deviceLabel = "\"" + std::string(voltage ? "V(" : "P(") + s + ")\"";
-                mObj.relevantTraces.emplace_back(temp);
-                break;
-            }
-        }
-    }
-    if (!temp.deviceLabel) {
-        if (tokens.empty() || tokens.size() > 2) {
-            fail::output_request(s);
-        }
-        const auto node_index = [&](std::string node) -> int_o {
-            if (aliases) {
-                const auto alias = aliases->find(node);
-                if (alias != aliases->end()) { node = alias->second; }
-            }
-            if (node == "0" || node == "GND") { return std::nullopt; }
-            const auto found = mObj.nm.find(node);
-            if (found == mObj.nm.end()) { fail::trace(node); }
-            return found->second;
-        };
-        temp.index1 = node_index(tokens[0]);
-        if (tokens.size() == 2) { temp.index2 = node_index(tokens[1]); }
-        temp.deviceLabel = "\"" + std::string(voltage ? "V(" : "P(") + tokens[0]
-                         + (tokens.size() == 2 ? "," + tokens[1] : "") + ")\"";
-        mObj.relevantTraces.emplace_back(temp);
-    }
-}
+};
 } // namespace
 
-void josaic::engine::handle_voltage_or_phase(const std::string& s, bool voltage, Matrix& mObj, int64_t fIndex) {
-    voltage_or_phase(s, voltage, mObj, fIndex, nullptr);
+void find_relevant_traces(const Input& iObj, Matrix& mObj) {
+    Requests requests(iObj, mObj);
+    for (const auto& line : iObj.controls) {
+        const auto& control = line.front();
+        if (control == "PRINT" || control == "PLOT" || control == "SAVE") { requests.read(line); }
+        else if (control == "FILE") { requests.next_file(); }
+    }
+    if (mObj.relevantTraces.empty()) { requests.all_nodes(); }
+    auto&      indices = mObj.relevantIndices;
+    const auto keep    = [&](int64_t index) { indices.push_back(index); };
+    for_each_signal(mObj.relevantTraces, [&](const Signal& signal) { for_each_unknown(signal, keep); });
+    // Lines read their past from the histories.
+    for (const auto k : mObj.components.of<TransmissionLine>()) {
+        const auto& line = mObj.components.get<TransmissionLine>(k);
+        for (const auto& node : {line.port.positive, line.port.negative, line.port2.positive, line.port2.negative}) {
+            if (node) { keep(*node); }
+        }
+        keep(line.current);
+        keep(line.current2);
+    }
+    std::sort(indices.begin(), indices.end());
+    indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
 }
+
+} // namespace josaic::engine

@@ -137,25 +137,25 @@ class Reduction {
     void join_nodes() {
         ties.resize(nodes + 1);
         size_t sources = 0;
-        const auto source = [&](const IndexInfo& i, int index, size_t device, SourceType type) {
-            const int p = node(i.posIndex_), n = node(i.negIndex_);
+        const auto source = [&](const Port& i, int index, size_t device, SourceType type) {
+            const int p = node(i.positive), n = node(i.negative);
             net.sourceType[index] = type;
             if (p == n) { throw NotCovered{"shorted source"}; }
             ties[p].push_back({n, index, 1, device});
             ties[n].push_back({p, index, -1, device});
             ++sources;
         };
-        for (const auto k : c.vsIndices) { const auto& d = std::get<VoltageSource>(c.devices[k]); source(d.indexInfo, d.sourceIndex_, k, SourceType::Voltage); }
-        for (const auto k : c.psIndices) { const auto& d = std::get<PhaseSource>(c.devices[k]); source(d.indexInfo, d.sourceIndex_, k, SourceType::Phase); }
-        const auto tie = [&](const IndexInfo& i, size_t device) {
-            const int p = node(i.posIndex_), n = node(i.negIndex_);
+        for (const auto k : c.of<VoltageSource>()) { const auto& d = c.get<VoltageSource>(k); source(d.port, d.source, k, SourceType::Voltage); }
+        for (const auto k : c.of<PhaseSource>()) { const auto& d = c.get<PhaseSource>(k); source(d.port, d.source, k, SourceType::Phase); }
+        const auto tie = [&](const Port& i, size_t device) {
+            const int p = node(i.positive), n = node(i.negative);
             if (p == n) { return; }
             tied[device] = 1;
             ties[p].push_back({n, -1, 1, device});
             ties[n].push_back({p, -1, -1, device});
         };
-        for (const auto k : c.resistorIndices) { const auto& d = std::get<Resistor>(c.devices[k]); if (d.netlistInfo.value_ == 0) { tie(d.indexInfo, k); } }
-        for (const auto k : c.inductorIndices) { const auto& d = std::get<Inductor>(c.devices[k]); if (d.netlistInfo.value_ == 0 && d.mutualInductances_.empty()) { tie(d.indexInfo, k); } }
+        for (const auto k : c.of<Resistor>()) { const auto& d = c.get<Resistor>(k); if (d.value == 0) { tie(d.port, k); } }
+        for (const auto k : c.of<Inductor>()) { const auto& d = c.get<Inductor>(k); if (d.value == 0 && d.mutual.empty()) { tie(d.port, k); } }
 
         root.resize(nodes + 1);
         std::iota(root.begin(), root.end(), 0);
@@ -214,12 +214,12 @@ class Reduction {
     }
 
     void add_junctions() {
-        for (const auto k : c.junctionIndices) {
-            const auto& d = std::get<JJ>(c.devices[k]);
-            const auto& model = d.model_;
+        for (const auto k : c.of<JJ>()) {
+            const auto& d = c.get<JJ>(k);
+            const auto& model = d.model;
             const bool drifts = d.icNoise && d.icNoise->automatic_flicker();
-            if ((d.icNoise && !drifts) || d.gateIndex_ || model.tDep() || model.cpr_view().size() != 1) { throw NotCovered{"general junction model"}; }
-            const int op = node(d.indexInfo.posIndex_), on = node(d.indexInfo.negIndex_);
+            if ((d.icNoise && !drifts) || d.gate || model.tDep() || model.cpr_view().size() != 1) { throw NotCovered{"general junction model"}; }
+            const int op = node(d.port.positive), on = node(d.port.negative);
             const bool fixed = root[op] == root[on]; // sources alone set its voltage; it still has a past
             Branch b;
             b.kind = BranchKind::Junction;
@@ -231,46 +231,46 @@ class Reduction {
             b.c2 = (real(C) / (real(2) * h)) / phasePerVolt;
             b.critical = model.ic() * model.cpr_view().front();
             b.offset = model.phiOff();
-            if (d.tunnel_) {
+            if (d.tunnel) {
                 auto& known = net.tunnels;
-                b.tunnel = static_cast<int>(std::find(known.begin(), known.end(), d.tunnel_) - known.begin());
-                if (b.tunnel == static_cast<int>(known.size())) { known.push_back(d.tunnel_); }
+                b.tunnel = static_cast<int>(std::find(known.begin(), known.end(), d.tunnel) - known.begin());
+                if (b.tunnel == static_cast<int>(known.size())) { known.push_back(d.tunnel); }
             }
             if (model.rtype() == 1) {
-                if (!(d.lowerB_ > 0)) { throw NotCovered{"junction without a subgap region"}; }
-                b.subgap = static_cast<double>(d.lowerB_ * phasePerVolt);
-                b.normal = static_cast<double>(d.upperB_ * phasePerVolt);
-                b.beyond[0] = {static_cast<double>((d.gLarge_ - 1 / model.r0()) / phasePerVolt), d.lowerB_ * (1 / model.r0() - d.gLarge_), 0};
+                if (!(d.lower > 0)) { throw NotCovered{"junction without a subgap region"}; }
+                b.subgap = static_cast<double>(d.lower * phasePerVolt);
+                b.normal = static_cast<double>(d.upper * phasePerVolt);
+                b.beyond[0] = {static_cast<double>((d.gLarge - 1 / model.r0()) / phasePerVolt), d.lower * (1 / model.r0() - d.gLarge), 0};
                 b.beyond[1] = {static_cast<double>((1 / model.rn() - 1 / model.r0()) / phasePerVolt), 0, 0};
-                if (d.thermalNoise) {
-                    b.beyond[0].amplitude = Noise::determine_spectral_amplitude(d.gLarge_ == 0 ? std::numeric_limits<double>::infinity() : 1.0 / d.gLarge_, *d.temp_);
-                    b.beyond[1].amplitude = Noise::determine_spectral_amplitude(model.rn(), *d.temp_);
+                if (d.noise) {
+                    b.beyond[0].amplitude = Noise::determine_spectral_amplitude(d.gLarge == 0 ? std::numeric_limits<double>::infinity() : 1.0 / d.gLarge, *d.temperature);
+                    b.beyond[1].amplitude = Noise::determine_spectral_amplitude(model.rn(), *d.temperature);
                 }
             }
             if (model.rtype() == 2) {
-                b.smooth = d.smooth_;
-                b.subgap = static_cast<double>(d.lowerB_ * phasePerVolt);
+                b.smooth = d.smooth;
+                b.subgap = static_cast<double>(d.lower * phasePerVolt);
             }
             const Terms t = difference(op, on);
             if (!t.empty()) { b.phaseOffset = asSignals(t, SignalKind::Phase, 1); inject(b.positive, b.negative, b.phaseOffset, -b.Y); }
             const int p = b.positive, n = b.negative, id = add_branch(std::move(b));
             place[k].branch = id;
             if (t.empty() && !fixed) { junctionAt.try_emplace(between(p, n), id); }
-            if (!d.thermalNoise) { continue; }
-            const bool unsteady = d.shot() || drifts;
-            add_noise(k, *d.thermalNoise, Noise::determine_spectral_amplitude(d.leak_resistance(), *d.temp_), fixed && !unsteady ? -1 : id, 1);
+            if (!d.noise) { continue; }
+            const bool unsteady = d.shot || drifts;
+            add_noise(k, *d.noise, Noise::determine_spectral_amplitude(d.leak_resistance(), *d.temperature), fixed && !unsteady ? -1 : id, 1);
             net.branches[id].noise = noiseOf[k];
             if (!unsteady) { continue; }
             Unsteady u;
             u.branch = id;
-            if (d.shot()) {
+            if (d.shot) {
                 u.source = noiseOf[k];
                 u.leak = 1 / model.r0();
                 if (d.shotNoise) { u.second = static_cast<int>(net.second.from.size()); add_numbers(net.second, *d.shotNoise); }
                 else {
-                    u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temp_) / static_cast<double>(phasePerVolt);
-                    u.curve = d.noiseCurve_;
-                    if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model_.vg())); }
+                    u.heat = Constants::EV / (2 * Constants::BOLTZMANN * *d.temperature) / static_cast<double>(phasePerVolt);
+                    u.curve = d.noiseCurve;
+                    if (u.curve) { u.perPhase = static_cast<double>(1 / (phasePerVolt * d.model.vg())); }
                 }
             }
             if (drifts) { u.drift = *d.icNoise; }
@@ -306,8 +306,8 @@ class Reduction {
         return {id, 1, m};
     }
     void add_sections(size_t k, const TransmissionLine& d, real Y) {
-        if (!(d.netlistInfo.value_ * d.timeDelay_ >= 1e-3 * Constants::SIGMA)) { throw NotCovered{"line too short"}; } // as for an inductance
-        const real steps = d.delaySteps_, r = steps / (2 - steps);
+        if (!(d.value * d.delay >= 1e-3 * Constants::SIGMA)) { throw NotCovered{"line too short"}; } // as for an inductance
+        const real steps = d.exactSteps, r = steps / (2 - steps);
         const double gain = static_cast<double>(2 / (2 - steps)), decay = static_cast<double>(r);
         const Memory sum{Y * r, {4 * Y * r / 3, -Y * r / 3, Y * r}}, difference{Y * (2 - steps) / steps, {Y * (2 - 4 * steps) / (3 * steps), Y / 3, 0}};
         const auto half = [](const Memory& a, const Memory& b, int sign) { // of a + b or a - b
@@ -316,7 +316,7 @@ class Reduction {
             return m;
         };
         const Memory self = half(difference, sum, 1), across = half(difference, sum, -1), back = half(sum, difference, -1); // back: -across
-        const int op[] = {node(d.indexInfo.posIndex_), node(d.posIndex2_)}, on[] = {node(d.indexInfo.negIndex_), node(d.negIndex2_)};
+        const int op[] = {node(d.port.positive), node(d.port2.positive)}, on[] = {node(d.port.negative), node(d.port2.negative)};
         auto& of = sectionsOf[k];
         const auto part = [&](int side, Section s, int sign) { if (s.branch >= 0) { s.sign *= sign; of[side].push_back(s); } };
         if (root[on[0]] == root[on[1]] && this->difference(on[0], on[1]).empty()) { // one conductor over a common ground
@@ -344,33 +344,33 @@ class Reduction {
     // The noise that a lossy line adds to what arrives, as a wave: the current of Z0 at that temperature, before its filter.
     void add_line_noise() {
         for (const auto& [k, line] : lineOf) {
-            const auto& d = std::get<TransmissionLine>(c.devices[k]);
+            const auto& d = c.get<TransmissionLine>(k);
             for (const int side : {0, 1}) {
-                const auto& f = d.thermalNoise[side];
+                const auto& f = d.noise[side];
                 if (!f) { continue; }
                 add_numbers(net.first, *f);
                 auto& loss = net.lineLoss[line];
                 loss.noise[1 - side] = static_cast<int>(net.noise.size());
-                loss.loud[1 - side] = f->ampValues()[0] * static_cast<double>((real(2) * h / 3) * (d.netlistInfo.value_ / sigma));
+                loss.loud[1 - side] = f->ampValues()[0] * static_cast<double>((real(2) * h / 3) * (d.value / sigma));
                 net.noise.push_back({f->ampValues()[0], -1, 0});
             }
         }
     }
 
     void add_lines() {
-        for (const auto k : c.txIndices) {
-            const auto& d = std::get<TransmissionLine>(c.devices[k]);
-            const real Y = 1 / ((real(2) * h / 3) * (d.netlistInfo.value_ / sigma));
-            if (d.subStepDelay_) { add_sections(k, d, Y); continue; }
-            if (!d.fractionalDelay_ && d.timestepDelay_ < 1) { throw NotCovered{"line without a delay"}; }
+        for (const auto k : c.of<TransmissionLine>()) {
+            const auto& d = c.get<TransmissionLine>(k);
+            const real Y = 1 / ((real(2) * h / 3) * (d.value / sigma));
+            if (d.within_step()) { add_sections(k, d, Y); continue; }
+            if (!d.fractional && d.steps < 1) { throw NotCovered{"line without a delay"}; }
             const int line = static_cast<int>(net.lineDelay.size());
-            const double whole = std::floor(d.delaySteps_);
-            net.lineDelay.push_back(d.fractionalDelay_ ? static_cast<int64_t>(whole) + 1 : d.timestepDelay_);
-            net.lineShare.push_back(d.fractionalDelay_ ? d.delaySteps_ - whole : 0);
-            net.lineLoss.push_back({d.loss_});
+            const double whole = std::floor(d.exactSteps);
+            net.lineDelay.push_back(d.fractional ? static_cast<int64_t>(whole) + 1 : d.steps);
+            net.lineShare.push_back(d.fractional ? d.exactSteps - whole : 0);
+            net.lineLoss.push_back({d.loss});
             lineOf[k] = line;
             for (const int side : {0, 1}) {
-                const int op = node(side ? d.posIndex2_ : d.indexInfo.posIndex_), on = node(side ? d.negIndex2_ : d.indexInfo.negIndex_);
+                const int op = node(side ? d.port2.positive : d.port.positive), on = node(side ? d.port2.negative : d.port.negative);
                 const bool fixed = root[op] == root[on];
                 Branch b;
                 b.kind = BranchKind::Line;
@@ -393,20 +393,20 @@ class Reduction {
         // same way, or else recording one would change the last digit of everything.
         struct Joined { size_t first; double sum; };
         std::unordered_map<uint64_t, Joined> joined;
-        const auto alike = [&](const Capacitor& d) { return between(node(d.indexInfo.posIndex_), node(d.indexInfo.negIndex_)); };
-        const auto usual = [](const Capacitor& d) { return d.netlistInfo.value_ > 0 && std::isfinite(d.netlistInfo.value_); };
-        for (const auto k : c.capacitorIndices) { if (const auto& d = std::get<Capacitor>(c.devices[k]); usual(d)) { joined.try_emplace(alike(d), Joined{static_cast<size_t>(k), 0.0}).first->second.sum += d.netlistInfo.value_; } }
-        for (const auto k : c.capacitorIndices) {
-            const auto& d = std::get<Capacitor>(c.devices[k]);
-            if (d.initialVoltage_) { throw NotCovered{"initial voltage of a capacitor"}; }
-            const int op = node(d.indexInfo.posIndex_), on = node(d.indexInfo.negIndex_), p = root[op], n = root[on];
-            const Joined all = usual(d) ? joined.at(alike(d)) : Joined{static_cast<size_t>(k), d.netlistInfo.value_};
+        const auto alike = [&](const Capacitor& d) { return between(node(d.port.positive), node(d.port.negative)); };
+        const auto usual = [](const Capacitor& d) { return d.value > 0 && std::isfinite(d.value); };
+        for (const auto k : c.of<Capacitor>()) { if (const auto& d = c.get<Capacitor>(k); usual(d)) { joined.try_emplace(alike(d), Joined{static_cast<size_t>(k), 0.0}).first->second.sum += d.value; } }
+        for (const auto k : c.of<Capacitor>()) {
+            const auto& d = c.get<Capacitor>(k);
+            if (d.initialVoltage) { throw NotCovered{"initial voltage of a capacitor"}; }
+            const int op = node(d.port.positive), on = node(d.port.negative), p = root[op], n = root[on];
+            const Joined all = usual(d) ? joined.at(alike(d)) : Joined{static_cast<size_t>(k), d.value};
             const auto share = [&](real C) { return Merged{0, (3 * C / (real(2) * h)) / phasePerVolt, (2 * C / h) / phasePerVolt, (C / (real(2) * h)) / phasePerVolt}; };
-            const Merged own = share(d.netlistInfo.value_), sum = all.first == static_cast<size_t>(k) ? share(all.sum) : Merged{};
+            const Merged own = share(d.value), sum = all.first == static_cast<size_t>(k) ? share(all.sum) : Merged{};
             Place& w = place[k];
             w.Y = own.capacitor; w.c1 = own.c1; w.c2 = own.c2;
             const Terms t = difference(op, on);
-            if (!t.empty()) { w.sources = asSignals(t, SignalKind::Rate, d.netlistInfo.value_); }
+            if (!t.empty()) { w.sources = asSignals(t, SignalKind::Rate, d.value); }
             if (p == n) { continue; }
             if (!t.empty() && sum.capacitor != 0) { inject(p, n, asSignals(t, SignalKind::Rate, all.sum), -1); }
             if (const auto it = junctionAt.find(between(p, n)); it != junctionAt.end()) {
@@ -427,13 +427,13 @@ class Reduction {
     }
 
     void add_resistors() {
-        for (const auto k : c.resistorIndices) {
-            const auto& d = std::get<Resistor>(c.devices[k]);
-            const double loud = d.thermalNoise ? d.thermalNoise->ampValues()[0] : 0;
-            if (tied[k]) { if (d.thermalNoise) { add_noise(k, *d.thermalNoise, loud, -1, 1); } continue; }
-            const int op = node(d.indexInfo.posIndex_), on = node(d.indexInfo.negIndex_), p = root[op], n = root[on];
+        for (const auto k : c.of<Resistor>()) {
+            const auto& d = c.get<Resistor>(k);
+            const double loud = d.noise ? d.noise->ampValues()[0] : 0;
+            if (tied[k]) { if (d.noise) { add_noise(k, *d.noise, loud, -1, 1); } continue; }
+            const int op = node(d.port.positive), on = node(d.port.negative), p = root[op], n = root[on];
             Place& w = place[k];
-            w.g = real(1) / d.netlistInfo.value_;
+            w.g = real(1) / d.value;
             const Terms t = difference(op, on);
             if (!t.empty()) { w.sources = asSignals(t, SignalKind::Value, w.g); }
             if (p != n) {
@@ -456,29 +456,29 @@ class Reduction {
                 w.sign = orientation(w.branch, p);
                 if (!t.empty()) { if (own) { add(net.branches[w.branch].current, w.sources, -w.sign); } else { inject(p, n, w.sources, -1); } }
             }
-            if (d.thermalNoise) { add_noise(k, *d.thermalNoise, loud, w.branch, w.sign); }
+            if (d.noise) { add_noise(k, *d.noise, loud, w.branch, w.sign); }
         }
     }
 
     void add_sources() {
         for (const auto& s : c.currentsources) {
-            net.sourceType[s.sourceIndex_] = SourceType::Current;
-            const int p = root[node(s.indexInfo.posIndex_)], n = root[node(s.indexInfo.negIndex_)], value = signal(s.sourceIndex_, SignalKind::Value);
+            net.sourceType[s.source] = SourceType::Current;
+            const int p = root[node(s.port.positive)], n = root[node(s.port.negative)], value = signal(s.source, SignalKind::Value);
             if (p != n) { inject(p, n, Terms{{value, 1}}, -1); }
         }
     }
 
     // ---- inductors
     void collect_coils() {
-        for (const auto k : c.inductorIndices) {
-            const auto& d = std::get<Inductor>(c.devices[k]);
-            if (d.alpha_ != 0) { throw NotCovered{"nonlinear inductor"}; }
+        for (const auto k : c.of<Inductor>()) {
+            const auto& d = c.get<Inductor>(k);
+            if (d.alpha != 0) { throw NotCovered{"nonlinear inductor"}; }
             if (tied[k]) { continue; }
-            const int op = node(d.indexInfo.posIndex_), on = node(d.indexInfo.negIndex_);
+            const int op = node(d.port.positive), on = node(d.port.negative);
             Coil b{root[op], root[on]};
             const Terms t = difference(op, on);
             if (!t.empty()) { b.flux = asSignals(t, SignalKind::Phase, 1); }
-            b.L = static_cast<real>(d.netlistInfo.value_) / sigma;
+            b.L = static_cast<real>(d.value) / sigma;
             coilOf[k] = static_cast<int>(coils.size());
             coils.push_back(std::move(b));
         }
@@ -544,16 +544,16 @@ class Reduction {
             for (const auto& [x, s] : chain) { sum.L += coils[x].L; add(sum.flux, coils[x].flux, s); index[x] = static_cast<int>(joined.size()); sign[x] = s; }
             joined.push_back(std::move(sum));
         }
-        for (const auto k : c.inductorIndices) { if (!tied[k]) { const int old = coilOf[k]; coilOf[k] = index[old]; coilSign[k] = sign[old]; } }
+        for (const auto k : c.of<Inductor>()) { if (!tied[k]) { const int old = coilOf[k]; coilOf[k] = index[old]; coilSign[k] = sign[old]; } }
         coils.swap(joined);
     }
 
     void couple_coils() {
         struct Entry { int a, b; real L; };
         std::vector<Entry> entries;
-        for (const auto k : c.inductorIndices) {
+        for (const auto k : c.of<Inductor>()) {
             if (tied[k]) { continue; }
-            for (const auto& mutual : std::get<Inductor>(c.devices[k]).mutualInductances_) {
+            for (const auto& mutual : c.get<Inductor>(k).mutual) {
                 const int a = coilOf[k], b = coilOf[mutual.first];
                 const real L = static_cast<real>(mutual.second) / sigma * coilSign[k] * coilSign[mutual.first];
                 if (a == b) { coils[a].L += L; } else { entries.push_back({a, b, L}); }
@@ -787,11 +787,11 @@ class Reduction {
     }
     // What the phase loses from the positive to the negative end of an inductor.
     void phase_drop(Observation& o, size_t k, real factor) {
-        const auto& d = std::get<Inductor>(c.devices[k]);
-        real L = static_cast<real>(d.netlistInfo.value_) / sigma;
+        const auto& d = c.get<Inductor>(k);
+        real L = static_cast<real>(d.value) / sigma;
         const auto& coil = coils[coilOf[k]];
         if (coil.folded) { // its share of the difference between the outer phase and that of the branch, which loses fewer digits than L * current
-            for (const auto& [other, M] : d.mutualInductances_) { L += static_cast<real>(M) / sigma * coilSign[k] * coilSign[other]; } // can only be in the same chain
+            for (const auto& [other, M] : d.mutual) { L += static_cast<real>(M) / sigma * coilSign[k] * coilSign[other]; } // can only be in the same chain
             const auto& b = net.branches[coil.branch];
             const real share = factor * coilSign[k] * coil.sign * L * fabs(b.a) / b.b;
             add(o, b.positive, share);
@@ -801,9 +801,9 @@ class Reduction {
             o.inside.push_back({coil.branch, w});
         } else {
             coil_current(o, coilOf[k], factor * coilSign[k] * L);
-            for (const auto& [other, M] : d.mutualInductances_) { coil_current(o, coilOf[other], factor * coilSign[other] * (static_cast<real>(M) / sigma)); }
+            for (const auto& [other, M] : d.mutual) { coil_current(o, coilOf[other], factor * coilSign[other] * (static_cast<real>(M) / sigma)); }
         }
-        add(o.sources, asSignals(difference(node(d.indexInfo.posIndex_), node(d.indexInfo.negIndex_)), SignalKind::Phase, 1), -factor);
+        add(o.sources, asSignals(difference(node(d.port.positive), node(d.port.negative)), SignalKind::Phase, 1), -factor);
     }
     // Phase of a node that others may be tied to. If the reduction has removed it, there are only inductors between it
     // and a node that is still there.
@@ -815,9 +815,9 @@ class Reduction {
         while (reached[at].node != ground && vertexOf[reached[at].node] < 0) {
             if (ways.empty()) {
                 ways.resize(nodes + 1);
-                for (const auto k : c.inductorIndices) {
-                    const auto& i = std::get<Inductor>(c.devices[k]).indexInfo;
-                    const int p = root[node(i.posIndex_)], n = root[node(i.negIndex_)];
+                for (const auto k : c.of<Inductor>()) {
+                    const auto& i = c.get<Inductor>(k).port;
+                    const int p = root[node(i.positive)], n = root[node(i.negative)];
                     if (p != n) { ways[p].push_back({static_cast<size_t>(k), n, 1}); ways[n].push_back({static_cast<size_t>(k), p, -1}); }
                 }
             }
@@ -886,9 +886,9 @@ class Reduction {
         for (size_t k = 0; k < c.devices.size(); ++k) {
             std::visit([&](const auto& d) {
                 using T = std::decay_t<decltype(d)>;
-                if (d.indexInfo.currentIndex_) { column[*d.indexInfo.currentIndex_] = {k, Current}; }
-                if constexpr (std::is_same_v<T, TransmissionLine>) { column[d.currentIndex2_] = {k, FarCurrent}; }
-                if constexpr (std::is_same_v<T, JJ>) { column[d.variableIndex_] = {k, Voltage}; }
+                column[d.current] = {k, Current};
+                if constexpr (std::is_same_v<T, TransmissionLine>) { column[d.current2] = {k, FarCurrent}; }
+                if constexpr (std::is_same_v<T, JJ>) { column[d.variable] = {k, Voltage}; }
             }, c.devices[k]);
         }
         struct End { int64_t device; bool far, negative; }; // device -1 - k: current source k
@@ -900,11 +900,11 @@ class Reduction {
             for (size_t k = 0; k < c.devices.size(); ++k) {
                 if (tied[k] || ideal(c.devices[k])) { continue; }
                 std::visit([&](const auto& d) {
-                    attach(d.indexInfo.posIndex_, d.indexInfo.negIndex_, k, false);
-                    if constexpr (std::is_same_v<std::decay_t<decltype(d)>, TransmissionLine>) { attach(d.posIndex2_, d.negIndex2_, k, true); }
+                    attach(d.port.positive, d.port.negative, k, false);
+                    if constexpr (std::is_same_v<std::decay_t<decltype(d)>, TransmissionLine>) { attach(d.port2.positive, d.port2.negative, k, true); }
                 }, c.devices[k]);
             }
-            for (size_t k = 0; k < c.currentsources.size(); ++k) { attach(c.currentsources[k].indexInfo.posIndex_, c.currentsources[k].indexInfo.negIndex_, -1 - static_cast<int64_t>(k), false); }
+            for (size_t k = 0; k < c.currentsources.size(); ++k) { attach(c.currentsources[k].port.positive, c.currentsources[k].port.negative, -1 - static_cast<int64_t>(k), false); }
         };
         for (const auto request : columns) {
             Observation o;
@@ -925,13 +925,13 @@ class Reduction {
                     if (ends.empty()) { collect(); }
                     std::vector<int> inside{behind[k]};
                     for (size_t i = 0; i < inside.size(); ++i) { for (const auto& t : ties[inside[i]]) { if (above[t.other] == inside[i]) { inside.push_back(t.other); } } }
-                    const int positive = std::visit([&](const auto& d) { return node(d.indexInfo.posIndex_); }, c.devices[k]);
+                    const int positive = std::visit([&](const auto& d) { return node(d.port.positive); }, c.devices[k]);
                     const real sign = std::find(inside.begin(), inside.end(), positive) != inside.end() ? -1 : 1;
                     for (const int i : inside) {
                         for (const auto& e : ends[i]) {
                             const real s = e.negative ? -sign : sign;
                             if (e.device >= 0) { device_current(o, e.device, e.far, s, true); }
-                            else { add(o.sources, signal(c.currentsources[-1 - e.device].sourceIndex_, SignalKind::Value), s); }
+                            else { add(o.sources, signal(c.currentsources[-1 - e.device].source, SignalKind::Value), s); }
                         }
                     }
                 } else { device_current(o, k, what == FarCurrent, 1, false); }

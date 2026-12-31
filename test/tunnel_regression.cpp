@@ -59,7 +59,7 @@ Result run(const std::string& deck, const std::function<void(SimulationOptions&)
     r.step = input.transSim.tstep();
     for (const auto& t : matrix.relevantTraces) {
         int part = 0;
-        for (const auto& k : {t.index1, t.index2, t.variableIndex}) { if (k) { r.values[*t.deviceLabel + " " + std::to_string(part++)] = simulation.results.xVector[*k].value(); } }
+        for_each_unknown(t.signal, [&](int64_t k) { r.values[t.label + " " + std::to_string(part++)] = simulation.results.xVector[k].value(); });
     }
     return r;
 }

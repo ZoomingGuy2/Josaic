@@ -2,665 +2,318 @@
 // This code is licensed under MIT license (see LICENSE for details)
 
 #include "Output.hpp"
+
+#include "Constants.hpp"
+#include "Errors.hpp"
 #include "FileNames.hpp"
 #include "NumberText.hpp"
 #include "OutputSamples.hpp"
-
-#include "AnalysisType.hpp"
-#include "Constants.hpp"
-#include "Errors.hpp"
-#include "FileOutputType.hpp"
-#include "Input.hpp"
 #include "ProgressBar.hpp"
-#include "Simulation.hpp"
 
 #include <algorithm>
-#include <cassert>
-#include <cfenv>
 #include <cmath>
-#include <filesystem>
+#include <ctime>
 #include <fstream>
-#include <functional>
 #include <iomanip>
 #include <iostream>
-#include <iterator>
-#include <limits>
 #include <locale>
 #include <mutex>
+#include <unordered_map>
 
-using namespace josaic::engine;
-
+namespace josaic::engine {
 namespace {
-// Writes numbers with the same characters as a stream in the classic locale, but does not consult the locale for each.
+
+// Writes numbers with the same characters as a stream, but consults the locale only once.
 class FastText {
-    static constexpr size_t chunk = 64 * 1024;
+    static constexpr size_t   chunk   = 64 * 1024;
     const detail::NumberText& numbers = detail::NumberText::get();
-    std::ostream& out;
-    std::string text;
+    std::ostream&             out;
+    const char                point;
+    std::string               text;
+
+    void append(char* digits, const char* end) {
+        if (point != '.') { std::replace(digits, digits + (end - digits), '.', point); }
+        text.append(digits, static_cast<size_t>(end - digits));
+    }
 
   public:
-    static bool suits(const std::ostream& stream) { return stream.getloc() == std::locale::classic() && std::fegetround() == FE_TONEAREST; }
-    explicit FastText(std::ostream& stream) : out(stream) { text.reserve(chunk + 256); }
-    void scientific(double value, size_t width = 0) { // padded on the left to the width
+    explicit FastText(std::ostream& stream) : out(stream), point(std::use_facet<std::numpunct<char>>(stream.getloc()).decimal_point()) {
+        text.reserve(chunk + 256);
+    }
+    void scientific(double value) {
         char digits[detail::NumberText::longest];
-        const auto length = static_cast<size_t>(numbers.scientific(digits, value) - digits);
-        if (length < width) { text.append(width - length, ' '); }
-        text.append(digits, length);
+        append(digits, numbers.scientific(digits, value));
     }
     void general(double value) {
         char digits[detail::NumberText::longest];
-        text.append(digits, static_cast<size_t>(numbers.general(digits, value) - digits));
+        append(digits, numbers.general(digits, value));
     }
-    void add(const std::string& s) { text += s; }
-    void spaces(size_t count) { text.append(count, ' '); }
-    void end_field(char c) { text.push_back(c); if (text.size() >= chunk) { flush(); } }
-    void flush() { out.write(text.data(), static_cast<std::streamsize>(text.size())); text.clear(); }
+    void pad(size_t begin, size_t width) { // on the left, what was written since `begin`
+        if (text.size() - begin < width) { text.insert(begin, width - (text.size() - begin), ' '); }
+    }
+    size_t size() const { return text.size(); }
+    void   add(const std::string& s) { text += s; }
+    void   spaces(size_t count) { text.append(count, ' '); }
+    void   end_field(char c) {
+        text.push_back(c);
+        if (text.size() >= chunk) { flush(); }
+    }
+    void flush() {
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        text.clear();
+    }
 };
+
+struct Row {
+    int64_t step, shift; // the histories have this step at step - shift
+};
+
+std::vector<Row> rows_of(const Transient& tran, const Results& results) {
+    if (results.timeAxis.empty()) { fail::transient("Output contains no simulation samples"); }
+    const auto&      stored = results.storedSteps;
+    const auto       steps  = stored.empty() ? static_cast<int64_t>(results.timeAxis.size()) : results.simulatedSteps;
+    std::vector<Row> rows;
+    size_t           position = 0;
+    for (const auto step : detail::output_rows(tran, steps)) {
+        while (position < stored.size() && stored[position] < step) { ++position; }
+        if (!stored.empty() && (position == stored.size() || stored[position] != step)) { fail::transient("A step of the output was not stored"); }
+        rows.push_back({step, stored.empty() ? 0 : step - static_cast<int64_t>(position)});
+    }
+    if (rows.empty()) { fail::transient("Output window contains no simulation samples"); }
+    return rows;
+}
+
+// Hann window with an odd number of taps and a sum of 1. A single tap: no filter.
+std::vector<double> filter_weights(int64_t half) {
+    std::vector<double> weights;
+    double              sum = 0;
+    for (int64_t k = 0; k < 2 * half + 1; ++k) {
+        weights.push_back(1. - std::cos((static_cast<double>(k) + 0.5) * (2. * Constants::PI / static_cast<double>(2 * half + 1))));
+        sum += weights.back();
+    }
+    const double scale = 1. / sum;
+    for (auto& weight : weights) { weight = scale * weight; }
+    return weights;
+}
+
+// Turns the histories of a run into output columns, and releases each history after its last use.
+class Sampler {
+    Results&                             results_;
+    const std::vector<Row>               rows_;
+    const std::vector<double>            weights_;
+    const int64_t                        half_, last_;
+    const double                         derivative_;
+    std::unordered_map<History*, size_t> uses_;
+
+    template <class Use> void for_each_history(const Signal& signal, Use&& use) {
+        if (const auto* s = std::get_if<SourceCurrent>(&signal)) { use(results_.sourceCurrents.at(static_cast<size_t>(s->source))); }
+        for_each_unknown(signal, [&](int64_t index) { use(results_.xVector.at(static_cast<size_t>(index))); });
+    }
+    template <class At> std::vector<double> filtered(At at) const {
+        std::vector<double> column;
+        column.reserve(rows_.size());
+        for (const auto& row : rows_) {
+            double sum = 0;
+            if (half_ == 0) { sum += at(row.step, row.shift); }
+            for (int64_t k = 0; half_ > 0 && k < 2 * half_ + 1; ++k) {
+                sum += weights_[static_cast<size_t>(k)] * at(std::clamp<int64_t>(row.step + half_ - k, 0, last_), row.shift);
+            }
+            column.push_back(sum);
+        }
+        return column;
+    }
+    std::vector<double> plain(History& history) {
+        if (half_ > 0 || history->size() != rows_.size()) {
+            const double* samples = history->data();
+            return filtered([samples](int64_t step, int64_t shift) { return samples[step - shift]; });
+        }
+        std::vector<double> column = uses_.at(&history) == 1 ? std::move(*history) : *history;
+        for (auto& sample : column) { sample += 0.0; } // no negative zeros, as with a filter
+        return column;
+    }
+    struct Phase { // of a node, or zero for ground
+        const double*         samples = nullptr;
+        std::array<double, 2> before{};
+        double operator()(int64_t step, int64_t shift) const {
+            if (!samples) { return 0.0; }
+            return step >= 0 ? samples[step - shift] : before[static_cast<size_t>(-step - 1)];
+        }
+    };
+    Phase phase(int_o node) const {
+        if (!node) { return {}; }
+        const auto before = results_.phaseBefore.find(*node);
+        return {results_.xVector.at(static_cast<size_t>(*node)).value().data(),
+                before == results_.phaseBefore.end() ? std::array<double, 2>{} : before->second};
+    }
+
+  public:
+    Sampler(const Transient& tran, Results& results, const std::vector<RelevantTrace>& traces)
+        : results_(results), rows_(rows_of(tran, results)), weights_(filter_weights(detail::half_filter(tran))), half_(detail::half_filter(tran)),
+          last_((results.storedSteps.empty() ? static_cast<int64_t>(results.timeAxis.size()) : results.simulatedSteps) - 1),
+          derivative_((3.0 * Constants::SIGMA) / (2.0 * tran.tstep())) {
+        for_each_signal(traces, [&](const Signal& signal) { for_each_history(signal, [&](History& history) { ++uses_[&history]; }); });
+        for (auto& history : results.xVector) {
+            if (!uses_.count(&history)) { history.reset(); }
+        }
+    }
+    std::vector<double> time(double step) {
+        if (results_.timeAxis.size() == rows_.size()) { return std::move(results_.timeAxis); }
+        std::vector<double> column;
+        for (const auto& row : rows_) { column.push_back(static_cast<double>(row.step) * step); }
+        return column;
+    }
+    std::vector<double> column(const Signal& signal) {
+        auto samples = std::visit(match{
+            [&](const PhaseAcross& s) {
+                if (s.positive && !s.negative) { return plain(results_.xVector.at(static_cast<size_t>(*s.positive))); }
+                return filtered([a = phase(s.positive), b = phase(s.negative)](int64_t step, int64_t shift) { return a(step, shift) - b(step, shift); });
+            },
+            [&](const VoltageAcross& s) {
+                return filtered([a = phase(s.positive), b = phase(s.negative), scale = derivative_](int64_t i, int64_t shift) {
+                    return scale * ((a(i, shift) - b(i, shift)) - (4.0 / 3.0) * (a(i - 1, shift) - b(i - 1, shift))
+                                    + (1.0 / 3.0) * (a(i - 2, shift) - b(i - 2, shift)));
+                });
+            },
+            [&](const Unknown& s) { return plain(results_.xVector.at(static_cast<size_t>(s.index))); },
+            [&](const SourceCurrent& s) { return plain(results_.sourceCurrents.at(static_cast<size_t>(s.source))); }}, signal);
+        for_each_history(signal, [&](History& history) { if (--uses_.at(&history) == 0) { history.reset(); } });
+        return samples;
+    }
+};
+
 } // namespace
 
-Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj) : Output(iObj, mObj, sObj, false) {}
-
-Output::Output(Input& iObj, Matrix& mObj, Simulation& sObj, bool releaseHistory) {
-    if (iObj.cli_output_file) { iObj.ensure_safe_output(iObj.cli_output_file.value().name()); }
-    for (auto& output : iObj.output_files) { iObj.ensure_safe_output(output.name()); }
-    // Write the output in type agnostic format
-    write_output(iObj, mObj, sObj, releaseHistory);
-    // Format the output into the relevant type
-    if (iObj.cli_output_file) { write_file(iObj.cli_output_file.value(), iObj.argMin); }
+Output::Output(const Input& iObj, const Matrix& mObj, Simulation& sObj) {
+    if (iObj.cli_output_file) { iObj.ensure_safe_output(iObj.cli_output_file->name()); }
+    for (const auto& output : iObj.output_files) { iObj.ensure_safe_output(output.name()); }
+    write_output(iObj, mObj, sObj);
+    if (iObj.cli_output_file) { write_file(*iObj.cli_output_file, iObj.argMin); }
     for (size_t i = 0; i < iObj.output_files.size(); ++i) { write_file(iObj.output_files[i], iObj.argMin, static_cast<int64_t>(i)); }
-    if (!iObj.cli_output_file && iObj.output_files.empty()) { format_cout(iObj.argMin); }
+    if (!iObj.cli_output_file && iObj.output_files.empty() && !iObj.argMin) { format_cout(); }
+}
+
+void Output::write_output(const Input& iObj, const Matrix& mObj, Simulation& sObj) {
+    iObj.transSim.validate_output();
+    Sampler sampler(iObj.transSim, sObj.results, mObj.relevantTraces);
+    traces.push_back({"time", 'T', -1, sampler.time(iObj.transSim.tstep())});
+    ProgressBar bar(!iObj.argMin, "Formatting Output", mObj.relevantTraces.size());
+    for (const auto& request : mObj.relevantTraces) {
+        auto samples = sampler.column(request.signal);
+        if (request.subtract) {
+            const auto second = sampler.column(*request.subtract);
+            for (size_t k = 0; k < samples.size(); ++k) { samples[k] -= second[k]; }
+        }
+        traces.push_back({request.label, static_cast<char>(request.quantity), request.file, std::move(samples)});
+        bar.update(static_cast<double>(traces.size() - 1));
+    }
+    bar.complete();
+    for (const auto& trace : traces) {
+        const auto bad = std::find_if(trace.data_.begin(), trace.data_.end(), [](double x) { return !std::isfinite(x); });
+        if (bad != trace.data_.end()) {
+            fail::with("Output", "Non-finite output sample: " + trace.name_ + " at output sample " + std::to_string(bad - trace.data_.begin()));
+        }
+    }
 }
 
 void Output::write_file(const OutputFile& file, bool argmin, int64_t fIndex) const {
+    Columns columns{&traces.front()};
+    for (size_t i = 1; i < traces.size(); ++i) {
+        if (fIndex == -1 || traces[i].fileIndex == fIndex) { columns.push_back(&traces[i]); }
+    }
     switch (file.type()) {
-        case FileOutputType::Csv: format_csv_or_dat(file.name(), ',', argmin, fIndex); break;
-        case FileOutputType::Dat: format_csv_or_dat(file.name(), ' ', argmin, fIndex); break;
-        case FileOutputType::Raw: format_raw(file.name(), argmin, fIndex); break;
+        case FileOutputType::Csv: return format_csv_or_dat(columns, file.name(), ',', argmin);
+        case FileOutputType::Dat: return format_csv_or_dat(columns, file.name(), ' ', argmin);
+        case FileOutputType::Raw: return format_raw(columns, file.name(), argmin);
     }
 }
 
-void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj) {
-    write_output(iObj, mObj, sObj, false);
-}
-
-void Output::write_output(const Input& iObj, Matrix& mObj, Simulation& sObj, bool releaseHistory) {
-    // Shorthand
-    auto&   x           = sObj.results.xVector;
-    auto&   t           = sObj.results.timeAxis;
-    auto&   tran        = iObj.transSim;
-    tran.validate_output();
-    const auto visit_indices = [&](const RelevantTrace& trace, auto&& visit) {
-        if (trace.index1 && *trace.index1 >= 0) { visit(*trace.index1); }
-        if (trace.index2 && *trace.index2 >= 0) { visit(*trace.index2); }
-        if (trace.variableIndex && *trace.variableIndex >= 0) { visit(*trace.variableIndex); }
-    };
-    if (t.empty()) { fail::transient("Output contains no simulation samples"); }
-    // The histories may hold only the steps that are needed here. In those of one row, step j is at j - shift.
-    const auto& stored = sObj.results.storedSteps;
-    const bool  reduced = !stored.empty();
-    const int64_t steps = reduced ? sObj.results.simulatedSteps : static_cast<int64_t>(t.size());
-    const auto phase_at = [&](int64_t index, int64_t sample, int64_t shift) {
-        if (index < 0) { return 0.0; }
-        if (sample >= 0) { return x.at(index).value().at(sample - shift); }
-        return sObj.results.phaseBefore.at(index).at(static_cast<size_t>(-sample - 1));
-    };
-    // Create downsampling FIR window, use Hanning function with odd number of taps.
-    // The FIR filter is centered around the requested point in time, i. e. looks into the past and future.
-    int64_t halffirsize = detail::half_filter(tran);
-    int64_t firsize     = halffirsize * 2 + 1; // Guarantees odd number of taps or 1 in case of disabled filter.
-    std::vector<double> firwindow;
-    firwindow.reserve(firsize);
-    // Calculate Hanning function 1 - cos(x) with x in ]0; 2*pi[.
-    // For firsize == 1 (filter disabled), this results in a firwindow = {1.0},
-    //   i. e. a convolution with delta(x), which has no effect.
-    double firsum = 0.0;
-    for (int64_t k = 0; k < firsize; k++) {
-        double hanning  = 1. - cos(((double) k + 0.5) * (2. * Constants::PI / (double) firsize));
-        firsum         += hanning;
-        firwindow.emplace_back(hanning);
-    }
-    double firscale = 1. / firsum; // Normalize Hanning function to sum(firwindow) = 1
-    for (auto& hanning : firwindow) { hanning = firscale * hanning; }
-    // Steps to print, and where their data is
-    const auto time_of = [&](int64_t i) { return reduced ? static_cast<double>(i) * tran.tstep() : t[static_cast<size_t>(i)]; };
-    struct Row { int64_t step, shift; };
-    std::vector<Row> rows;
-    const bool fullGrid = !reduced && tran.prstart() == 0 && tran.prstep() == tran.tstep();
-    if (fullGrid) {
-        rows.reserve(t.size());
-        for (int64_t j = 0; j < steps; ++j) { rows.push_back({j, 0}); }
-    } else {
-        const auto selected = detail::output_rows(tran, steps, time_of);
-        rows.reserve(selected.size());
-        for (const auto step : selected) { rows.push_back({step, 0}); }
-    }
-    if (rows.empty()) {
-        fail::transient("Output window contains no simulation samples");
-    }
-    if (reduced) {
-        size_t position = 0;
-        for (auto& row : rows) {
-            while (position < stored.size() && stored[position] < row.step) { ++position; }
-            if (position == stored.size() || stored[position] != row.step) {
-                fail::transient("A step of the output was not stored");
-            }
-            row.shift = row.step - static_cast<int64_t>(position);
-        }
-    }
-    // Create the time trace
-    traces.emplace_back("time");
-    traces.back().type_ = 'T';
-    if (releaseHistory && fullGrid) { traces.back().data_ = std::move(t); }
-    else {
-        traces.back().data_.reserve(rows.size());
-        for (const auto& row : rows) { traces.back().data_.emplace_back(time_of(row.step)); }
-    }
-    // Print only the indices of the relevant traces
-    int64_t cc = 0;
-    if (mObj.relevantTraces.size() != 0) {
-        std::vector<std::pair<RelevantTrace, bool>> requests;
-        for (const auto& trace : mObj.relevantTraces) {
-            requests.emplace_back(trace, false);
-            if (trace.subtract) { requests.emplace_back(*trace.subtract, true); }
-        }
-        std::vector<size_t> usage, sourceUsage;
-        const auto count_trace = [&](const RelevantTrace& trace) {
-            visit_indices(trace, [&](int64_t index) { ++usage[static_cast<size_t>(index)]; });
-            if (trace.sourceIndex) { ++sourceUsage[static_cast<size_t>(*trace.sourceIndex)]; }
-        };
-        if (releaseHistory) {
-            usage.assign(x.size(), 0);
-            sourceUsage.assign(sObj.results.sourceCurrents.size(), 0);
-            for (const auto& trace : mObj.relevantTraces) {
-                count_trace(trace);
-                if (trace.subtract) { count_trace(*trace.subtract); }
-            }
-            for (size_t index = 0; index < x.size(); ++index) {
-                if (x[index] && usage[index] == 0) { x[index].reset(); }
-            }
-            for (size_t index = 0; index < sObj.results.sourceCurrents.size(); ++index) {
-                if (sObj.results.sourceCurrents[index] && sourceUsage[index] == 0) {
-                    sObj.results.sourceCurrents[index].reset();
-                }
-            }
-        }
-        // Create progress bar
-        ProgressBar bar;
-        if (!iObj.argMin) {
-            bar.set_bar_width(30);
-            bar.fill_bar_progress_with("O");
-            bar.fill_bar_remainder_with(" ");
-            bar.set_status_text("Formatting Output");
-            bar.set_total((float) requests.size());
-            bar.create_thread();
-        }
-        // Reset progress counter
-        cc = 0;
-        for (const auto& request : requests) {
-            const auto& i = request.first;
-            auto& st = i.storageType;
-            if (!iObj.argMin) { bar.update(static_cast<float>(cc)); }
-            // Shorthand for the optional value
-            auto i1    = i.index1.has_value() ? i.index1.value() : -1;
-            auto i2    = i.index2.has_value() ? i.index2.value() : -1;
-            auto vi    = i.variableIndex.has_value() ? i.variableIndex.value() : -1;
-            // Size of original data vectors available to FIR filter
-            auto xsize = static_cast<size_t>(steps);
-            if (!reduced) {
-                if (i1 != -1 && x.at(i1).value().size() < xsize) { xsize = x.at(i1).value().size(); }
-                if (i2 != -1 && x.at(i2).value().size() < xsize) { xsize = x.at(i2).value().size(); }
-                if (vi != -1 && x.at(vi).value().size() < xsize) { xsize = x.at(vi).value().size(); }
-            }
-            // A directly solved, unfiltered trace needs no convolution. Keep
-            // the addition of +0 from the accumulator to normalize signed zero.
-            const bool solved = st == StorageType::Voltage && iObj.argAnal == AnalysisType::Phase && detail::is_solved_voltage(i);
-            const bool direct = (st == StorageType::Phase && iObj.argAnal == AnalysisType::Phase && i2 < 0)
-                                || (st == StorageType::Voltage && iObj.argAnal == AnalysisType::Voltage && i2 < 0)
-                                || (st == StorageType::Current && !i.sourceIndex);
-            const auto index = solved ? vi : direct ? i1 : -1;
-            if (fullGrid && firsize == 1 && index >= 0 && x.at(index).value().size() == rows.size()) {
-                traces.emplace_back(i.deviceLabel.value());
-                auto& trace = traces.back();
-                trace.fileIndex = i.fIndex;
-                trace.type_ = st == StorageType::Voltage ? 'V' : st == StorageType::Phase ? 'P' : 'I';
-                auto& samples = x.at(index).value();
-                if (releaseHistory && usage[index] == 1) { trace.data_ = std::move(samples); }
-                else { trace.data_ = samples; }
-                for (auto& sample : trace.data_) { sample += 0.0; }
-            } else if (st == StorageType::Voltage) {
-                // Set the label for the plot
-                traces.emplace_back(i.deviceLabel.value());
-                traces.back().fileIndex = i.fIndex;
-                traces.back().type_     = 'V';
-                traces.back().data_.reserve(rows.size());
-                // Push the FIR filtered values for each value on the time axis
-                for (const auto& [j, shift] : rows) { // j: Index of window center
-                    // FIR filter voltage
-                    double accumulator = 0.;
-                    for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
-                        int64_t jk = j + halffirsize - k;   // jk: Index used for the data
-                        // Sample only valid indices
-                        if (jk < 0) {
-                            jk = 0;
-                        } else if (static_cast<size_t>(jk) >= xsize) {
-                            jk = xsize - 1;
-                        }
-                        // Calculate individual voltage sample
-                        double value;
-                        // Shorthand values
-                        auto   valin1 = i1 != -1 ? x.at(i1).value().at(jk - shift) : 0;
-                        auto   valin2 = i2 != -1 ? x.at(i2).value().at(jk - shift) : 0;
-                        // If the analysis method was voltage
-                        if (iObj.argAnal == AnalysisType::Voltage) {
-                            value = valin1 - valin2;
-                            // Else calculate the voltage from the phase value
-                        } else {
-                            if (detail::is_solved_voltage(i)) {
-                                value = x.at(vi).value().at(jk - shift);
-                            } else {
-                                const double valin1n1 = phase_at(i1, jk - 1, shift), valin1n2 = phase_at(i1, jk - 2, shift);
-                                const double valin2n1 = phase_at(i2, jk - 1, shift), valin2n2 = phase_at(i2, jk - 2, shift);
-                                value = ((3.0 * Constants::SIGMA) / (2.0 * iObj.transSim.tstep()))
-                                        * ((valin1 - valin2) - (4.0 / 3.0) * (valin1n1 - valin2n1)
-                                           + (1.0 / 3.0) * (valin1n2 - valin2n2));
-                            }
-                        }
-                        accumulator += firwindow.at(k) * value;
-                    }
-                    traces.back().data_.emplace_back(accumulator);
-                }
-            } else if (st == StorageType::Phase) {
-                // Set the label for the plot
-                traces.emplace_back(i.deviceLabel.value());
-                traces.back().fileIndex = i.fIndex;
-                traces.back().type_     = 'P';
-                traces.back().data_.reserve(rows.size());
-                // If the analysis type is phase
-                if (iObj.argAnal == AnalysisType::Phase) {
-                    // Push the FIR filtered values for each value on the time axis
-                    for (const auto& [j, shift] : rows) { // j: Index of window center
-                        // FIR filter phase
-                        double accumulator = 0.;
-                        for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
-                            int64_t jk = j + halffirsize - k;   // jk: Index used for the data
-                            // Sample only valid indices
-                            if (jk < 0) {
-                                jk = 0;
-                            } else if (static_cast<size_t>(jk) >= xsize) {
-                                jk = xsize - 1;
-                            }
-                            // Calculate individual phase sample
-                            auto valin1  = i1 != -1 ? x.at(i1).value().at(jk - shift) : 0;
-                            auto valin2  = i2 != -1 ? x.at(i2).value().at(jk - shift) : 0;
-                            auto value   = valin1 - valin2;
-                            accumulator += firwindow.at(k) * value;
-                        }
-                        traces.back().data_.emplace_back(accumulator);
-                    }
-                    // Else if the analysis type was voltage
-                } else {
-                    if (i.deviceLabel.value().at(3) == 'B' && vi != -1) {
-                        // Push the FIR filtered values for each value on the time axis
-                        for (const auto& [j, shift] : rows) { // j: Index of window center
-                            // FIR filter phase
-                            double accumulator = 0.;
-                            for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
-                                int64_t jk = j + halffirsize - k;   // jk: Index used for the data
-                                // Sample only valid indices
-                                if (jk < 0) {
-                                    jk = 0;
-                                } else if (static_cast<size_t>(jk) >= xsize) {
-                                    jk = xsize - 1;
-                                }
-                                // Get individual phase sample
-                                auto value   = x.at(vi).value().at(jk - shift);
-                                accumulator += firwindow.at(k) * value;
-                            }
-                            traces.back().data_.emplace_back(accumulator);
-                        }
-                    } else {
-                        // Calculate the phase for all points in time.
-                        // This is required for proper integration in case of voltage analysis.
-                        // It takes extra memory and time, so do it only if necessary.
-                        std::vector<double> vectphase;
-                        vectphase.reserve(xsize);
-                        double phaseN1 = phase_at(i1, -1, 0) - phase_at(i2, -1, 0);
-                        double phaseN2 = phase_at(i1, -2, 0) - phase_at(i2, -2, 0);
-                        for (size_t j = 0; j < xsize; j++) {
-                            auto valin1 = i1 != -1 ? x.at(i1).value().at(j) : 0;
-                            auto valin2 = i2 != -1 ? x.at(i2).value().at(j) : 0;
-                            auto value  = ((2.0 * iObj.transSim.tstep()) / (3.0 * Constants::SIGMA)) * (valin1 - valin2)
-                                          + (4.0 / 3.0) * (phaseN1) - (1.0 / 3.0) * (phaseN2);
-                            phaseN2 = phaseN1;
-                            phaseN1 = value;
-                            vectphase.emplace_back(value);
-                        }
-                        // Push the FIR filtered values for each value on the time axis
-                        for (const auto& [j, shift] : rows) { // j: Index of window center
-                            // FIR filter phase
-                            double accumulator = 0.;
-                            for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
-                                int64_t jk = j + halffirsize - k;   // jk: Index used for the data
-                                // Sample only valid indices
-                                if (jk < 0) {
-                                    jk = 0;
-                                } else if (static_cast<size_t>(jk) >= xsize) {
-                                    jk = xsize - 1;
-                                }
-                                // Get individual phase sample
-                                auto value   = vectphase.at(jk);
-                                accumulator += firwindow.at(k) * value;
-                            }
-                            traces.back().data_.emplace_back(accumulator);
-                        }
-                    }
-                }
-            } else if (st == StorageType::Current) {
-                traces.emplace_back(i.deviceLabel.value());
-                traces.back().fileIndex = i.fIndex;
-                traces.back().type_     = 'I';
-                traces.back().data_.reserve(rows.size());
-                // Push the FIR filtered values for each value on the time axis
-                for (const auto& [j, shift] : rows) { // j: Index of window center
-                    // FIR filter current
-                    double accumulator = 0.;
-                    for (int64_t k = 0; k < firsize; k++) { // k: Index used for the window
-                        int64_t jk = j + halffirsize - k;   // jk: Index used for the data
-                        // Sample only valid indices
-                        // Also apply index clipping to sourcegen in order to filter everything the same.
-                        if (jk < 0) {
-                            jk = 0;
-                        } else if (static_cast<size_t>(jk) >= xsize) {
-                            jk = xsize - 1;
-                        }
-                        // Get individual current sample
-                        double value;
-                        if (!i.sourceIndex) {
-                            value = x.at(i1).value().at(jk - shift);
-                        } else {
-                            value = sObj.results.sourceCurrents.at(i.sourceIndex.value()).value().at(jk - shift);
-                        }
-                        accumulator += firwindow.at(k) * value;
-                    }
-                    traces.back().data_.emplace_back(accumulator);
-                }
-            }
-            if (request.second) {
-                auto& first = traces.at(traces.size() - 2).data_;
-                const auto& second = traces.back().data_;
-                for (size_t sample = 0; sample < first.size(); ++sample) { first.at(sample) -= second.at(sample); }
-                traces.pop_back();
-            }
-            if (releaseHistory) {
-                visit_indices(i, [&](int64_t index) {
-                    auto& count = usage[static_cast<size_t>(index)];
-                    if (count > 0 && --count == 0) { x[static_cast<size_t>(index)].reset(); }
-                });
-                if (i.sourceIndex) {
-                    auto& count = sourceUsage[static_cast<size_t>(*i.sourceIndex)];
-                    if (count > 0 && --count == 0) {
-                        sObj.results.sourceCurrents[static_cast<size_t>(*i.sourceIndex)].reset();
-                    }
-                }
-            }
-            ++cc;
-        }
-        if (!iObj.argMin) {
-            bar.complete();
-            std::cout << "\n";
-        }
-    } else {
-        std::vector<size_t> usage;
-        if (releaseHistory) {
-            usage.assign(x.size(), 0);
-            for (const auto& node : mObj.nm) { ++usage[static_cast<size_t>(node.second)]; }
-            for (size_t index = 0; index < x.size(); ++index) {
-                if (x[index] && usage[index] == 0) { x[index].reset(); }
-            }
-        }
-        ProgressBar bar;
-        if (!iObj.argMin) {
-            bar.set_bar_width(30);
-            bar.fill_bar_progress_with("O");
-            bar.fill_bar_remainder_with(" ");
-            bar.set_status_text("Formatting Output");
-            bar.set_total((float) mObj.nm.size());
-            bar.create_thread();
-        }
-        int64_t cc = 0;
-        for (const auto& i : mObj.nm) {
-            if (!iObj.argMin) { bar.update(static_cast<float>(cc)); }
-            if (iObj.argAnal == AnalysisType::Voltage) {
-                traces.emplace_back("V(" + i.first + ")");
-                traces.back().type_ = 'V';
-            } else {
-                traces.emplace_back("P(" + i.first + ")");
-                traces.back().type_ = 'P';
-            }
-            // FIR filter, then push into trace
-            auto xsize = x.at(i.second).value().size();
-            for (const auto& [j, shift] : rows) {
-                double accumulator = 0.;
-                for (int64_t k = 0; k < firsize; k++) {
-                    int64_t jk = j + halffirsize - k;
-                    // Sample only valid indices
-                    if (jk < 0) {
-                        jk = 0;
-                    } else if (static_cast<size_t>(jk) >= xsize) {
-                        jk = xsize - 1;
-                    }
-                    accumulator += firwindow.at(k) * x.at(i.second).value().at(jk - shift);
-                }
-                traces.back().data_.emplace_back(accumulator);
-            }
-            if (releaseHistory) {
-                auto& count = usage[static_cast<size_t>(i.second)];
-                if (count > 0 && --count == 0) { x[static_cast<size_t>(i.second)].reset(); }
-            }
-            ++cc;
-        }
-        if (!iObj.argMin) {
-            bar.update(100);
-            bar.complete();
-            std::cout << "\n";
-        }
-    }
-    // Finite solved unknowns can overflow during conversion, filtering or subtraction.
-    // Reject the complete result before any destination is opened or truncated.
-    for (const auto& trace : traces) {
-        for (size_t sample = 0; sample < trace.data_.size(); ++sample) {
-            if (!std::isfinite(trace.data_.at(sample))) {
-                fail::with("Output", "Non-finite output sample: " + trace.name_ + " at output sample " + std::to_string(sample));
-            }
-        }
-    }
-}
-
-void Output::format_csv_or_dat(const std::string& filename, const char& delimiter, bool argmin, int64_t fIndex) const {
-    std::vector<int64_t> tIndices = {0};
-    for (auto i = 1; i < traces.size(); ++i) {
-        if (traces.at(i).fileIndex == fIndex || fIndex == -1) { tIndices.emplace_back(i); }
-    }
+void Output::format_csv_or_dat(const Columns& columns, const std::string& filename, char delimiter, bool argmin) {
     std::ofstream outfile(FileNames::path(filename));
-    outfile << std::setprecision(15);
-    if (outfile.is_open()) {
-        for (auto i = 0; i < tIndices.size() - 1; ++i) { outfile << traces.at(tIndices.at(i)).name_ << delimiter; }
-        outfile << traces.at(tIndices.at(tIndices.size() - 1)).name_ << "\n";
-        ProgressBar bar;
-        if (!argmin) {
-            bar.set_bar_width(30);
-            bar.fill_bar_progress_with("O");
-            bar.fill_bar_remainder_with(" ");
-            bar.set_status_text("Writing Output");
-            bar.set_total((float) traces.at(0).data_.size());
-            bar.create_thread();
-        }
-        if (FastText::suits(outfile)) {
-            FastText text(outfile);
-            for (size_t row = 0; row < traces.at(0).data_.size(); ++row) {
-                if (!argmin) { bar.update(static_cast<float>(row)); }
-                for (size_t col = 0; col < tIndices.size(); ++col) {
-                    text.scientific(traces.at(tIndices[col]).data_.at(row));
-                    text.end_field(col + 1 == tIndices.size() ? '\n' : delimiter);
-                }
-            }
-            text.flush();
-        } else {
-            for (auto j = 0; j < traces.at(0).data_.size(); ++j) {
-                if (!argmin) { bar.update(static_cast<float>(j)); }
-                for (auto i = 0; i < tIndices.size() - 1; ++i) {
-                    outfile << std::scientific << std::setprecision(6) << traces.at(tIndices.at(i)).data_.at(j)
-                            << delimiter;
-                }
-                outfile << std::scientific << std::setprecision(6)
-                        << traces.at(tIndices.at(tIndices.size() - 1)).data_.at(j) << "\n";
-            }
-        }
-        outfile.close();
-        if (!outfile) { fail::write(filename); }
-        if (!argmin) {
-            bar.complete();
-            std::cout << "\n\n";
-        }
-    } else {
-        fail::open(filename);
+    if (!outfile.is_open()) { fail::open(filename); }
+    const auto end_of = [&](size_t k) { return k + 1 == columns.size() ? '\n' : delimiter; };
+    const auto rows   = columns.front()->data_.size();
+    ProgressBar bar(!argmin, "Writing Output", rows);
+    FastText    text(outfile);
+    for (size_t k = 0; k < columns.size(); ++k) {
+        text.add(columns[k]->name_);
+        text.end_field(end_of(k));
     }
+    for (size_t row = 0; row < rows; ++row) {
+        bar.update(static_cast<double>(row));
+        for (size_t k = 0; k < columns.size(); ++k) {
+            text.scientific(columns[k]->data_[row]);
+            text.end_field(end_of(k));
+        }
+    }
+    text.flush();
+    outfile.close();
+    if (!outfile) { fail::write(filename); }
+    bar.complete("\n\n");
 }
 
-// Writes the output to a standard spice raw file
-void Output::format_raw(const std::string& filename, bool argmin, int64_t fIndex) const {
-    std::vector<int64_t> tIndices = {0};
-    for (auto i = 1; i < traces.size(); ++i) {
-        if (traces.at(i).fileIndex == fIndex || fIndex == -1) { tIndices.emplace_back(i); }
-    }
-    // Variable to store the total number of points to be saved
-    int64_t       loopsize = 0;
-    // Opens an output stream with provided file name
+namespace {
+std::string raw_variable(const Trace& trace) {
+    std::string name = trace.name_;
+    name.erase(std::remove(name.begin(), name.end(), '"'), name.end());
+    if (trace.type_ == 'V') { return name + " Voltage"; }
+    if (trace.type_ == 'P') { return name + " Phase"; }
+    std::replace(name.begin(), name.end(), '|', '.');
+    return name.substr(2, name.size() - 3) + "#branch Current";
+}
+std::string date() {
+    static std::mutex                 guard; // localtime() and asctime() share their storage
+    const std::lock_guard<std::mutex> lock(guard);
+    const std::time_t                 now = std::time(nullptr);
+    return std::asctime(std::localtime(&now));
+}
+} // namespace
+
+void Output::format_raw(const Columns& columns, const std::string& filename, bool argmin) {
     std::ofstream outfile(FileNames::path(filename));
-    // Set the output presicion
-    outfile << std::setprecision(6);
-    // Ensure that the file could be opened
-    if (outfile.is_open()) {
-        // If the traces are not empty
-        if (!traces.empty()) {
-            // Write the rawfile preamble
-            outfile << "Title: " << std::quoted(FileNames::text(FileNames::path(filename).stem())) << "\n";
-            {
-                // Both functions keep their result in one place for all threads.
-                static std::mutex guard;
-                const std::lock_guard<std::mutex> lock(guard);
-                std::time_t result = std::time(nullptr);
-                outfile << "Date: " << std::asctime(std::localtime(&result));
-            }
-            outfile << "Plotname: Transient Analysis\n";
-            outfile << "Flags: real\n";
-            outfile << "No. Variables: " << tIndices.size() << "\n";
-            loopsize = traces.at(0).data_.size();
-            outfile << "No. Points: " << loopsize << "\n";
-            outfile << "Command: Josaic v" << VERSION << "\n";
-            outfile << "Variables:\n";
-            outfile << " 0 time Seconds\n";
-            // Determine the variable name and type in a format acceptable for raw
-            for (auto i = 1; i < tIndices.size(); ++i) {
-                // Make a copy of the name so we can alter it
-                std::string name = traces.at(tIndices.at(i)).name_;
-                // Erase all the double quote characters
-                name.erase(std::remove(name.begin(), name.end(), '\"'), name.end());
-                // If this is a voltage variable
-                if (traces.at(tIndices.at(i)).type_ == 'V') {
-                    outfile << " " << i << " " << name << " Voltage\n";
-                    // If this is a phase variable
-                } else if (traces.at(tIndices.at(i)).type_ == 'P') {
-                    outfile << " " << i << " " << name << " Phase\n";
-                    // If this is a current variable
-                } else if (traces.at(tIndices.at(i)).type_ == 'I') {
-                    std::replace(name.begin(), name.end(), '|', '.');
-                    name = name.substr(2);
-                    name = name.substr(0, name.size() - 1);
-                    // Append '#branch' since currents always flow in branches
-                    outfile << " " << i << " " << name << "#branch Current\n";
-                }
-            }
-            // Start filling the values
-            outfile << "Values:\n";
-            int64_t     pointSizeSpacing = std::to_string(loopsize).length() + 1;
-            ProgressBar bar;
-            if (!argmin) {
-                bar.set_bar_width(30);
-                bar.fill_bar_progress_with("O");
-                bar.fill_bar_remainder_with(" ");
-                bar.set_status_text("Writing Output");
-                bar.set_total((float) loopsize);
-                bar.create_thread();
-            }
-            if (FastText::suits(outfile)) {
-                FastText text(outfile);
-                for (int64_t i = 0; i < loopsize; ++i) {
-                    if (!argmin) { bar.update(static_cast<float>(i)); }
-                    const std::string point = std::to_string(i);
-                    text.add(point);
-                    for (size_t j = 0; j < tIndices.size(); ++j) {
-                        text.spaces(static_cast<size_t>(pointSizeSpacing) - (j ? 0 : point.size()));
-                        text.general(traces.at(tIndices[j]).data_.at(i));
-                        text.end_field('\n');
-                    }
-                }
-                text.flush();
-            } else {
-                for (int64_t i = 0; i < loopsize; ++i) {
-                    if (!argmin) { bar.update(static_cast<float>(i)); }
-                    // Point and time value
-                    outfile << std::left << std::setw(pointSizeSpacing) << i << traces.at(0).data_.at(i) << "\n";
-                    // Fill in rest of variable values
-                    for (auto j = 1; j < tIndices.size(); ++j) {
-                        outfile << std::left << std::setw(pointSizeSpacing) << "" << traces.at(tIndices.at(j)).data_.at(i)
-                                << "\n";
-                    }
-                }
-            }
-            if (!argmin) {
-                bar.complete();
-                std::cout << "\n\n";
-            }
-            // If the traces were empty (aka nothing to plot)
-        } else if (traces.empty()) {
-            // Complain about it
-            warn::with("Output", "Nothing specified to output.\nCannot create empty RAW file.");
+    if (!outfile.is_open()) { fail::open(filename); }
+    const auto rows = columns.front()->data_.size();
+    outfile << "Title: " << std::quoted(FileNames::text(FileNames::path(filename).stem())) << "\nDate: " << date()
+            << "Plotname: Transient Analysis\nFlags: real\nNo. Variables: " << columns.size() << "\nNo. Points: " << rows
+            << "\nCommand: Josaic v" << VERSION << "\nVariables:\n 0 time Seconds\n";
+    for (size_t i = 1; i < columns.size(); ++i) { outfile << " " << i << " " << raw_variable(*columns[i]) << "\n"; }
+    outfile << "Values:\n";
+    const size_t width = std::to_string(rows).size() + 1;
+    ProgressBar  bar(!argmin, "Writing Output", rows);
+    FastText     text(outfile);
+    for (size_t row = 0; row < rows; ++row) {
+        bar.update(static_cast<double>(row));
+        const std::string point = std::to_string(row);
+        text.add(point);
+        text.spaces(width - point.size());
+        for (size_t k = 0; k < columns.size(); ++k) {
+            if (k) { text.spaces(width); }
+            text.general(columns[k]->data_[row]);
+            text.end_field('\n');
         }
-        outfile.close();
-        if (!outfile) { fail::write(filename); }
-        // If the file could not be opened for writing
-    } else {
-        // Complain about it
-        fail::open(filename);
     }
+    text.flush();
+    outfile.close();
+    if (!outfile) { fail::write(filename); }
+    bar.complete("\n\n");
 }
 
-void Output::format_cout(const bool& argMin) {
-    if (!argMin) {
-        for (auto i = 0; i < traces.size() - 1; ++i) { std::cout << traces.at(i).name_ << " "; }
-        std::cout << traces.at(traces.size() - 1).name_ << "\n";
-        const auto special = std::ios::left | std::ios::internal | std::ios::showpos | std::ios::uppercase;
-        if (FastText::suits(std::cout) && !(std::cout.flags() & special) && std::cout.fill() == ' ') {
-            FastText text(std::cout);
-            for (size_t j = 0; j < traces.at(0).data_.size(); ++j) {
-                for (size_t i = 0; i < traces.size(); ++i) {
-                    text.scientific(traces[i].data_.at(j), 15);
-                    text.end_field(i + 1 == traces.size() ? '\n' : ' ');
-                }
-            }
-            text.flush();
-        } else {
-            for (auto j = 0; j < traces.at(0).data_.size(); ++j) {
-                for (auto i = 0; i < traces.size() - 1; ++i) {
-                    std::cout << std::setw(15) << std::scientific << std::setprecision(6) << traces.at(i).data_.at(j)
-                              << " ";
-                }
-                std::cout << std::setw(15) << std::scientific << std::setprecision(6)
-                          << traces.at(traces.size() - 1).data_.at(j) << "\n";
-            }
-        }
-        std::cout.flush();
-        if (!std::cout) { fail::write("standard output"); }
+void Output::format_cout() const {
+    FastText text(std::cout);
+    for (size_t k = 0; k < traces.size(); ++k) {
+        text.add(traces[k].name_);
+        text.end_field(k + 1 == traces.size() ? '\n' : ' ');
     }
+    for (size_t row = 0; row < traces.front().data_.size(); ++row) {
+        for (size_t k = 0; k < traces.size(); ++k) {
+            const size_t begin = text.size();
+            text.scientific(traces[k].data_[row]);
+            text.pad(begin, 15);
+            text.end_field(k + 1 == traces.size() ? '\n' : ' ');
+        }
+    }
+    text.flush();
+    std::cout.flush();
+    if (!std::cout) { fail::write("standard output"); }
 }
+
+} // namespace josaic::engine

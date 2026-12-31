@@ -4,7 +4,7 @@
 #include "Netlist.hpp"
 
 #include "AnalysisType.hpp"
-#include "Components.hpp"
+#include "Devices.hpp"
 #include "Errors.hpp"
 #include "Misc.hpp"
 
@@ -336,26 +336,19 @@ void Netlist::release_retry_data() {
     s_map().swap(nodeAliases);
 }
 
-void Netlist::sanity_check(const Components& components) {
+void Netlist::sanity_check() {
     if (!sanityCheck) { return; }
-
-    // Update node counts in main design
-    for (auto device : components.devices) {
-        // If device belongs to a subcircuit
-        if (std::visit([](const auto device) { return device.netlistInfo.label_.find("|") != std::string::npos; },
-                       device)) {
-            continue;
+    // Only consider nodes in maindesign (top)
+    const auto count_nodes = [&](const std::string& types) {
+        for (const auto& [tokens, scope] : expNetlist) {
+            const auto& label = tokens.front();
+            if (types.find(label.front()) == std::string::npos || label.find('|') != std::string::npos) { continue; }
+            const size_t nodes = label.front() == 'T' ? 4 : 2;
+            for (size_t k = 1; k <= nodes; ++k) { increment_maindesign_node_count(tokens[k]); }
         }
-        // Only consider nodes in maindesign (top)
-        auto nodes = std::visit([](const auto device) { return device.nodes; }, device);
-        for (auto node : nodes) { increment_maindesign_node_count(node); }
-    }
-    for (auto source : components.currentsources) {
-        // If device belongs to a subcircuit
-        if (source.netlistInfo.label_.find("|") != std::string::npos) { continue; }
-        // Only consider nodes in maindesign (top)
-        for (auto node : source.nodes) { increment_maindesign_node_count(node); }
-    }
+    };
+    count_nodes("RLCBVPT");
+    count_nodes("I");
 
     std::cout << "\nSanity check results:" << std::endl;
     sanity_check_maindesign();

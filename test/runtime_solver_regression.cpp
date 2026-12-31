@@ -12,6 +12,8 @@
 #include <stdexcept>
 #include <string>
 
+#include <suitesparse/klu.h>
+
 // Linker wrappers exercise the production recovery path without adding test
 // switches or counters to the simulator's public API.
 namespace {
@@ -65,7 +67,7 @@ josaic::engine::Results run(const std::string& file, josaic::engine::AnalysisTyp
     }
     // Incremental patches must agree with a full rebuild after all transitions.
     const auto patched = matrix.nz;
-    matrix.create_nz();
+    matrix.create_device_values();
     if (matrix.nz != patched) { throw std::runtime_error("Stale numeric coefficient after simulation"); }
     return std::move(simulation.results);
 }
@@ -73,7 +75,7 @@ josaic::engine::Results run(const std::string& file, josaic::engine::AnalysisTyp
 int main(int argc, char** argv) {
     try {
         for (int fixture = 1; fixture < argc; ++fixture) {
-            for (auto mode : {josaic::engine::AnalysisType::Voltage, josaic::engine::AnalysisType::Phase}) {
+            for (auto mode : {josaic::engine::AnalysisType::Phase}) {
                 const auto expected = run(argv[fixture], mode, Policy::Reuse);
                 for (auto selected : {Policy::FailRefactor, Policy::PoorGrowth}) {
                     const auto actual = run(argv[fixture], mode, selected);

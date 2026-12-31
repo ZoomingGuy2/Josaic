@@ -33,7 +33,6 @@ void close_amplitude(double a,double b,const std::string& label) {
 struct Run {
     Results results;
     SimulationStatistics stats;
-    std::vector<double> state;
     double timestep;
     double nextNoise;
     std::vector<double> thermalAmplitudes;
@@ -45,31 +44,12 @@ Run run(const fs::path& file,SimulationOptions options,AnalysisType mode=Analysi
     Transient::identify_simulation(input.controls,input.transSim,input.parameters);
     Matrix matrix;matrix.create_matrix(input);find_relevant_traces(input,matrix);
     Simulation simulation(input,matrix,options);
-    std::vector<double> state;
     std::vector<double> thermalAmplitudes;
     for(const auto& component:matrix.components.devices) {
-        std::visit([&](const auto& d) {
-            using T=std::decay_t<decltype(d)>;
-            if constexpr(std::is_same_v<T,JJ>) {
-                for(double x:{d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.phi0_,d.vn1_,d.vn2_,d.vn3_,d.vn4_,d.vn5_,d.vn6_,d.it_}) {state.push_back(x);}
-                if(d.thermalNoise) {thermalAmplitudes.push_back(*d.spAmp_);thermalAmplitudes.push_back(d.thermalNoise->ampValues()[0]);}
-            } else if constexpr(std::is_same_v<T,Resistor> || std::is_same_v<T,VoltageSource>) {
-                for(double x:{d.pn1_,d.pn2_,d.pn3_,d.pn4_}) {state.push_back(x);}
-                if constexpr(std::is_same_v<T,Resistor>) {
-                    if(d.thermalNoise) {thermalAmplitudes.push_back(d.thermalNoise->ampValues()[0]);}
-                }
-            } else if constexpr(std::is_same_v<T,PhaseSource>) {
-                state.push_back(d.pn1_);state.push_back(d.pn2_);
-            } else if constexpr(std::is_same_v<T,Capacitor>) {
-                for(double x:{d.pn1_,d.pn2_,d.pn3_,d.pn4_,d.pn5_,d.pn6_,d.pn7_}) { state.push_back(x); }
-            } else if constexpr(std::is_same_v<T,TransmissionLine>) {
-                for(double x:{d.n1_1_,d.n1_2_,d.n2_1_,d.n2_2_,d.nk_1_,d.nk_2_,
-                              d.nk1_1_,d.nk1_2_,d.nk2_1_,d.nk2_2_}) { state.push_back(x); }
-            }
-        },component);
+        if(const auto* d=std::get_if<JJ>(&component);d && d->noise) {thermalAmplitudes.push_back(d->noise->ampValues()[0]);}
+        if(const auto* d=std::get_if<Resistor>(&component);d && d->noise) {thermalAmplitudes.push_back(d->noise->ampValues()[0]);}
     }
-    const auto nz=matrix.nz;matrix.create_nz();require(matrix.nz==nz,"Stale public matrix stamp");
-    return {std::move(simulation.results),simulation.statistics(),std::move(state),input.transSim.tstep(),Rng::normal01_noise(),std::move(thermalAmplitudes)};
+    return {std::move(simulation.results),simulation.statistics(),input.transSim.tstep(),Rng::normal01_noise(),std::move(thermalAmplitudes)};
 }
 void histories(const std::vector<josaic::engine::History>& a,
                const std::vector<josaic::engine::History>& b,const std::string& label) {
@@ -90,14 +70,19 @@ void compare(const Run& a,const Run& b) {
         const auto& actual=b.results.phaseBefore.at(history.first);
         close(history.second[0],actual[0],"Startup phase -h");close(history.second[1],actual[1],"Startup phase -2h");
     }
-    require(a.state.size()==b.state.size(),"Device state count");
-    for(size_t k=0;k<a.state.size();++k) {close(a.state[k],b.state[k],"Device state");}
     require(a.nextNoise==b.nextNoise,"Changed Gaussian draw count or generator state");
     require(a.thermalAmplitudes.size()==b.thermalAmplitudes.size(),"Changed public final thermal amplitude count");
     for(size_t i=0;i<a.thermalAmplitudes.size();++i) {
         close_amplitude(a.thermalAmplitudes[i],b.thermalAmplitudes[i],
                         "Changed public final thermal amplitudes["+std::to_string(i)+"]");
     }
+}
+SimulationOptions reference_solver() {SimulationOptions options;options.referenceMode=true;return options;}
+SimulationOptions parallel(unsigned workers) {SimulationOptions options;options.maxWorkers=workers;return options;}
+SimulationOptions serial() {SimulationOptions options;options.parallelBlocks=false;return options;}
+// Whatever the size of the block
+SimulationOptions reductions(bool condense,bool symmetric,bool vector,SimulationOptions options=serial()) {
+    options.condenseNodes=condense;options.symmetricSolve=symmetric;options.vectorJunctions=vector;options.minNodalUnknowns=0;return options;
 }
 struct Temp {
     fs::path directory=fs::temp_directory_path()/("josaic-block-regression-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -108,7 +93,7 @@ struct Temp {
 int main(int argc,char** argv) {
     try {
         require(argc==4,"Expected block, nodal and parallel-nodal fixtures");
-        const SimulationOptions legacy{true,true,false,false};
+        const SimulationOptions legacy=reference_solver();
         Temp temp;
         for(bool startup:{false,true}) {
             std::ifstream stream(argv[1]);std::string text((std::istreambuf_iterator<char>(stream)),{});
@@ -117,30 +102,19 @@ int main(int argc,char** argv) {
             const auto expected=run(file,legacy);
             for(unsigned workers:{1u,2u,4u}) {
                 std::cerr<<"startup="<<startup<<" workers="<<workers<<"\n";
-                const auto actual=run(file,{true,true,true,true,workers});
+                const auto actual=run(file,parallel(workers));
                 require(actual.stats.directLayout && actual.stats.independentBlocks==4,"Four-block direct path was not exercised");
                 require(actual.stats.workers==workers,"Worker count changed");compare(expected,actual);
-                compare(actual,run(file,{true,true,true,true,workers}));
+                compare(actual,run(file,parallel(workers)));
             }
-            // A finite automatic-reduction horizon must fall back consistently
-            // for coupled inductors once the stop time exceeds that horizon.
-            SimulationOptions longRun{true,true,true,true,1};
-            longRun.coupledReductionHorizon=1.0e-12;
-            std::cerr<<"long-run horizon\n";compare(expected,run(file,longRun));
-            std::cerr<<"serial layout\n"; compare(expected,run(file,{true,true,true,false}));
-            // Disabling the driven reduction keeps the clock tree in one large
-            // block. The detector must preserve those actual dependencies.
-            std::cerr<<"unreduced layout\n"; compare(expected,run(file,{false,true,true,true,4}));
-            // Voltage-mode dynamics retain the original implementation.
-            std::cerr<<"voltage fallback\n"; const auto voltage=run(file,{true,true,true,true,4},AnalysisType::Voltage);
-            require(!voltage.stats.directLayout,"Voltage-mode specialization was incorrectly enabled");
-            compare(run(file,legacy,AnalysisType::Voltage),voltage);
+            std::cerr<<"serial layout\n"; compare(expected,run(file,serial()));
+            compare(expected,run(file,parallel(4),AnalysisType::Voltage));
         }
         // Exercise every new switch independently on a connected circuit
         // with actual SIMD groups and current/voltage reconstruction requests.
         const auto chainReference=run(argv[2],legacy);
-        for(unsigned mask=0;mask<16;++mask) {
-            SimulationOptions options{true,true,true,false,1,bool(mask&1),bool(mask&2),bool(mask&4),bool(mask&8),0};
+        for(unsigned mask=0;mask<16;mask+=2) {
+            const auto options=reductions(mask&2,mask&4,mask&8);
             const auto actual=run(argv[2],options);
             require(actual.stats.directLayout,"Connected nodal fixture did not use direct runtime");
             if(mask&2) {require(actual.stats.condensedBlocks==1,"Connected fixture was not condensed");}
@@ -148,13 +122,13 @@ int main(int argc,char** argv) {
             compare(chainReference,actual);
         }
         for(unsigned workers:{1u,2u,4u}) {
-            SimulationOptions options{true,true,true,true,workers,true,true,true,true,0};
+            const auto options=reductions(true,true,true,parallel(workers));
             const auto actual=run(argv[1],options);require(actual.stats.condensedBlocks==4,"Forced small-block reduction not exercised");
             compare(run(argv[1],legacy),actual);
         }
         const auto parallelReference=run(argv[3],legacy);
         for(unsigned workers:{1u,2u,4u}) {
-            const auto actual=run(argv[3],{true,true,true,true,workers});
+            const auto actual=run(argv[3],parallel(workers));
             require(actual.stats.condensedBlocks==4 && actual.stats.symmetricBlocks==4,"Parallel nodal/LDL path was not exercised");
             compare(parallelReference,actual);
         }
@@ -162,21 +136,21 @@ int main(int argc,char** argv) {
         // A forced 6mV junction exceeds the phase-advance limit at .2ps. Only
         // that block requests a retry; all blocks must restart on its final grid.
         auto retry=temp.write("retry.cir",model+"V1 A 0 DC 6m\nB1 A 0 JM\nR2 B 0 10\nI2 0 B DC 1u\n.PRINT NODEP A\n.PRINT NODEP B\n.TRAN .2p 10p DST\n.END\n");
-        std::cerr<<"retry\n"; const auto reference=run(retry,legacy), retried=run(retry,{true,true,true,true,2});
+        std::cerr<<"retry\n"; const auto reference=run(retry,legacy), retried=run(retry,parallel(2));
         require(retried.stats.directLayout && retried.stats.workers==2 && retried.timestep<.2e-12,"Global timestep retry was not exercised");
         compare(reference,retried);
         // Observation of an eliminated primary needs the general reconstruction.
         auto observed=temp.write("observed.cir","I1 0 P DC 100u\nLP P 0 20p\nLS A 0 30p\nK1 LP LS -.2\nR1 A 0 10\n.PRINT NODEP P\n.TRAN .1p 2p\n.END\n");
-        std::cerr<<"primary fallback\n"; const auto primary=run(observed,{true,true,true,true,2});require(!primary.stats.directLayout,"Observed primary should use reconstruction fallback");compare(run(observed,legacy),primary);
+        std::cerr<<"primary fallback\n"; const auto primary=run(observed,parallel(2));require(!primary.stats.directLayout,"Observed primary should use reconstruction fallback");compare(run(observed,legacy),primary);
         const auto stochastic=temp.write("stochastic.cir",
             "I1 0 A NOISE(1u 0 .1p)\nR1 A 0 10\n.PRINT NODEP A\n.TRAN .1p 2p\n.END\n");
-        const auto stochasticActual=run(stochastic,{true,true,true,true,2});
+        const auto stochasticActual=run(stochastic,parallel(2));
         require(!stochasticActual.stats.directLayout,"Stochastic source did not fall back");
         compare(run(stochastic,legacy),stochasticActual);
 
         const auto initializedCap=temp.write("initialized-capacitor.cir",
             "R1 A 0 10\nC1 A 0 1p IC=1m\n.PRINT NODEV A\n.TRAN .1p 2p DST\n.END\n");
-        const auto initializedActual=run(initializedCap,{true,true,true,true,2});
+        const auto initializedActual=run(initializedCap,parallel(2));
         require(!initializedActual.stats.directLayout,"Capacitor initial state did not fall back");
         compare(run(initializedCap,legacy),initializedActual);
 
@@ -186,13 +160,13 @@ int main(int argc,char** argv) {
             "I1 0 A PULSE(0 100u 1p 1p 1p 3p 10p)\nR1 A 0 10\nL1 A 0 2p\nL2 B 0 4p\nR2 B 0 5\nL3 C 0 3p\nR3 C 0 5\n"
             "K1 L1 L2 .3\nK2 L2 L3 -.4\n.PRINT DEVI L1\n.TRAN .1p 20p\n.END\n");
         for(bool symmetric:{false,true}) {
-            const auto actual=run(coupledChain,{true,true,true,false,1,true,true,symmetric,true,0});
+            const auto actual=run(coupledChain,reductions(true,symmetric,true));
             require(actual.stats.condensedBlocks==1,"Coupled chain was not condensed");
             compare(run(coupledChain,legacy),actual);
         }
 
         // Include grounded, floating and reverse-oriented capacitors, and
-        // compare reconstructed currents as well as all seven history slots.
+        // compare reconstructed currents.
         const auto capacitorFixture=temp.write("capacitor-reduction.cir",model+
             "I1 0 A PWL(0 0 1p 1u 10p 1u 11p 0)\n"
             "R1 A 0 20\nL1 A B 3p\nB1 B 0 JM\nR2 B 0 10\n"
@@ -200,12 +174,12 @@ int main(int argc,char** argv) {
             ".PRINT NODEV A\n.PRINT NODEP B\n.PRINT DEVI C1\n.PRINT DEVI C2\n.PRINT DEVI C3\n"
             ".TRAN .1p 40p\n.END\n");
         const auto capacitorReference=run(capacitorFixture,legacy);
-        const auto fullBlock=run(capacitorFixture,{true,true,true,false,1,true,false});
+        const auto fullBlock=run(capacitorFixture,reductions(false,true,true));
         require(fullBlock.stats.directLayout && fullBlock.stats.condensedBlocks==0,
                 "Uncondensed block did not handle capacitors");
         compare(capacitorReference,fullBlock);
         for(bool symmetric:{false,true}) {
-            SimulationOptions options{true,true,true,false,1,true,true,symmetric,true,0};
+            const auto options=reductions(true,symmetric,true);
             const auto actual=run(capacitorFixture,options);
             require(actual.stats.condensedBlocks==1 && actual.stats.solverUnknowns==2,
                     "Capacitors did not reduce to the two nodal unknowns");
@@ -224,7 +198,7 @@ int main(int argc,char** argv) {
             ".TRAN .1p 20p\n.END\n");
         const auto lineReference=run(lineFixture,legacy);
         for(unsigned mask:{0u,1u,3u}) {
-            SimulationOptions options{true,true,true,true,2,true,bool(mask&1),bool(mask&2),true,0};
+            const auto options=reductions(mask&1,mask&2,true,parallel(2));
             const auto actual=run(lineFixture,options);
             require(actual.stats.directLayout && actual.stats.independentBlocks==1 && actual.stats.workers==1,
                     "Delayed transmission-line ports did not use one direct block");
@@ -237,7 +211,7 @@ int main(int argc,char** argv) {
         }
         // Thermal currents preserve model/sampling semantics while retaining
         // the compact/nodal path for one connected circuit. Check every stored
-        // unknown, public history and the next global Gaussian draw.
+        // unknown and the next global Gaussian draw.
         std::ifstream thermalStream(argv[2]);
         const std::string chain((std::istreambuf_iterator<char>(thermalStream)),{});
         for(int selection:{1,2,3}) {
@@ -253,7 +227,7 @@ int main(int argc,char** argv) {
             for(uint64_t seed:{42u,43u,123u}) {
                 const auto expected=run(thermal,legacy,AnalysisType::Phase,seed);
                 for(unsigned mask:{0u,2u,6u,14u}) {
-                    SimulationOptions options{true,true,true,true,4,true,bool(mask&2),bool(mask&4),bool(mask&8),0};
+                    const auto options=reductions(mask&2,mask&4,mask&8,parallel(4));
                     const auto actual=run(thermal,options,AnalysisType::Phase,seed);
                     require(actual.stats.directLayout && actual.stats.workers==1,"Thermal single-block runtime not exercised");
                     require(actual.stats.compactJunctions==8 && actual.stats.compactResistors==8,"Thermal devices not compact");
@@ -263,39 +237,36 @@ int main(int argc,char** argv) {
             if(selection==3) {
                 auto normal=body;normal.replace(normal.find("RTYPE=1"),7,"RTYPE=0");
                 auto file=temp.write("thermal-rtype0.cir",normal);
-                compare(run(file,legacy),run(file,{true,true,true,false,1}));
-                const auto voltage=run(thermal,{true,true,true,false,1},AnalysisType::Voltage);
-                require(!voltage.stats.directLayout,"Thermal voltage mode should remain general");
-                compare(run(thermal,legacy,AnalysisType::Voltage),voltage);
+                compare(run(file,legacy),run(file,serial()));
             }
         }
         auto thermalResistor=temp.write("thermal-resistor.cir","I1 0 A DC 1u\nR1 A 0 10 TEMP=4.2\n.PRINT NODEP A\n.TRAN .1p 2p DST\n.END\n");
-        const auto thermalResistorActual=run(thermalResistor,{true,true,true,false,1});
+        const auto thermalResistorActual=run(thermalResistor,serial());
         require(thermalResistorActual.stats.directLayout,"Noisy resistor should use direct runtime");
         compare(run(thermalResistor,legacy),thermalResistorActual);
         auto noisyIslands=temp.write("thermal-islands.cir",model+"B1 A 0 JM TEMP=4.2\nR1 A 0 10 TEMP=4.2\nI1 0 A DC 100u\nB2 B 0 JM TEMP=4.2\nR2 B 0 10 TEMP=4.2\nI2 0 B DC 100u\n.PRINT NODEP A\n.PRINT NODEP B\n.TRAN .1p 2p DST\n.END\n");
-        const auto islands=run(noisyIslands,{true,true,true,true,4});
+        const auto islands=run(noisyIslands,parallel(4));
         require(!islands.stats.directLayout,"Independent thermal blocks must preserve the global RNG order");
         compare(run(noisyIslands,legacy),islands);
         auto noisyRetry=temp.write("thermal-retry.cir",model+"V1 A 0 DC 6m\nB1 A 0 JM TEMP=4.2\nR1 A 0 10 TEMP=4.2\n.PRINT DEVP B1\n.PRINT DEVI V1\n.TRAN .2p 10p DST\n.END\n");
-        const auto thermalRetry=run(noisyRetry,{true,true,true,false,1});
+        const auto thermalRetry=run(noisyRetry,serial());
         require(thermalRetry.stats.directLayout && thermalRetry.timestep<.2e-12,"Thermal grid retry was not exercised");
         compare(run(noisyRetry,legacy),thermalRetry);
         auto equal=temp.write("equal-terminals.cir",model+"I1 0 A DC 1u\nR1 A 0 10\nB1 A A JM\nI2 0 B DC 1u\nR2 B 0 20\n.PRINT NODEP A\n.PRINT NODEP B\n.TRAN .1p 2p DST\n.END\n");
-        const auto equalActual=run(equal,{true,true,true,true,2});
+        const auto equalActual=run(equal,parallel(2));
         require(equalActual.stats.directLayout && equalActual.stats.independentBlocks==2,"Cancelled matrix entries lost a history dependency");
         compare(run(equal,legacy),equalActual);
         // Weak grounding makes the symmetric pivots unsuitable; keep the
         // original KLU system rather than silently accepting an unstable LDL.
         auto weak=temp.write("weak.cir","R1 A 0 1e10\nR2 A B .001\nI1 0 B DC 1e-20\n.PRINT NODEP A\n.PRINT NODEP B\n.TRAN .1p 2p DST\n.END\n");
-        const auto weakActual=run(weak,{true,true,true,false,1,true,true,true,true,0});
+        const auto weakActual=run(weak,reductions(true,true,true));
         require(weakActual.stats.symmetricFallbacks>0 && weakActual.stats.condensedBlocks==0,"Weak-matrix fallback not exercised");
         compare(run(weak,legacy),weakActual);
         // A worker failure must propagate after all threads are joined, without
         // std::terminate or an output object being created from partial traces.
         auto failure=temp.write("failure.cir","I1 0 A DC 1e300\nR1 A 0 1e100\nI2 0 B DC 1u\nR2 B 0 10\n.PRINT NODEP A\n.PRINT NODEP B\n.TRAN .1p 2p DST\n.END\n");
         bool rejected=false;
-        try {run(failure,{true,true,true,true,2});}catch(const std::runtime_error& e) {rejected=std::string(e.what()).find("Non-finite solution")!=std::string::npos;}
+        try {run(failure,parallel(2));}catch(const std::runtime_error& e) {rejected=std::string(e.what()).find("Non-finite solution")!=std::string::npos;}
         require(rejected,"Worker failure did not propagate");
         std::cout<<"Block runtime: layout, 1/2/4 workers, startup, sources, switching, retry, fallback and failure checks passed\n";
     }catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}

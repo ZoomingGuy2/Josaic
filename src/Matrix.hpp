@@ -3,68 +3,56 @@
 #ifndef JOSAIC_MATRIX_HPP
 #define JOSAIC_MATRIX_HPP
 
-#include "AnalysisType.hpp"
-#include "Components.hpp"
-#include "Errors.hpp"
+#include "Devices.hpp"
+#include "Function.hpp"
 #include "Input.hpp"
 #include "RelevantTrace.hpp"
 #include "Spread.hpp"
 
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace josaic::engine {
 
+// A circuit with its devices and the sparse matrix of its equations.
 class Matrix {
-  private:
-    std::vector<NodeConfig> nodeConfig, nodeConfig2;
-    bool                    needsTR_ = true;
-    bool                    warnedAboutLines_ = false, warnedAboutLosses_ = false, warnedAboutNoise_ = false, warnedAboutWords_ = false;
-    std::vector<size_t>      deviceOffsets_;
-    void validate_inductor_coupling() const;
-    void merge_parallel_capacitors(Input& iObj);
-    void warn_about_rounded_lines(const Input& iObj);
-    void warn_about_short_lossy_lines(const Input& iObj);
-    void warn_about_unused_words(const Input& iObj);
-
   public:
-    AnalysisType                             analysisType = AnalysisType::Phase;
-    std::vector<Function>                    sourcegen;
+    std::vector<Function>                                sourcegen;
+    Components                                           components;
+    Spread                                               spread;
+    std::unordered_map<std::string, int64_t>             nm; // number of each node
+    std::vector<std::vector<std::pair<double, int64_t>>> nc; // Kirchhoff's current law at each node: factors and currents
+    std::unordered_set<std::string>                      lm; // labels in use
+    int64_t                                              branchIndex = 0; // number of unknowns
+    std::vector<double>                                  nz;
+    std::vector<int64_t>                                 ci, rp;
+    std::vector<RelevantTrace>                           relevantTraces;
+    std::vector<int64_t>                                 relevantIndices;
 
-    Components                               components;
-    Spread                                   spread;
-    std::unordered_map<std::string, int64_t> nm;
-    nodeconnections                          nc;
-    std::unordered_set<std::string>          lm;
-    int64_t                                  branchIndex = 0;
-    std::vector<double>                      nz;
-    std::vector<int64_t> ci, rp;
-    std::vector<RelevantTrace> relevantTraces;
-    std::vector<int64_t>       relevantIndices;
-
-    Matrix() {};
     void create_matrix(Input& iObj);
-
-    // Back to an empty matrix, for another timestep. What the user has been told about noise and words still holds.
-    void start_over() {
-        const bool noise = warnedAboutNoise_, words = warnedAboutWords_;
-        *this = Matrix{};
-        warnedAboutNoise_ = noise;
-        warnedAboutWords_ = words;
-    }
-    void setup(Input& iObj);
-    void create_components(Input& iObj);
-    void handle_mutual_inductance(Input& iObj);
-    void reduce_step(Input& iObj);
-    void create_csr();
-    void create_nz();
-    // Drop solver/component storage after a CLI simulation has finished. The
-    // output stage needs only the trace metadata and node map.
+    // Forgets the circuit, to read it again at another timestep. Advice that was given is not repeated.
+    void start_over();
+    // Takes the values of all devices again.
+    void create_device_values();
+    // Gives back the memory of what only the start of a run needs.
+    void release_devices();
     void release_simulation_storage();
-    // Synchronize one coefficient after a device changes its numeric stamp.
     void update_coefficient(size_t device, size_t localIndex, double value);
-    void create_ci();
-    void create_rp();
+
+  private:
+    bool                warnedAboutNoise_ = false, warnedAboutWords_ = false;
+    std::vector<size_t> deviceOffsets_;
+
+    void number_nodes(Input& iObj);
+    void create_csr();
 };
+
+// Adds up capacitors between the same nodes, unless an output asks for one of them.
+void merge_parallel_capacitors(Input& iObj);
+
 } // namespace josaic::engine
+
 #endif // JOSAIC_MATRIX_HPP
