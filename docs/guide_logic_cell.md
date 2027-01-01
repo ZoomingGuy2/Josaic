@@ -47,7 +47,10 @@ value, which makes the table four times smaller.
 josaic -o xor.csv xor.cir
 ```
 
-![Voltages of clock, inputs and output over time, with the bits written above and below](img/guide_xor.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_xor-dark.png">
+  <img class="figure" src="img/guide_xor.png" alt="Voltages of clock, inputs and output over time, with the bits written above and below">
+</picture>
 
 The clock divides the time into periods (grey lines). A pulse at an input within a period is a 1, no pulse is a 0. The answer comes
 after the clock pulse that ends the period: a pulse if exactly one of the inputs had one. The small waves in between are reflections on the lines.

@@ -154,8 +154,8 @@ commands; these dependencies are not needed to build or run JoSIM.
 - `regression::noise_scripts` runs the two [scripts for users](noise_sources.md#how-accurate-is-it),
   `benchmarks/accuracy/noise.py` and `jitter.py`, with little data. It leaves out the second one if NumPy is missing.
 
-The picture on the page [Noise](noise_sources.md) comes from the same scripts. It takes a few minutes and needs
-the environment `build/science` from above:
+The pictures on the page [Noise](noise_sources.md) come from the same scripts. There is one for light
+and one for dark pages. They take a few minutes and need the environment `build/science` from above:
 
 ```bash
 build/science/bin/python -B tools/noise_figure.py build/dev/josaic

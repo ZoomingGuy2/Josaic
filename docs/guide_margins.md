@@ -4,7 +4,10 @@
 Both need many runs of the same circuit with a check of the result. This guide uses the exclusive-or gate and the
 [check of its truth table](guide_logic_cell.md#let-a-script-check-it) from the previous guide.
 
-![Left: range of each parameter in which the gate works. Right: share of working chips against the spread of all parts](img/guide_margins.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_margins-dark.png">
+  <img class="figure" src="img/guide_margins.png" alt="Left: range of each parameter in which the gate works. Right: share of working chips against the spread of all parts">
+</picture>
 
 ## Margins
 

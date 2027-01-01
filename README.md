@@ -114,10 +114,13 @@ at a still smaller step. The 4-bit adder gains the most because its transmission
 step, but not the coarse one. "WRspice check" is how close WRspice comes to the converged result at the
 smallest step we gave it. What is left there is mostly the timestep error of WRspice.
 
-![Clock output of the multiply–accumulate unit: JoSIM at 0.25 ps is 1.4 ps late; Josaic at 0.01 ps and WRspice agree](docs/img/timestep.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/timestep-dark.png">
+  <img src="docs/img/timestep.png" alt="Clock output of the multiply–accumulate unit: JoSIM at 0.25 ps is 1.4 ps late; Josaic at 0.01 ps and WRspice agree">
+</picture>
 
 *The clock pulse at the output of the multiply–accumulate unit, 1.05 ns after it entered. Josaic needed
-less time for the blue curve than JoSIM for the orange one.*
+less time for the red curve than JoSIM for the gold one.*
 
 At the same step, JoSIM and Josaic are off by the same amount. A good start for RSFQ circuits is a step of
 0.05 ps: it kept all pulses in these circuits within 41 fs, and Josaic still ran
@@ -174,7 +177,10 @@ It makes a difference: after 20 unshunted junctions of 100 µA the timing jitter
 Josaic. The lines are exact formulas. For the jitter, where there is none, they come from a short Python solver in this
 repository, written only for this check. It shares no code with Josaic and draws other random numbers:
 
-![Noise of a resistor, of an unshunted junction, voltage of shunted junctions near their critical current, and jitter of SFQ pulses: Josaic agrees with the formulas and with the short Python solver](docs/img/noise.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/noise-dark.png">
+  <img src="docs/img/noise.png" alt="Noise of a resistor, of an unshunted junction, voltage of shunted junctions near their critical current, and jitter of SFQ pulses: Josaic agrees with the formulas and with the short Python solver">
+</picture>
 
 | At 4.2 K | Expected | Josaic |
 |---|---:|---:|

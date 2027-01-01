@@ -132,6 +132,8 @@ markdown_extensions:
               tag: div
   - pymdownx.tabbed:
       alternate_style: true
+hooks:
+  - tools/manual_pictures.py
 extra_css:
   - stylesheets/extra.css
 extra_javascript:

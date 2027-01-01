@@ -27,7 +27,10 @@ Often not. This is an SFQ pulse between the driver and the receiver of [xor_cell
 On a chip, lines of a few millimetres lose little. Between chips and across a module it can decide whether a receiver works, also because noise and
 the spread of the fabrication take their share of the same margin.
 
-![The pulse at the receiver after 10 mm without losses, and after 10 mm and 30 mm with losses: 1.05, 0.75 and 0.47 mV](img/guide_losses.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_losses-dark.png">
+  <img class="figure" src="img/guide_losses.png" alt="The pulse at the receiver after 10 mm without losses, and after 10 mm and 30 mm with losses: 1.05, 0.75 and 0.47 mV">
+</picture>
 
 ## A complete example
 

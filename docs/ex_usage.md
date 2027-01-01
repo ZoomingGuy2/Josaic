@@ -3,7 +3,10 @@
 A Josephson transmission line (JTL) passes an SFQ pulse on from junction to junction. This example shows how to build a
 line from equal parts, how to make an input pulse, and how to find pulses and delays in the output.
 
-![One section of the line: junction, shunt, bias current and an inductor on each side](img/circuit_jtl.svg){ .figure .circuit }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/circuit_jtl-dark.svg">
+  <img class="figure circuit" src="img/circuit_jtl.svg" alt="One section of the line: junction, shunt, bias current and an inductor on each side">
+</picture>
 
 ## The netlist
 
@@ -28,7 +31,10 @@ has one.
 josaic -o jtl.csv jtl.cir
 ```
 
-![Voltage and phase of junctions 1, 3, 5 and 7: voltage pulses of about 0.83 mV and steps of 2π, one after the other](img/guide_jtl.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_jtl-dark.png">
+  <img class="figure" src="img/guide_jtl.png" alt="Voltage and phase of junctions 1, 3, 5 and 7: voltage pulses of about 0.83 mV and steps of 2π, one after the other">
+</picture>
 
 **In the voltage** it is a peak, here 0.83 mV high. Height and width depend on the junctions and their shunts, but the area is
 always one flux quantum. The small waves after it are the junction swinging back to rest; they are not pulses.

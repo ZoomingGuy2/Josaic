@@ -1,19 +1,19 @@
-/* Colours of the Josaic banner */
+/* Colours of the Josaic banner: cardinal and gold on near-black */
 :root {
-  --md-primary-fg-color: #14294d;
-  --md-primary-fg-color--light: #2a80e6;
-  --md-primary-fg-color--dark: #0d1c38;
+  --md-primary-fg-color: #1f0c0f;
+  --md-primary-fg-color--light: #c8102e;
+  --md-primary-fg-color--dark: #140a0b;
 }
 
 [data-md-color-scheme="default"] {
-  --md-typeset-a-color: #1c66c0;
-  --md-accent-fg-color: #c2410c;
+  --md-typeset-a-color: #990000;
+  --md-accent-fg-color: #946000;
 }
 
 [data-md-color-scheme="slate"] {
-  --md-hue: 218;
-  --md-typeset-a-color: #6fb0ff;
-  --md-accent-fg-color: #ff9a62;
+  --md-hue: 353;
+  --md-typeset-a-color: #ff8a98;
+  --md-accent-fg-color: #ffcc00;
 }
 
 .md-logo svg,
@@ -21,12 +21,24 @@
   height: 1.4rem;
 }
 
-/* Pictures and circuit diagrams have a white background, also in the dark version of the page */
+/* Every picture exists for light and for dark pages, see tools/manual_pictures.py */
 .md-typeset img.figure {
   display: block;
   margin: 1em auto;
-  background: #ffffff;
   border-radius: 0.2rem;
+}
+
+[data-md-color-scheme="default"] .md-typeset img[src$="#only-dark"],
+[data-md-color-scheme="slate"] .md-typeset img[src$="#only-light"] {
+  display: none;
+}
+
+.md-typeset img.circuit[src$="#only-light"] {
+  background: #ffffff;
+}
+
+.md-typeset img.circuit[src$="#only-dark"] {
+  background: #140a0b;
 }
 
 .md-typeset img.circuit {

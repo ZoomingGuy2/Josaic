@@ -26,7 +26,10 @@ It is different when a layout tool cuts a line into many pieces. [clock_line.cir
 --8<-- "clock_line.cir"
 ```
 
-![Delay of the whole line against the timestep: with rounding between 4 and 10 ps, with -A always 5.2 ps](img/guide_lines.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_lines-dark.png">
+  <img class="figure" src="img/guide_lines.png" alt="Delay of the whole line against the timestep: with rounding between 4 and 10 ps, with -A always 5.2 ps">
+</picture>
 
 At a timestep of 0.1 ps each piece takes 0.1 ps, and the whole line 4 ps. At 0.25 ps each piece takes a full step, and the line 10 ps. A smaller step
 is not always better either: 0.05 ps makes 0.15 ps of each piece. Josaic warns you:

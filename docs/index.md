@@ -66,7 +66,10 @@ It works for RSFQ, AQFP, PCL, SQUIDs and everything else that is made of these p
 This is an SFQ pulse that runs through a line of eight junctions. The netlist has about 30 lines, and
 [this guide](ex_usage.md) explains it.
 
-![An SFQ pulse at every second junction of a line: voltage and phase](img/guide_jtl.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_jtl-dark.png">
+  <img class="figure" src="img/guide_jtl.png" alt="An SFQ pulse at every second junction of a line: voltage and phase">
+</picture>
 
 ## Credits and licence
 

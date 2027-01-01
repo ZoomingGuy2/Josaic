@@ -36,7 +36,10 @@ P(N15)    1950     28.48 ps    151 fs
 P(N20)    1950     38.23 ps    178 fs
 ```
 
-![Left: distribution of the arrival times after 20 junctions. Right: jitter against the number of junctions, close to a square root](img/guide_jitter.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_jitter-dark.png">
+  <img class="figure" src="img/guide_jitter.png" alt="Left: distribution of the arrival times after 20 junctions. Right: jitter against the number of junctions, close to a square root">
+</picture>
 
 The jitter is the standard deviation of the arrival time. Each junction adds a random deviation of its own, so the jitter grows about as the square root
 of the number of junctions.
@@ -48,7 +51,10 @@ of the number of junctions.
 A comparator decides at each clock pulse whether a current is above or below a threshold. Near the threshold noise decides, and the answer is
 sometimes 1 and sometimes 0. This range is the grey zone.
 
-![Circuit of the comparator: clock pulses arrive at two junctions in series, and the input current flows in between](img/circuit_comparator.svg){ .figure .circuit }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/circuit_comparator-dark.svg">
+  <img class="figure circuit" src="img/circuit_comparator.svg" alt="Circuit of the comparator: clock pulses arrive at two junctions in series, and the input current flows in between">
+</picture>
 
 [comparator.cir](examples/comparator.cir):
 
@@ -62,7 +68,10 @@ sometimes 1 and sometimes 0. This range is the grey zone.
 --8<-- "grey_zone.py"
 ```
 
-![Share of ones against the input current: an S curve with a grey zone of 8.8 µA](img/guide_grey_zone.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_grey_zone-dark.png">
+  <img class="figure" src="img/guide_grey_zone.png" alt="Share of ones against the input current: an S curve with a grey zone of 8.8 µA">
+</picture>
 
 ```text
   -2 uA   288 of 1010   28.5%

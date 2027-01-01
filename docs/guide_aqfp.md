@@ -3,7 +3,10 @@
 An adiabatic quantum-flux parametron (AQFP) stores a bit as the direction of a current, and an alternating clock current switches it on and off.
 This example is a chain of four buffers at 5 GHz with a clock of four phases.
 
-![Circuit of one buffer: two junctions, their loop, the clock line, the inductor LQ and the coupled output](img/circuit_aqfp.svg){ .figure .circuit }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/circuit_aqfp-dark.svg">
+  <img class="figure circuit" src="img/circuit_aqfp.svg" alt="Circuit of one buffer: two junctions, their loop, the clock line, the inductor LQ and the coupled output">
+</picture>
 
 ## The netlist
 
@@ -26,7 +29,10 @@ This example is a chain of four buffers at 5 GHz with a clock of four phases.
 josaic -o aqfp.csv aqfp.cir
 ```
 
-![Clock currents, input data and the current in LQ of each buffer; the bits 1 0 1 1 0 move from buffer to buffer](img/guide_aqfp.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_aqfp-dark.png">
+  <img class="figure" src="img/guide_aqfp.png" alt="Clock currents, input data and the current in LQ of each buffer; the bits 1 0 1 1 0 move from buffer to buffer">
+</picture>
 
 While the clock of a buffer is on, its current is about ±90 to 100 µA, although only 5 µA came in. The bits 1 0 1 1 0 appear in each buffer 50 ps later
 than in the one before.

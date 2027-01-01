@@ -3,7 +3,10 @@
 One Josephson junction that makes one SFQ pulse: the netlist, the run, the table and the picture. You need the program from
 the page [Install](install.md); if it is not in your search path, write its full path instead of `josaic`.
 
-![Circuit: a trigger and a bias current source, the junction B1 and its shunt R1 between node 1 and ground](img/circuit_first_pulse.svg){ .figure .circuit }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/circuit_first_pulse-dark.svg">
+  <img class="figure circuit" src="img/circuit_first_pulse.svg" alt="Circuit: a trigger and a bias current source, the junction B1 and its shunt R1 between node 1 and ground">
+</picture>
 
 ## 1. The netlist
 
@@ -78,7 +81,10 @@ python3 plot.py result.csv
     --8<-- "plot.py"
     ```
 
-![Trigger current, voltage and phase of the junction over time](img/guide_first_pulse.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_first_pulse-dark.png">
+  <img class="figure" src="img/guide_first_pulse.png" alt="Trigger current, voltage and phase of the junction over time">
+</picture>
 
 - **Bias:** the current of 70 µA is 70% of the critical current, so the phase rests at arcsin 0.7 = 0.775 rad.
 - **Trigger:** together with the bias it exceeds the critical current. The phase goes over the top, and the junction switches.

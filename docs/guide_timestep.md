@@ -11,7 +11,10 @@ large does not look wrong. The pulses are all there, but they arrive a little ea
 Half the step makes a quarter of the error and takes twice the time. This is how far the pulse at the end of a [JTL](ex_usage.md) and at the output of an
 [exclusive-or gate](guide_logic_cell.md) is off:
 
-![Error of the arrival time against the timestep, on logarithmic scales: from 0.02 fs at 0.00625 ps to about 14 to 26 fs at 0.2 ps](img/guide_convergence.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_convergence-dark.png">
+  <img class="figure" src="img/guide_convergence.png" alt="Error of the arrival time against the timestep, on logarithmic scales: from 0.02 fs at 0.00625 ps to about 14 to 26 fs at 0.2 ps">
+</picture>
 
 At 0.05 ps both are off by less than 5 fs. In the six test circuits on the page [Accuracy](accuracy.md), which are much larger, a step of 0.05 ps kept all pulses within 41 fs.
 

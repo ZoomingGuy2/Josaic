@@ -169,7 +169,10 @@ ones look like a constant deviation of each critical current.
 
 ## How accurate is it?
 
-![Noise of a resistor, of an unshunted junction, voltage of shunted junctions near their critical current, and jitter of SFQ pulses](img/noise.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/noise-dark.png">
+  <img class="figure" src="img/noise.png" alt="Noise of a resistor, of an unshunted junction, voltage of shunted junctions near their critical current, and jitter of SFQ pulses">
+</picture>
 
 The lines are exact formulas. For the jitter there is no formula, so there they come from a [short Python solver](#jitter) that is
 part of this repository. The panel at the bottom left shows how thermal noise helps a shunted junction over its energy barrier: at

@@ -75,7 +75,10 @@ jitter after  10 turns: 0.57 ps, from 259 pieces
 jitter after 100 turns: 1.82 ps, from 25 pieces
 ```
 
-![How early or late the pulse is during 100 ns, in six runs with different seeds: random walks of up to 15 ps](img/guide_ring.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_ring-dark.png">
+  <img class="figure" src="img/guide_ring.png" alt="How early or late the pulse is during 100 ns, in six runs with different seeds: random walks of up to 15 ps">
+</picture>
 
 The oscillator has no memory of its right time. Each turn adds its own deviation of 0.18 ps, so the pulse wanders further and further away, as the square root
 of the number of turns. The six lines are six runs with different seeds.

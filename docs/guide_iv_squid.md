@@ -15,7 +15,10 @@ shows three ways to get one: the built-in command for a single junction, a slow 
 josaic -m -o ramp.csv junction_iv.cir
 ```
 
-![Current against voltage: both ways agree, with a jump at 100 µA to 2.8 mV and a return at about 5 µA](img/guide_junction_iv.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_junction_iv-dark.png">
+  <img class="figure" src="img/guide_junction_iv.png" alt="Current against voltage: both ways agree, with a jump at 100 µA to 2.8 mV and a return at about 5 µA">
+</picture>
 
 **The command `.iv`** takes the name of a junction model, the largest current and the name of the output file. For each current it makes a run of its
 own with a fresh junction, and averages the voltage. The currents go from 0 up to the largest, back, and then the same with the
@@ -42,7 +45,10 @@ to zero voltage only between 10 and 5 µA, because nothing damps it.
 
 Two shunted junctions in a loop, and a control line that couples magnetic flux into it:
 
-![Circuit of the SQUID with two junctions, their shunts, the loop inductors and the control line](img/circuit_squid.svg){ .figure .circuit }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/circuit_squid-dark.svg">
+  <img class="figure circuit" src="img/circuit_squid.svg" alt="Circuit of the SQUID with two junctions, their shunts, the loop inductors and the control line">
+</picture>
 
 [squid.cir](examples/squid.cir):
 
@@ -63,7 +69,10 @@ every 5 ps. The first nanosecond is left out, because the SQUID has to settle.
 --8<-- "squid_curves.py"
 ```
 
-![Left: I-V curves without flux and with half a flux quantum. Right: voltage against flux at 220 µA](img/guide_squid.png){ .figure }
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/guide_squid-dark.png">
+  <img class="figure" src="img/guide_squid.png" alt="Left: I-V curves without flux and with half a flux quantum. Right: voltage against flux at 220 µA">
+</picture>
 
 - **Critical current.** Without flux the SQUID carries 200 µA without a voltage, both junctions together. With half a flux quantum it is only 100 µA.
 - **V-Φ curve.** At a bias of 220 µA the voltage swings between 238 and 341 µV, with a period of one flux quantum.

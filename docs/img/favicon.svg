@@ -2,9 +2,9 @@
 <title>Josaic</title>
 <rect width="120" height="120" rx="18" fill="#ffffff"/>
 <g transform="translate(12 12) scale(.8)" stroke-width="5" stroke-linejoin="round">
-<path fill="#2a80e6" stroke="#2a80e6" d="M4 4h16v16h-16zM28 28h16v16h-16zM76 76h16v16h-16zM100 100h16v16h-16z"/>
-<path fill="#dde4ec" stroke="#dde4ec" d="M28 4h16v16h-16zM52 4h16v16h-16zM76 4h16v16h-16zM4 28h16v16h-16zM52 28h16v16h-16zM100 28h16v16h-16zM4 52h16v16h-16zM28 52h16v16h-16zM76 52h16v16h-16zM100 52h16v16h-16zM4 76h16v16h-16zM52 76h16v16h-16zM100 76h16v16h-16zM28 100h16v16h-16zM52 100h16v16h-16zM76 100h16v16h-16z"/>
-<path fill="#f4783a" stroke="#f4783a" d="M100 4h16v16h-16zM76 28h16v16h-16zM28 76h16v16h-16zM4 100h16v16h-16z"/>
-<path fill="#14294d" stroke="#14294d" d="M52 52h16v16h-16z"/>
+<path fill="#990000" stroke="#990000" d="M4 4h16v16h-16zM28 28h16v16h-16zM76 76h16v16h-16zM100 100h16v16h-16z"/>
+<path fill="#e8dcdd" stroke="#e8dcdd" d="M28 4h16v16h-16zM52 4h16v16h-16zM76 4h16v16h-16zM4 28h16v16h-16zM52 28h16v16h-16zM100 28h16v16h-16zM4 52h16v16h-16zM28 52h16v16h-16zM76 52h16v16h-16zM100 52h16v16h-16zM4 76h16v16h-16zM52 76h16v16h-16zM100 76h16v16h-16zM28 100h16v16h-16zM52 100h16v16h-16zM76 100h16v16h-16z"/>
+<path fill="#ffcc00" stroke="#ffcc00" d="M100 4h16v16h-16zM76 28h16v16h-16zM28 76h16v16h-16zM4 100h16v16h-16z"/>
+<path fill="#3a0008" stroke="#3a0008" d="M52 52h16v16h-16z"/>
 </g>
 </svg>

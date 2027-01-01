@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Draw the pictures of the guides in docs/: the circuits, and the results of the examples in docs/examples.
 
-Runs the examples with the given program, so the pictures always show what the pages say. Needs matplotlib and NumPy.
+Runs the examples with the given program, so the pictures always show what the pages say. Draws each one for light
+and for dark pages. Needs matplotlib and NumPy.
 """
 
 import argparse
@@ -20,12 +21,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, Rectangle
 
+import figure_colors
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "docs" / "examples"
-BLUE, ORANGE, GREEN = "#257de0", "#f47230", "#00b894"
-INK, MUTED, GRID = "#191919", "#666666", "#e3e3e3"
+colors = figure_colors.LIGHT
 LINE = dict(linewidth=1.5, solid_capstyle="round", solid_joinstyle="round")
-DOTS = dict(linestyle="none", marker="o", markersize=5.6, markeredgecolor="white", markeredgewidth=0.9, zorder=3, clip_on=False)
+DOTS = dict(linestyle="none", marker="o", markersize=5.6, markeredgewidth=0.9, zorder=3, clip_on=False)
 
 
 # ---------------------------------------------------------------- circuits
@@ -40,14 +42,14 @@ class Sketch:
         self.ax.axis("off")
 
     def wire(self, *points):
-        self.ax.plot(*zip(*points), color=INK, linewidth=1.3, solid_capstyle="round", solid_joinstyle="round", zorder=1)
+        self.ax.plot(*zip(*points), color=colors.ink, linewidth=1.3, solid_capstyle="round", solid_joinstyle="round", zorder=1)
 
-    def text(self, x, y, text, ha="left", va="center", color=INK, size=10):
-        self.ax.text(x, y, text, ha=ha, va=va, color=color, fontsize=size)
+    def text(self, x, y, text, ha="left", va="center", color=None, size=10):
+        self.ax.text(x, y, text, ha=ha, va=va, color=color or colors.ink, fontsize=size)
 
     def dot(self, x, y, name="", dx=0.14, dy=0.2, ha="left"):
-        self.ax.add_patch(Circle((x, y), 0.07, color=INK, zorder=3))
-        self.text(x + dx, y + dy, name, color=MUTED, ha=ha)
+        self.ax.add_patch(Circle((x, y), 0.07, color=colors.ink, zorder=3))
+        self.text(x + dx, y + dy, name, color=colors.muted, ha=ha)
 
     def ground(self, x, y):
         for k, half in enumerate((0.28, 0.18, 0.08)):
@@ -73,30 +75,30 @@ class Sketch:
         t = np.linspace(0, bumps * math.pi, 40 * bumps)
         along = (t / math.pi / bumps - 0.5) * length
         out = 0.17 * np.abs(np.sin(t))
-        self.ax.plot(cx + ux * along - uy * out, cy + uy * along + ux * out, color=INK, linewidth=1.3, zorder=2)
+        self.ax.plot(cx + ux * along - uy * out, cy + uy * along + ux * out, color=colors.ink, linewidth=1.3, zorder=2)
 
     def resistor(self, start, end, label="", side=1):
         cx, cy, ux, _ = self._part(start, end, 0.8, label, side)
         width, height = (0.8, 0.3) if abs(ux) > 0.5 else (0.3, 0.8)
-        self.ax.add_patch(Rectangle((cx - width / 2, cy - height / 2), width, height, fill=False, edgecolor=INK, linewidth=1.3))
+        self.ax.add_patch(Rectangle((cx - width / 2, cy - height / 2), width, height, fill=False, edgecolor=colors.ink, linewidth=1.3))
 
     def junction(self, start, end, label="", side=1):
         cx, cy, *_ = self._part(start, end, 0, label, side)
         for sign in (-1, 1):
-            self.ax.plot([cx - 0.2, cx + 0.2], [cy - 0.2 * sign, cy + 0.2 * sign], color=ORANGE, linewidth=2.2,
+            self.ax.plot([cx - 0.2, cx + 0.2], [cy - 0.2 * sign, cy + 0.2 * sign], color=colors.first, linewidth=2.2,
                          solid_capstyle="round", zorder=3)
 
     def current(self, start, end, label="", side=1):
         """A current source; the arrow points from start to end."""
         cx, cy, ux, uy = self._part(start, end, 0.76, label, side * 1.15)
-        self.ax.add_patch(Circle((cx, cy), 0.38, fill=False, edgecolor=INK, linewidth=1.3))
+        self.ax.add_patch(Circle((cx, cy), 0.38, fill=False, edgecolor=colors.ink, linewidth=1.3))
         self.ax.annotate("", (cx + 0.25 * ux, cy + 0.25 * uy), (cx - 0.25 * ux, cy - 0.25 * uy),
-                         arrowprops=dict(arrowstyle="-|>", color=INK, linewidth=1.2, shrinkA=0, shrinkB=0, mutation_scale=9))
+                         arrowprops=dict(arrowstyle="-|>", color=colors.ink, linewidth=1.2, shrinkA=0, shrinkB=0, mutation_scale=9))
 
     def voltage(self, start, end, label="", side=1):
         """A voltage source; + is at start."""
         cx, cy, ux, uy = self._part(start, end, 0.76, label, side * 1.15)
-        self.ax.add_patch(Circle((cx, cy), 0.38, fill=False, edgecolor=INK, linewidth=1.3))
+        self.ax.add_patch(Circle((cx, cy), 0.38, fill=False, edgecolor=colors.ink, linewidth=1.3))
         self.text(cx - 0.18 * ux, cy - 0.18 * uy, "+", ha="center", size=9)
         self.text(cx + 0.18 * ux, cy + 0.18 * uy, "–", ha="center", size=9)
 
@@ -146,7 +148,7 @@ def circuit_squid():
     s.inductor((3.6, 3.2), (3.6, 5.3), "LC  20 pH", side=-1)
     s.current((1.2, 5.9), (3.6, 5.9), "IC")
     s.wire((3.6, 5.9), (3.6, 5.3)), s.ground(3.6, 3.2), s.wire((1.2, 5.9), (1.2, 5.5)), s.ground(1.2, 5.5)
-    s.text(4.3, 4.25, "K1\n0.2", ha="center", color=MUTED, size=9)
+    s.text(4.3, 4.25, "K1\n0.2", ha="center", color=colors.muted, size=9)
     return s.figure
 
 
@@ -163,12 +165,12 @@ def circuit_aqfp():
     s.ground(4.2, 0.7), s.ground(9, 0.7)
     s.inductor((4.6, 6), (8.6, 6), "LX  8 pH")
     s.dot(4.6, 6, "x", dx=0, dy=0.3, ha="center"), s.wire((8.6, 6), (9.4, 6), (9.4, 5.8)), s.ground(9.4, 5.8)
-    s.text(6.6, 5.2, "K1, K2: couple LX to L1 and L2", ha="center", color=MUTED, size=9)
+    s.text(6.6, 5.2, "K1, K2: couple LX to L1 and L2", ha="center", color=colors.muted, size=9)
     s.wire((6.6, 4.2), (11, 4.2))
     s.inductor((11, 4.2), (11, 1.6), "LQ\n8 pH", side=-1), s.ground(11, 1.6)
     s.inductor((12.2, 1.6), (12.2, 4.2), "LOUT\n30 pH", side=1), s.ground(12.2, 1.6)
     s.wire((12.2, 4.2), (14, 4.2)), s.dot(14, 4.2, "out", dx=0, dy=0.3, ha="center")
-    s.text(11.6, 4.55, "KOUT", ha="center", color=MUTED, size=9)
+    s.text(11.6, 4.55, "KOUT", ha="center", color=colors.muted, size=9)
     return s.figure
 
 
@@ -176,7 +178,7 @@ def circuit_comparator():
     s = Sketch(14.6, 6.9)
     s.dot(1.3, 6.1, "clock", dx=-0.16, dy=0, ha="right")
     s.wire((1.3, 6.1), (1.9, 6.1))
-    s.ax.add_patch(Rectangle((1.9, 5.65), 2.4, 0.9, fill=False, edgecolor=INK, linewidth=1.3))
+    s.ax.add_patch(Rectangle((1.9, 5.65), 2.4, 0.9, fill=False, edgecolor=colors.ink, linewidth=1.3))
     s.text(3.1, 6.1, "3 junctions", ha="center", size=9)
     s.inductor((4.3, 6.1), (7.6, 6.1), "LK4  3 pH")
     s.dot(7.6, 6.1, "c", dx=0.18, dy=0.2)
@@ -188,7 +190,7 @@ def circuit_comparator():
     s.dot(7.6, 3.6, "m", dx=0.18, dy=-0.02)
     s.current((3.6, 3.6), (5.2, 3.6), "IIN"), s.wire((5.2, 3.6), (7.6, 3.6)), s.wire((3.6, 3.6), (3.6, 3.2)), s.ground(3.6, 3.2)
     s.ground(7.6, 0.7)
-    s.text(10.9, 4.85, "output 0: B1 switches", color=MUTED, size=9), s.text(10.9, 2.15, "output 1: B2 switches", color=MUTED, size=9)
+    s.text(10.9, 4.85, "output 0: B1 switches", color=colors.muted, size=9), s.text(10.9, 2.15, "output 1: B2 switches", color=colors.muted, size=9)
     return s.figure
 
 
@@ -198,7 +200,7 @@ def axes(rows=1, columns=1, size=(8, 3.4), **options):
     figure, grid = plt.subplots(rows, columns, figsize=size, squeeze=False, **options)
     for ax in grid.flat:
         ax.spines[["top", "right", "left"]].set_visible(False)
-        ax.grid(axis="y", color=GRID, linewidth=0.8)
+        ax.grid(axis="y", color=colors.grid, linewidth=0.8)
         ax.set_axisbelow(True)
         ax.tick_params(length=0)
     return figure, grid
@@ -214,14 +216,14 @@ def first_pulse():
     t = ps(o["time"])
     for ax, name, scale, title in zip(grid[:, 0], ("I(ITRIG)", "V(1)", "P(B1)"), (1e6, 1e3, 1),
                                       ("Trigger current (µA)", "Voltage of the junction (mV)", "Phase of the junction (rad)")):
-        ax.plot(t, np.array(o[name]) * scale, color=ORANGE if name == "I(ITRIG)" else BLUE, **LINE)
-        ax.set_title(title, loc="left", fontsize=9.5, color=INK)
+        ax.plot(t, np.array(o[name]) * scale, color=colors.second if name == "I(ITRIG)" else colors.first, **LINE)
+        ax.set_title(title, loc="left", fontsize=9.5, color=colors.ink)
     grid[1, 0].set(ylim=(-0.15, 1.15), yticks=(0, 0.5, 1))
     grid[2, 0].set(ylim=(-0.6, 8.2), yticks=(0, math.pi, 2 * math.pi), yticklabels=("0", "π", "2π"), xlabel="Time (ps)", xlim=(0, 60))
     grid[1, 0].annotate("one SFQ pulse:\narea 2.07 mV·ps", (34.6, 0.72), (39, 0.72), va="center", fontsize=9,
-                        arrowprops=dict(arrowstyle="-", color=MUTED, linewidth=0.8))
+                        arrowprops=dict(arrowstyle="-", color=colors.muted, linewidth=0.8))
     grid[2, 0].annotate("the phase moves by 2π", (33.9, 3.6), (39, 3.6), va="center", fontsize=9,
-                        arrowprops=dict(arrowstyle="-", color=MUTED, linewidth=0.8))
+                        arrowprops=dict(arrowstyle="-", color=colors.muted, linewidth=0.8))
     figure.tight_layout(h_pad=0.9)
     return figure
 
@@ -232,8 +234,8 @@ def jtl():
     t = ps(o["time"])
     for number in (1, 3, 5, 7):
         v, p = np.array(o[f"V(B1|X{number})"]) * 1e3, np.array(o[f"P(B1|X{number})"])
-        grid[0, 0].plot(t, v, color=BLUE, **LINE)
-        grid[1, 0].plot(t, p, color=BLUE, **LINE)
+        grid[0, 0].plot(t, v, color=colors.first, **LINE)
+        grid[1, 0].plot(t, p, color=colors.first, **LINE)
         top = v[t > 45].argmax() + (t <= 45).sum()
         grid[0, 0].text(t[top], v[top] + 0.05, str(number) if number > 1 else "junction 1", ha="center", fontsize=9)
         half = np.interp(4.2, p, t)
@@ -241,7 +243,7 @@ def jtl():
     grid[0, 0].set(ylim=(-0.2, 1.22), yticks=(0, 0.5, 1))
     grid[1, 0].set(ylim=(-0.4, 8), yticks=(0, math.pi, 2 * math.pi), yticklabels=("0", "π", "2π"), xlabel="Time (ps)", xlim=(45, 80))
     for ax, title in zip(grid[:, 0], ("Voltage of the junctions (mV)", "Phase of the junctions (rad)")):
-        ax.set_title(title, loc="left", fontsize=9.5, color=INK)
+        ax.set_title(title, loc="left", fontsize=9.5, color=colors.ink)
     figure.tight_layout(h_pad=0.9)
     return figure
 
@@ -251,12 +253,13 @@ def xor():
     o = tools.run(tools.read("xor.cir"))
     figure, grid = axes(1, 1, (8, 3.7))
     ax, t = grid[0, 0], ps(o["time"])
-    for row, (node, name, color) in enumerate((("CLK", "clock", MUTED), ("A", "input a", BLUE), ("B", "input b", BLUE), ("Q1", "output q", ORANGE))):
+    signals = (("CLK", "clock", colors.muted), ("A", "input a", colors.first), ("B", "input b", colors.first), ("Q1", "output q", colors.second))
+    for row, (node, name, color) in enumerate(signals):
         ax.plot(t, np.array(o[f"V({node})"]) * 1e3 + 1.35 * (3 - row), color=color, linewidth=1.2)
         ax.text(76, 1.35 * (3 - row) + 0.32, name, ha="right", va="center", fontsize=9.5)
     rows = truth_table.table(o)
     for now, (a, b), q in rows[:5]:
-        ax.axvline(now * 1e12, color="#cccccc", linewidth=0.8, zorder=0)
+        ax.axvline(now * 1e12, color=colors.edge, linewidth=0.8, zorder=0)
         ax.text(now * 1e12 - 25, 5.65, f"{a}, {b}", ha="center", fontsize=9.5)
         ax.text(now * 1e12 + 25, -0.62, str(q), ha="center", fontsize=9.5)
     ax.text(76, 5.65, "a, b", ha="right", fontsize=9.5), ax.text(76, -0.62, "output", ha="right", fontsize=9.5)
@@ -275,22 +278,22 @@ def margins():
     labels = {"BIAS": "all bias currents", "JC": "all critical currents", "IND": "all inductors"}
     for row, (name, low, high) in enumerate(zip(script.NAMES, limits[::2], limits[1::2])):
         y = -row - (0.5 if row > 2 else 0)
-        ax.barh(y, high - low, left=low, height=0.52, color=BLUE if row < 3 else "#8dbcf0")
+        ax.barh(y, high - low, left=low, height=0.52, color=colors.first if row < 3 else colors.pale)
         ax.text(low - 2, y, f"−{-low}" + " or more" * (low == -60), ha="right", va="center", fontsize=8.5)
         ax.text(high + 2, y, f"+{high}" + " or more" * (high == 60), va="center", fontsize=8.5)
         ax.text(-112, y, labels.get(name, name), ha="right", va="center", fontsize=9)
-    ax.axvline(0, color=INK, linewidth=0.8)
+    ax.axvline(0, color=colors.ink, linewidth=0.8)
     ax.grid(False)
     ax.set(xlim=(-110, 100), ylim=(-9.1, 0.6), yticks=(), xticks=(-60, -30, 0, 30, 60), xlabel="Change (%)")
-    ax.set_title("Range in which the gate works", loc="left", fontsize=9.5, color=INK, x=-0.02)
+    ax.set_title("Range in which the gate works", loc="left", fontsize=9.5, color=colors.ink, x=-0.02)
     ax = grid[0, 1]
     sigmas = (0.02, 0.04, 0.06, 0.08, 0.1)
     good = [sum(tools.parallel(monte_carlo.works, [(s, seed) for seed in range(1, monte_carlo.CHIPS + 1)])) for s in sigmas]
     shares = [100 * g / monte_carlo.CHIPS for g in good]
-    ax.plot([0] + [100 * s for s in sigmas], [100] + shares, color=BLUE, **LINE)
-    ax.plot([100 * s for s in sigmas], shares, color=BLUE, **DOTS)
+    ax.plot([0] + [100 * s for s in sigmas], [100] + shares, color=colors.first, **LINE)
+    ax.plot([100 * s for s in sigmas], shares, color=colors.first, **DOTS)
     ax.set(xlim=(0, 10.5), ylim=(0, 104), xlabel="Standard deviation of all parts (%)", xticks=range(0, 11, 2))
-    ax.set_title("Chips that work (%)", loc="left", fontsize=9.5, color=INK)
+    ax.set_title("Chips that work (%)", loc="left", fontsize=9.5, color=colors.ink)
     figure.tight_layout(w_pad=1.5)
     return figure
 
@@ -304,16 +307,16 @@ def junction_iv():
     figure, grid = axes(1, 1, (8, 3.8))
     ax = grid[0, 0]
     voltage, current = np.array(o["V(1)"]) * 1e3, np.array(o["I(IRAMP)"]) * 1e6
-    ax.plot(voltage, current, color=BLUE, **LINE, zorder=2)
+    ax.plot(voltage, current, color=colors.first, **LINE, zorder=2)
     points = curve[:80] * (1e3, 1e6)
-    ax.plot(points[:, 0], points[:, 1], color=ORANGE, **DOTS)
-    ax.annotate("", (0.0, 74), (0.0, 46), arrowprops=dict(arrowstyle="-|>", color=INK, linewidth=1))
-    ax.annotate("", (2.655, 34), (2.74, 62), arrowprops=dict(arrowstyle="-|>", color=INK, linewidth=1))
-    ax.annotate("", (1.62, 100.5), (1.2, 100.5), arrowprops=dict(arrowstyle="-|>", color=INK, linewidth=1))
+    ax.plot(points[:, 0], points[:, 1], color=colors.second, **DOTS)
+    ax.annotate("", (0.0, 74), (0.0, 46), arrowprops=dict(arrowstyle="-|>", color=colors.ink, linewidth=1))
+    ax.annotate("", (2.655, 34), (2.74, 62), arrowprops=dict(arrowstyle="-|>", color=colors.ink, linewidth=1))
+    ax.annotate("", (1.62, 100.5), (1.2, 100.5), arrowprops=dict(arrowstyle="-|>", color=colors.ink, linewidth=1))
     ax.text(0.07, 60, "current rises", va="center", fontsize=9), ax.text(2.58, 50, "current falls", ha="right", va="center", fontsize=9)
     ax.text(1.4, 107, "jump at the critical current", ha="center", fontsize=9)
-    ax.plot([0.35, 0.55], [184, 184], color=BLUE, **LINE), ax.text(0.62, 184, "slow ramp, one run", va="center", fontsize=9)
-    ax.plot([0.45], [166], color=ORANGE, **DOTS), ax.text(0.62, 166, ".iv command, one run per point", va="center", fontsize=9)
+    ax.plot([0.35, 0.55], [184, 184], color=colors.first, **LINE), ax.text(0.62, 184, "slow ramp, one run", va="center", fontsize=9)
+    ax.plot([0.45], [166], color=colors.second, **DOTS), ax.text(0.62, 166, ".iv command, one run per point", va="center", fontsize=9)
     ax.set(xlim=(-0.08, 3.25), ylim=(-4, 205), xlabel="Voltage (mV)", ylabel="Current (µA)")
     figure.tight_layout()
     return figure
@@ -324,18 +327,18 @@ def squid():
     figure, grid = axes(1, 2, (8, 3.5))
     currents = np.arange(0, 401e-6, 5e-6)
     ax = grid[0, 0]
-    for flux, color, name, x in ((0, BLUE, "flux 0", 214), (0.5, ORANGE, "flux Φ₀/2", 97)):
+    for flux, color, name, x in ((0, colors.first, "flux 0", 214), (0.5, colors.second, "flux Φ₀/2", 97)):
         volts = np.array(tools.parallel(script.voltage, [(i, flux) for i in currents])) * 1e6
         ax.plot(volts, currents * 1e6, color=color, **LINE)
     ax.text(28, 168, "flux Φ₀/2", fontsize=9, rotation=0), ax.text(70, 238, "flux 0", ha="center", fontsize=9)
     ax.set(xlabel="Mean voltage (µV)", ylabel="Bias current (µA)", xlim=(-10, 850), ylim=(0, 400))
-    ax.set_title("I-V curves", loc="left", fontsize=9.5, color=INK)
+    ax.set_title("I-V curves", loc="left", fontsize=9.5, color=colors.ink)
     ax = grid[0, 1]
     fluxes = np.linspace(0, 2, 65)
     volts = np.array(tools.parallel(script.voltage, [(220e-6, f) for f in fluxes])) * 1e6
-    ax.plot(fluxes, volts, color=GREEN, **LINE)
+    ax.plot(fluxes, volts, color=colors.third, **LINE)
     ax.set(xlabel="Flux in the loop (flux quanta)", ylabel="Mean voltage (µV)", xlim=(0, 2), ylim=(220, 350), xticks=(0, 0.5, 1, 1.5, 2))
-    ax.set_title("Voltage at a bias of 220 µA", loc="left", fontsize=9.5, color=INK)
+    ax.set_title("Voltage at a bias of 220 µA", loc="left", fontsize=9.5, color=colors.ink)
     figure.tight_layout(w_pad=2)
     return figure
 
@@ -345,31 +348,30 @@ def aqfp():
     o = tools.run(tools.read("aqfp.cir"))
     figure, grid = axes(3, 1, (8, 5.6), sharex=True, height_ratios=(1, 0.6, 2.7))
     t = ps(o["time"])
-    shades = ("#b7d3f5", "#7fb1ec", "#257de0", "#154f94")
     ax = grid[0, 0]
-    for number, color in enumerate(shades, 1):
+    for number, color in enumerate(colors.shades, 1):
         ax.plot(t, np.array(o[f"I(IX{number})"]) * 1e3, color=color, linewidth=1.3)
         ax.text(100 + 50 * (number - 1), 1.56, str(number), ha="center", fontsize=9)
     ax.set(ylim=(-0.05, 1.8), yticks=(0, 0.75, 1.5))
-    ax.set_title("Clock currents of the four phases (mA)", loc="left", fontsize=9.5, color=INK)
+    ax.set_title("Clock currents of the four phases (mA)", loc="left", fontsize=9.5, color=colors.ink)
     ax = grid[1, 0]
-    ax.plot(t, np.array(o["I(IIN)"]) * 1e6, color=ORANGE, **LINE)
+    ax.plot(t, np.array(o["I(IIN)"]) * 1e6, color=colors.second, **LINE)
     ax.set(ylim=(-9, 9), yticks=(-5, 0, 5))
-    ax.set_title("Data at the input (µA)", loc="left", fontsize=9.5, color=INK)
+    ax.set_title("Data at the input (µA)", loc="left", fontsize=9.5, color=colors.ink)
     for k, bit in enumerate(aqfp_bits.DATA):
         ax.text(100 + 200 * k, -4.4 if bit else 4.4, str(bit), ha="center", va="center", fontsize=9)
     ax = grid[2, 0]
-    for number, color in enumerate(shades, 1):
+    for number, color in enumerate(colors.shades, 1):
         base = 230 * (4 - number)
         ax.plot(t, np.array(o[f"I(LQ|X{number})"]) * 1e6 + base, color=color, **LINE)
-        ax.axhline(base, color=GRID, linewidth=0.8, zorder=0)
+        ax.axhline(base, color=colors.grid, linewidth=0.8, zorder=0)
         ax.text(-12, base, f"buffer {number}", ha="right", va="center", fontsize=9)
         for k, bit in enumerate(aqfp_bits.bits(o, number)):
             at = 100 + 50 * (number - 1) + 200 * k
             ax.text(at, base + (-35 if bit else 35), str(bit), ha="center", va="center", fontsize=9)
     ax.grid(False)
     ax.set(yticks=(), xlim=(0, 1200), ylim=(-130, 830), xlabel="Time (ps)", xticks=range(0, 1201, 200))
-    ax.set_title("Current in LQ of each buffer: about ±95 µA for a 1 and a 0", loc="left", fontsize=9.5, color=INK)
+    ax.set_title("Current in LQ of each buffer: about ±95 µA for a 1 and a 0", loc="left", fontsize=9.5, color=colors.ink)
     figure.tight_layout(h_pad=0.9)
     return figure
 
@@ -388,8 +390,8 @@ def lines():
     ax = grid[0, 0]
     exact = tools.parallel(delay, [(s, ("-A",)) for s in steps])
     rounded = tools.parallel(delay, [(s, ()) for s in steps])
-    ax.plot(steps, exact, color=BLUE, **LINE), ax.plot(steps, exact, color=BLUE, **DOTS)
-    ax.plot(steps, rounded, color=ORANGE, **DOTS)
+    ax.plot(steps, exact, color=colors.first, **LINE), ax.plot(steps, exact, color=colors.first, **DOTS)
+    ax.plot(steps, rounded, color=colors.second, **DOTS)
     ax.text(0.253, 5.2, "-A: exact delays", va="center", fontsize=9), ax.text(0.253, 10, "default: rounded\nto whole steps", va="center", fontsize=9)
     ax.set(xlabel="Timestep (ps)", ylabel="Delay of the whole line (ps)", xlim=(0, 0.3), ylim=(0, 11), xticks=(0, 0.05, 0.1, 0.15, 0.2, 0.25))
     figure.tight_layout()
@@ -400,14 +402,15 @@ def losses():
     text = tools.read("lossy_line.cir")
     figure, grid = axes()
     ax = grid[0, 0]
-    for delay, signal, color, label, at in ((100, "V(A3)", BLUE, "10 mm without losses", (0.7, 1.0)), (100, "V(B3)", ORANGE, "10 mm of niobium line", (1.2, 0.7)),
-                                            (300, "V(B3)", GREEN, "30 mm of niobium line", (2.2, 0.42))):
+    for delay, signal, color, label in ((100, "V(A3)", colors.first, "10 mm without losses"),
+                                        (100, "V(B3)", colors.second, "10 mm of niobium line"),
+                                        (300, "V(B3)", colors.third, "30 mm of niobium line")):
         result = tools.run(tools.change(text, TLINE=f"{delay}p").replace("200p\n.print", f"{delay + 100}p\n.print"))
         voltage = 1e3 * np.array(result[signal])
         time = 1e12 * np.array(result["time"]) - delay
         time -= 1e12 * result["time"][int(np.argmax(result["V(A3)"]))] - delay
-        ax.plot(time, voltage, color=color, **LINE)
-        ax.text(*at, label, color=color, fontsize=9)
+        ax.plot(time, voltage, color=color, label=label, **LINE)
+    ax.legend(loc="upper right", frameon=False, fontsize=9)
     ax.set(xlim=(-6, 12), ylim=(-0.4, 1.15), xlabel="Time after the peak on an ideal line (ps)", ylabel="Voltage at the receiver (mV)")
     figure.tight_layout()
     return figure
@@ -422,20 +425,20 @@ def jitter():
     center, width = times[3].mean(), 0.05
     edges = np.arange(-0.725, 0.75, width)
     counts, _ = np.histogram(times[3] - center, edges)
-    ax.bar(edges[:-1] + width / 2, counts, width * 0.82, color=BLUE)
+    ax.bar(edges[:-1] + width / 2, counts, width * 0.82, color=colors.first)
     x = np.linspace(-0.7, 0.7, 200)
     sigma = times[3].std(ddof=1)
-    ax.plot(x, len(times[3]) * width / (sigma * math.sqrt(2 * math.pi)) * np.exp(-0.5 * (x / sigma) ** 2), color=ORANGE, **LINE)
+    ax.plot(x, len(times[3]) * width / (sigma * math.sqrt(2 * math.pi)) * np.exp(-0.5 * (x / sigma) ** 2), color=colors.second, **LINE)
     ax.set(xlabel="Arrival after 20 junctions, from the mean (ps)", xlim=(-0.7, 0.7), ylim=(0, None))
-    ax.set_title(f"{len(times[3]):,} pulses, standard deviation {1000 * sigma:.0f} fs", loc="left", fontsize=9.5, color=INK)
+    ax.set_title(f"{len(times[3]):,} pulses, standard deviation {1000 * sigma:.0f} fs", loc="left", fontsize=9.5, color=colors.ink)
     ax = grid[0, 1]
     junctions, spread = np.array((5, 10, 15, 20)), np.array([1000 * x.std(ddof=1) for x in times])
     n = np.linspace(0, 21, 200)
-    ax.plot(n, math.sqrt(np.mean(spread ** 2 / junctions)) * np.sqrt(n), color=ORANGE, **LINE)
-    ax.plot(junctions, spread, color=BLUE, **DOTS)
-    ax.annotate("∝ √n", (12.5, 134), (14.2, 95), fontsize=9.5, arrowprops=dict(arrowstyle="-", color=MUTED, linewidth=0.8))
+    ax.plot(n, math.sqrt(np.mean(spread ** 2 / junctions)) * np.sqrt(n), color=colors.second, **LINE)
+    ax.plot(junctions, spread, color=colors.first, **DOTS)
+    ax.annotate("∝ √n", (12.5, 134), (14.2, 95), fontsize=9.5, arrowprops=dict(arrowstyle="-", color=colors.muted, linewidth=0.8))
     ax.set(xlabel="Junctions passed", xlim=(0, 21), ylim=(0, 200), xticks=(0, 5, 10, 15, 20))
-    ax.set_title("Jitter (fs)", loc="left", fontsize=9.5, color=INK)
+    ax.set_title("Jitter (fs)", loc="left", fontsize=9.5, color=colors.ink)
     figure.tight_layout(w_pad=2)
     return figure
 
@@ -449,13 +452,13 @@ def grey_zone():
     figure, grid = axes(1, 1, (8, 3.5))
     ax = grid[0, 0]
     x = np.linspace(-11, 11, 300)
-    ax.plot(x, [50 * (1 + math.erf((v - threshold) / sigma / math.sqrt(2))) for v in x], color=ORANGE, **LINE)
-    ax.plot(script.CURRENTS, np.array(shares) * 100, color=BLUE, **DOTS)
+    ax.plot(x, [50 * (1 + math.erf((v - threshold) / sigma / math.sqrt(2))) for v in x], color=colors.second, **LINE)
+    ax.plot(script.CURRENTS, np.array(shares) * 100, color=colors.first, **DOTS)
     width = sigma * math.sqrt(2 * math.pi)
-    ax.plot([threshold - width / 2, threshold + width / 2], [0, 100], color=MUTED, linewidth=1, zorder=1)
+    ax.plot([threshold - width / 2, threshold + width / 2], [0, 100], color=colors.muted, linewidth=1, zorder=1)
     ax.annotate(f"grey zone {width:.1f} µA:\nwidth of the tangent at 50%", (threshold + width * 0.36, 86), (5.4, 52), fontsize=9, va="center",
-                arrowprops=dict(arrowstyle="-", color=MUTED, linewidth=0.8))
-    ax.text(-10.6, 88, "dots: 1,010 decisions each", fontsize=9, color=INK), ax.text(-10.6, 78, "curve: normal distribution", fontsize=9, color=INK)
+                arrowprops=dict(arrowstyle="-", color=colors.muted, linewidth=0.8))
+    ax.text(-10.6, 88, "dots: 1,010 decisions each", fontsize=9, color=colors.ink), ax.text(-10.6, 78, "curve: normal distribution", fontsize=9, color=colors.ink)
     ax.set(xlabel="Input current (µA)", ylabel="Output 1 (%)", xlim=(-11, 11), ylim=(-2, 102), yticks=(0, 25, 50, 75, 100))
     figure.tight_layout()
     return figure
@@ -477,7 +480,7 @@ def convergence():
     steps = [0.2, 0.1, 0.05, 0.025, 0.0125, 0.00625]
     figure, grid = axes(1, 1, (8, 3.7))
     ax = grid[0, 0]
-    for netlist, node, count, color, name in (("jtl.cir", "P(B1|X7)", 1, BLUE, "JTL, 7 junctions"), ("xor.cir", "P(Q1)", 2, ORANGE, "exclusive-or gate")):
+    for netlist, node, count, color, name in (("jtl.cir", "P(B1|X7)", 1, colors.first, "JTL, 7 junctions"), ("xor.cir", "P(Q1)", 2, colors.second, "exclusive-or gate")):
         text = tools.read(netlist)
         line = next(row for row in text.splitlines() if row.startswith(".tran"))
         stop = line.split()[2]
@@ -490,7 +493,7 @@ def convergence():
         print(name, [f"{e:.3g}" for e in errors])
         ax.plot(steps, errors, color=color, **LINE), ax.plot(steps, errors, color=color, **DOTS)
         ax.text(steps[0] * 1.08, errors[0], name, va="center", fontsize=9)
-    ax.plot([0.0125, 0.05], [0.7, 11.2], color=MUTED, linewidth=1), ax.text(0.0235, 3.4, "half the step,\na quarter of the error", ha="right", fontsize=9)
+    ax.plot([0.0125, 0.05], [0.7, 11.2], color=colors.muted, linewidth=1), ax.text(0.0235, 3.4, "half the step,\na quarter of the error", ha="right", fontsize=9)
     ax.set(xscale="log", yscale="log", xlabel="Timestep (ps)", ylabel="Error of the arrival time (fs)", xlim=(0.005, 0.5),
            xticks=steps, xticklabels=[f"{s:g}" for s in steps], yticks=(0.01, 0.1, 1, 10, 100), yticklabels=("0.01", "0.1", "1", "10", "100"))
     ax.minorticks_off()
@@ -511,11 +514,11 @@ def ring():
     figure, grid = axes(1, 1, (8, 3.5))
     ax = grid[0, 0]
     n = np.arange(2600)
-    ax.fill_between(n * period / 1000, -single * np.sqrt(n), single * np.sqrt(n), color="#e9eef5", linewidth=0, zorder=0)
+    ax.fill_between(n * period / 1000, -single * np.sqrt(n), single * np.sqrt(n), color=colors.band, linewidth=0, zorder=0)
     for r in runs:
         k = np.arange(len(r))
-        ax.plot(k * period / 1000, r - r[0] - k * period, color=BLUE, linewidth=1, alpha=0.85)
-    ax.text(2, 21, f"grey: {1000 * single:.0f} fs × √(number of turns)", fontsize=9)
+        ax.plot(k * period / 1000, r - r[0] - k * period, color=colors.first, linewidth=1, alpha=0.85)
+    ax.text(2, 21, f"shaded: {1000 * single:.0f} fs × √(number of turns)", fontsize=9)
     ax.set(xlabel="Time (ns)", ylabel="Pulse early or late (ps)", xlim=(0, 100), ylim=(-26, 26))
     figure.tight_layout()
     return figure
@@ -526,7 +529,7 @@ RESULTS = (first_pulse, jtl, xor, margins, junction_iv, squid, aqfp, lines, loss
 
 
 def main():
-    global tools
+    global tools, colors
     names = [f.__name__ for f in CIRCUITS + RESULTS]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("binary", help="josaic, or the path to it")
@@ -544,18 +547,18 @@ def main():
     os.chdir(EXAMPLES)  # the scripts there read their netlists from the current folder
     import sfqtools as tools
 
-    plt.rcParams.update({"font.size": 9.5, "text.color": INK, "axes.labelcolor": MUTED, "xtick.color": MUTED, "ytick.color": MUTED,
-                         "axes.edgecolor": "#bbbbbb", "svg.hashsalt": "josaic"})
-    for draw in CIRCUITS + RESULTS:
-        if args.pictures and draw.__name__ not in args.pictures:
-            continue
-        figure = draw()
-        if draw in CIRCUITS:
-            figure.savefig(output / f"{draw.__name__}.svg", facecolor="white", metadata={"Date": None})
-        else:
-            figure.savefig(output / f"guide_{draw.__name__}.png", dpi=200, facecolor="white")
-        plt.close(figure)
-        print(draw.__name__, flush=True)
+    for colors in (figure_colors.LIGHT, figure_colors.DARK):
+        figure_colors.use(colors)
+        for draw in CIRCUITS + RESULTS:
+            if args.pictures and draw.__name__ not in args.pictures:
+                continue
+            figure = draw()
+            if draw in CIRCUITS:
+                figure.savefig(figure_colors.path(output / f"{draw.__name__}.svg", colors), metadata={"Date": None})
+            else:
+                figure.savefig(figure_colors.path(output / f"guide_{draw.__name__}.png", colors), dpi=200)
+            plt.close(figure)
+            print(draw.__name__ + colors.suffix, flush=True)
 
 
 if __name__ == "__main__":

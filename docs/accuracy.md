@@ -71,7 +71,10 @@ Josaic in every digit shown. The 4-bit adder has transmission lines and follows
 A late pulse also causes the largest voltage errors, because its edges are steep. In the
 multiply–accumulate unit the clock pulse leaves 1.4 ps late, 1.05 ns after it entered:
 
-![The clock output of the RSFQ multiply–accumulate unit at several timesteps](img/timestep.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/timestep-dark.png">
+  <img class="figure" src="img/timestep.png" alt="The clock output of the RSFQ multiply–accumulate unit at several timesteps">
+</picture>
 
 **LC ladders need a small step.** This unit is worse at 0.25 ps than the square law predicts. It models its
 passive lines by LC ladders with a delay of about 0.3 ps per section, √(LC), and a step of 0.25 ps
