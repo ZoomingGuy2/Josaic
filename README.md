@@ -320,6 +320,8 @@ until a pulse arrives. [Runtime and memory](docs/performance.md#domain-solver) e
 
 ## Credits
 
+Josaic is developed by Arda Caliskan at the [SPORT Lab](https://sportlab.usc.edu), University of Southern California.
+
 Johannes Delport wrote JoSIM, under IARPA contract SuperTools (via the U.S. Army Research Office
 grant W911NF-17-1-0120). Josaic is a fork of it that is maintained separately and builds on upstream commit
 [`febd56f`](https://github.com/JoeyDelp/JoSIM/commit/febd56f6fc97773c14d6ff02267cb6d9c851bbb4). Please report

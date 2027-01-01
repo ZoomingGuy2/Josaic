@@ -70,6 +70,8 @@ This is an SFQ pulse that runs through a line of eight junctions. The netlist ha
 
 ## Credits and licence
 
+Josaic is developed by Arda Caliskan at the [SPORT Lab](https://sportlab.usc.edu), University of Southern California.
+
 Johannes Delport wrote JoSIM, under IARPA contract SuperTools (via the U.S. Army Research Office grant
 W911NF-17-1-0120). Josaic is a fork of it that is maintained separately, so please report problems with Josaic
 [to this project](https://github.com/ZoomingGuy2/Josaic/issues).
