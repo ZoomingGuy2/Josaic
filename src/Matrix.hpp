@@ -6,13 +6,12 @@
 #include "Devices.hpp"
 #include "Function.hpp"
 #include "Input.hpp"
+#include "Names.hpp"
 #include "RelevantTrace.hpp"
 #include "Spread.hpp"
 
-#include <string>
-#include <unordered_map>
-#include <unordered_set>
-#include <utility>
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace josaic::engine {
@@ -23,10 +22,13 @@ class Matrix {
     std::vector<Function>                                sourcegen;
     Components                                           components;
     Spread                                               spread;
-    std::unordered_map<std::string, int64_t>             nm; // number of each node
-    std::vector<std::vector<std::pair<double, int64_t>>> nc; // Kirchhoff's current law at each node: factors and currents
-    std::unordered_set<std::string>                      lm; // labels in use
+    Names                                                nm; // nodes
+    size_t                                               nodesExpected = 0;
+    struct Flow { int64_t node; double factor; int64_t current; };
+    std::vector<Flow>                                    flows; // what enters the nodes, for Kirchhoff's current law at each
+    Names                                                lm; // labels in use
     int64_t                                              branchIndex = 0; // number of unknowns
+    // First the current laws of all nodes, then the rows of the devices
     std::vector<double>                                  nz;
     std::vector<int64_t>                                 ci, rp;
     std::vector<RelevantTrace>                           relevantTraces;

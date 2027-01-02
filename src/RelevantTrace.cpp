@@ -10,6 +10,8 @@
 #include "Matrix.hpp"
 
 #include <algorithm>
+#include <string>
+#include <unordered_map>
 
 namespace josaic::engine {
 namespace {
@@ -35,12 +37,12 @@ class Requests {
         matrix_.relevantTraces.push_back({label, quantity, file_, std::move(signal), std::move(subtract)});
     }
     template <class Use> bool with_device(const std::string& label, Use&& use) const {
-        const auto& devices = matrix_.components.devices;
-        const auto  found   = std::find_if(devices.begin(), devices.end(), [&](const auto& device) {
-            return std::visit([&](const auto& d) { return d.label == label; }, device);
-        });
-        if (found != devices.end()) { std::visit(use, *found); }
-        return found != devices.end();
+        const auto& devices = matrix_.components;
+        size_t      k       = 0;
+        while (k < devices.size() && !devices.visit(k, [&](const auto& d) { return d.label == label; })) { ++k; }
+        if (k == devices.size()) { return false; }
+        devices.visit(k, use);
+        return true;
     }
     const CurrentSource* current_source(const std::string& label) const {
         const auto& sources = matrix_.components.currentsources;
@@ -52,8 +54,8 @@ class Requests {
         if (alias != input_.netlist.nodeAliases.end()) { name = alias->second; }
         if (name == "0" || name == "GND") { return std::nullopt; }
         const auto found = matrix_.nm.find(name);
-        if (found == matrix_.nm.end()) { fail::trace(name); }
-        return found->second;
+        if (!found) { fail::trace(name); }
+        return found;
     }
     static Signal across(Quantity quantity, int_o positive, int_o negative) {
         if (quantity == Quantity::Voltage) { return VoltageAcross{positive, negative}; }
@@ -61,7 +63,7 @@ class Requests {
     }
     // Of a device, or of a node if no device has this name.
     Signal across(Quantity quantity, const std::string& name) const {
-        if (!matrix_.lm.count(name)) { return across(quantity, node(name), std::nullopt); }
+        if (!matrix_.lm.contains(name)) { return across(quantity, node(name), std::nullopt); }
         if (const auto* source = current_source(name)) {
             return across(quantity, source->port.positive, source->port.negative);
         }
@@ -89,7 +91,7 @@ class Requests {
         const auto operands = trace_operands(text);
         const auto signal   = [&](const std::string& name) { return quantity == Quantity::Current ? current(name) : across(quantity, name); };
         if (operands.size() == 1) { return add(quantity, operands[0], signal(operands[0])); }
-        const bool nodes = quantity != Quantity::Current && !matrix_.lm.count(operands[0]) && !matrix_.lm.count(operands[1]);
+        const bool nodes = quantity != Quantity::Current && !matrix_.lm.contains(operands[0]) && !matrix_.lm.contains(operands[1]);
         if (nodes) { return add(quantity, operands[0] + "," + operands[1], across(quantity, node(operands[0]), node(operands[1]))); }
         const Signal first = signal(operands[0]);
         add(quantity, text, first, signal(operands[1]));
@@ -153,7 +155,11 @@ class Requests {
     }
     void all_nodes() {
         const auto quantity = input_.argAnal == AnalysisType::Voltage ? Quantity::Voltage : Quantity::Phase;
-        for (const auto& [name, index] : matrix_.nm) {
+        // In the order of a hash table that grew this way, which is that of JoSIM's columns
+        std::unordered_map<std::string, int64_t> nodes;
+        nodes.reserve(matrix_.nodesExpected);
+        for (const auto name : matrix_.nm.all()) { nodes.emplace(name, static_cast<int64_t>(nodes.size())); }
+        for (const auto& [name, index] : nodes) {
             const std::string label = std::string(1, static_cast<char>(quantity)) + "(" + name + ")";
             matrix_.relevantTraces.push_back({label, quantity, -1, across(quantity, index, std::nullopt), std::nullopt});
         }

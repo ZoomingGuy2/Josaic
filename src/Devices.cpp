@@ -57,14 +57,14 @@ class DeviceBuilder {
     Port port(size_t first) const { return {node(word(first)), node(word(first + 1))}; }
 
     std::string new_label() {
-        if (!matrix_.lm.insert(word(0)).second) { fail::duplicate_label(word(0)); }
+        if (!matrix_.lm.add(word(0)).second) { fail::duplicate_label(word(0)); }
         return word(0);
     }
     // The current enters the port at its positive node and leaves it at the negative one.
     void flows(const Port& port, int64_t current, double gain = 1) {
         if (port.positive == port.negative) { return; }
-        if (port.positive) { matrix_.nc.at(static_cast<size_t>(*port.positive)).emplace_back(gain, current); }
-        if (port.negative) { matrix_.nc.at(static_cast<size_t>(*port.negative)).emplace_back(-gain, current); }
+        if (port.positive) { matrix_.flows.push_back({*port.positive, gain, current}); }
+        if (port.negative) { matrix_.flows.push_back({*port.negative, -gain, current}); }
     }
 
     static void entry(Stamp& stamp, int64_t column, double value) {
@@ -254,7 +254,7 @@ class DeviceBuilder {
         return d;
     }
     std::string shared_label() {
-        matrix_.lm.insert(word(0));
+        matrix_.lm.add(word(0));
         return word(0);
     }
     // Rows without any entry are left out, so that the solver reports them.
@@ -311,8 +311,8 @@ class DeviceBuilder {
         given = true;
         if (name == "0" || name == "GND") { return; }
         const auto found = matrix_.nm.find(name);
-        if (found == matrix_.nm.end()) { fail::component(word(0) + ": unknown gate node " + name); }
-        d.gate = found->second;
+        if (!found) { fail::component(word(0) + ": unknown gate node " + name); }
+        d.gate = found;
     }
     // Reads the attributes. What is left is the name of the model.
     std::string junction_attributes(JJ& d, double& area, std::optional<double>& critical) {
@@ -322,7 +322,7 @@ class DeviceBuilder {
         if (line_->size() > 4 && word(3).find('=') == std::string::npos) {
             const auto* model = models_.find<JunctionModel>(word(4), *scope_);
             if (model && model->gwidth) {
-                if (matrix_.nm.count(word(3)) != 0) { set_gate(d, word(3), gateGiven); }
+                if (matrix_.nm.contains(word(3))) { set_gate(d, word(3), gateGiven); }
                 first = 4;
             }
         }
@@ -500,9 +500,29 @@ double scaled_product(std::initializer_list<double> values) {
 
 } // namespace
 
+namespace {
+// Makes room for all devices, so that they never have to move.
+void reserve(Matrix& matrix, const std::vector<std::pair<tokens_t, string_o>>& netlist) {
+    std::array<size_t, 256> count{};
+    for (const auto& element : netlist) { ++count[static_cast<unsigned char>(element.first.front().front())]; }
+    auto& c = matrix.components;
+    c.reserve(netlist.size());
+    c.reserve_kind<Resistor>(count['R']);
+    c.reserve_kind<Inductor>(count['L']);
+    c.reserve_kind<Capacitor>(count['C']);
+    c.reserve_kind<JJ>(count['B']);
+    c.reserve_kind<VoltageSource>(count['V']);
+    c.reserve_kind<PhaseSource>(count['P']);
+    c.reserve_kind<TransmissionLine>(count['T']);
+    c.currentsources.reserve(count['I']);
+    matrix.sourcegen.reserve(count['V'] + count['P'] + count['I']);
+    matrix.flows.reserve(4 * netlist.size());
+}
+} // namespace
+
 void josaic::engine::create_devices(Input& iObj, Matrix& mObj) {
     const auto& netlist = iObj.netlist.expNetlist;
-    mObj.components.devices.reserve(netlist.size());
+    reserve(mObj, netlist);
     ProgressBar   bar(!iObj.argMin, "Creating Matrix", netlist.size());
     DeviceBuilder builder(iObj, mObj);
     double        done = 0;

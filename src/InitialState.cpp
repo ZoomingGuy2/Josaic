@@ -281,8 +281,8 @@ class InitialState {
     }
     void add_current_laws() {
         for (int64_t row = 0; row < nodes_; ++row) {
-            for (const auto& entry : matrix_.nc[row]) {
-                twice([&](int64_t at) { equations_.add(at + row, at + entry.second, entry.first); });
+            for (auto k = matrix_.rp[row]; k < matrix_.rp[row + 1]; ++k) {
+                twice([&](int64_t at) { equations_.add(at + row, at + matrix_.ci[k], matrix_.nz[k]); });
             }
         }
         for (const auto& d : devices_.currentsources) { inject(equations_, count_, d.port, sources[d.source]); }
@@ -476,6 +476,6 @@ bool Simulation::initialize_capacitors(Matrix& matrix) {
     x_.push_back(0.0); // ground
     std::copy(initial.phases.begin(), initial.phases.end(), x_.begin());
     for (auto& [node, phase] : results.phaseBefore) { phase = initial.past(node); }
-    for (auto& device : components.devices) { std::visit(SeedHistory{initial, x_, results}, device); }
+    for (size_t k = 0; k < components.size(); ++k) { components.visit(k, SeedHistory{initial, x_, results}); }
     return true;
 }

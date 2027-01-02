@@ -869,8 +869,7 @@ class Reduction {
     }
     // Current of a device. withNoise: including its own thermal noise, which the recorded current of a device leaves out.
     void device_current(Observation& o, size_t k, bool farSide, real factor, bool withNoise) {
-        const auto& device = c.devices[k];
-        if (std::holds_alternative<Inductor>(device)) { coil_current(o, coilOf[k], factor * coilSign[k]); return; }
+        if (c.is<Inductor>(k)) { coil_current(o, coilOf[k], factor * coilSign[k]); return; }
         if (withNoise && !farSide && noiseOf[k] >= 0) { add(o.noise, noiseOf[k], factor); }
         if (const auto parts = sectionsOf.find(k); parts != sectionsOf.end()) { // a line shorter than a step
             for (const auto& s : parts->second[farSide]) { // P1 is 4 P0 - 3 H, with H the history of the step
@@ -890,26 +889,26 @@ class Reduction {
         const auto& b = net.branches[w.branch];
         BranchWeights u;
         const double t = static_cast<double>(factor * w.sign);
-        if (std::holds_alternative<Resistor>(device)) {
+        if (c.is<Resistor>(k)) {
             u.phase = t * static_cast<double>(w.g / phasePerVolt);
             if (b.kind == BranchKind::Resistor) { // its share of the branch
                 const real share = factor * w.sign * (w.g / phasePerVolt) / b.Y;
                 u.J = -static_cast<double>(share);
                 add(o.sources, b.current, share);
             } else { u.past = -u.phase; }
-        } else if (std::holds_alternative<Capacitor>(device)) {
+        } else if (c.is<Capacitor>(k)) {
             u.phase = t * static_cast<double>(w.Y);
             u.past = -u.phase;
             u.rate1 = -t * static_cast<double>(w.c1);
             u.rate2 = t * static_cast<double>(w.c2);
-        } else if (std::holds_alternative<JJ>(device)) { // the branch without its shunts
+        } else if (c.is<JJ>(k)) { // the branch without its shunts
             const Merged s = static_cast<size_t>(w.branch) < merged.size() ? merged[w.branch] : Merged{};
             u.phase = t * static_cast<double>(b.Y - s.resistor - s.capacitor);
             u.past = t * static_cast<double>(s.resistor + s.capacitor);
             u.J = -t;
             u.rate1 = t * static_cast<double>(s.c1);
             u.rate2 = -t * static_cast<double>(s.c2);
-        } else if (std::holds_alternative<TransmissionLine>(device)) {
+        } else if (c.is<TransmissionLine>(k)) {
             u.phase = t * static_cast<double>(b.lineY);
             u.past = u.wave = -u.phase;
         } else { throw NotCovered{"current of this device"}; }
@@ -917,7 +916,7 @@ class Reduction {
         o.inside.push_back({w.branch, u});
     }
 
-    static bool ideal(const decltype(Components::devices)::value_type& device) { return std::holds_alternative<VoltageSource>(device) || std::holds_alternative<PhaseSource>(device); }
+    bool ideal(size_t k) const { return c.is<VoltageSource>(k) || c.is<PhaseSource>(k); }
 
     struct End { int64_t device; bool far, negative; }; // device -1 - k: current source k
     // Everything attached to a node.
@@ -927,10 +926,10 @@ class Reduction {
             const int p = node(port.positive), n = node(port.negative);
             if (p != n) { ends[p].push_back({device, far, false}); ends[n].push_back({device, far, true}); }
         };
-        for (size_t k = 0; k < c.devices.size(); ++k) {
-            if (tied[k] || ideal(c.devices[k])) { continue; }
-            std::visit([&](const auto& d) { attach(d.port, k, false); }, c.devices[k]);
-            if (const auto* line = std::get_if<TransmissionLine>(&c.devices[k])) { attach(line->port2, k, true); }
+        for (size_t k = 0; k < c.size(); ++k) {
+            if (tied[k] || ideal(k)) { continue; }
+            c.visit(k, [&](const auto& d) { attach(d.port, static_cast<int64_t>(k), false); });
+            if (c.is<TransmissionLine>(k)) { attach(c.get<TransmissionLine>(k).port2, k, true); }
         }
         for (size_t k = 0; k < c.currentsources.size(); ++k) { attach(c.currentsources[k].port, -1 - static_cast<int64_t>(k), false); }
         return ends;
@@ -940,7 +939,7 @@ class Reduction {
         if (behind[k] < 0) { throw NotCovered{"current around a loop of shorts"}; }
         std::vector<int> inside{behind[k]};
         for (size_t i = 0; i < inside.size(); ++i) { for (const auto& t : ties[inside[i]]) { if (above[t.other] == inside[i]) { inside.push_back(t.other); } } }
-        const int positive = std::visit([&](const auto& d) { return node(d.port.positive); }, c.devices[k]);
+        const int positive = c.visit(k, [&](const auto& d) { return node(d.port.positive); });
         const real sign = std::find(inside.begin(), inside.end(), positive) != inside.end() ? -1 : 1;
         for (const int i : inside) {
             for (const auto& e : ends[i]) {
@@ -953,10 +952,10 @@ class Reduction {
     enum class What { Current, FarCurrent, Voltage };
     std::vector<std::pair<int64_t, What>> device_columns() const {
         std::vector<std::pair<int64_t, What>> column(matrix.branchIndex, {-1, What::Current});
-        for (size_t k = 0; k < c.devices.size(); ++k) {
-            std::visit([&](const auto& d) { column[d.current] = {k, What::Current}; }, c.devices[k]);
-            if (const auto* line = std::get_if<TransmissionLine>(&c.devices[k])) { column[line->current2] = {k, What::FarCurrent}; }
-            if (const auto* junction = std::get_if<JJ>(&c.devices[k])) { column[junction->variable] = {k, What::Voltage}; }
+        for (size_t k = 0; k < c.size(); ++k) {
+            c.visit(k, [&](const auto& d) { column[d.current] = {k, What::Current}; });
+            if (c.is<TransmissionLine>(k)) { column[c.get<TransmissionLine>(k).current2] = {k, What::FarCurrent}; }
+            if (c.is<JJ>(k)) { column[c.get<JJ>(k).variable] = {k, What::Voltage}; }
         }
         return column;
     }
@@ -977,7 +976,7 @@ class Reduction {
                     w.phase = 1 / static_cast<double>(phasePerVolt);
                     w.past = -w.phase;
                     o.inside.push_back({place[k].branch, w});
-                } else if (tied[k] || ideal(c.devices[k])) {
+                } else if (tied[k] || ideal(k)) {
                     if (ends.empty()) { ends = collect_ends(); }
                     current_behind(o, k, ends);
                 } else { device_current(o, k, what == What::FarCurrent, 1, false); }
@@ -995,7 +994,7 @@ class Reduction {
           phasePerVolt((1 / sigma) * (real(2) * step / 3)) {}
 
     Reduced run() {
-        const size_t n = c.devices.size();
+        const size_t n = c.size();
         net.sourceType.assign(matrix.sourcegen.size(), SourceType::Unused);
         tied.assign(n, 0);
         behind.assign(n, -1);

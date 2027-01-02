@@ -11,7 +11,7 @@
 
 namespace josaic::engine {
 
-struct Components;
+class Components;
 
 // One stage of a filter that gives white noise another spectrum, of first order or, with zero2 and pole2, of second.
 struct NoiseStage {

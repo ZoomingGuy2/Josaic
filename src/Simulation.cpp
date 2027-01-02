@@ -103,7 +103,7 @@ void Simulation::select_outputs(const Matrix& mObj) {
     requested_.clear();
     if (mObj.relevantTraces.empty()) { // store everything
         for (auto& history : results.xVector) { history.emplace(); }
-        for (const auto& node : mObj.nm) { before(node.second); }
+        for (size_t node = 0; node < mObj.nm.size(); ++node) { before(static_cast<int64_t>(node)); }
     } else {
         for (const auto index : mObj.relevantIndices) { results.xVector.at(static_cast<size_t>(index)).emplace(); }
         for_each_signal(mObj.relevantTraces, [&](const Signal& signal) {
