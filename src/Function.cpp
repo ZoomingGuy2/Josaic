@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 
 namespace josaic::engine {
 namespace {
@@ -223,22 +222,6 @@ std::optional<double> Function::constant_after() const {
     // interpolated sign can differ from the endpoint.
     while (last != 0.0 && first != 0 && line->values[first - 1] == last) { --first; }
     return line->times[first];
-}
-
-std::string Function::identity() const {
-    std::vector<double> parts{static_cast<double>(waveform.index())};
-    const auto          note = [&](std::initializer_list<double> values) { parts.insert(parts.end(), values); };
-    if (const auto* level = std::get_if<Constant>(&waveform)) { note({level->level}); }
-    else if (const auto* lines = std::get_if<Lines>(&waveform)) {
-        parts.insert(parts.end(), lines->times.begin(), lines->times.end());
-        parts.insert(parts.end(), lines->values.begin(), lines->values.end());
-    }
-    else if (const auto* p = std::get_if<Pulse>(&waveform)) { note({p->low, p->high, p->delay, p->rise, p->fall, p->width, p->period}); }
-    else if (const auto* s = std::get_if<Sine>(&waveform)) { note({s->offset, s->amplitude, s->frequency, s->delay, s->damping, s->phase, s->cycles}); }
-    else { return {}; }
-    std::string text(parts.size() * sizeof(double), '\0');
-    std::memcpy(text.data(), parts.data(), text.size());
-    return text;
 }
 
 } // namespace josaic::engine
