@@ -1959,6 +1959,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.2.0/" class="md-nav__link">
         
   
@@ -2452,7 +2536,8 @@ B1    1 0  nb
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>josaic<span class="w"> </span>-m<span class="w"> </span>-o<span class="w"> </span>ramp.csv<span class="w"> </span>junction_iv.cir
 </code></pre></div>
-<p><img alt="Current against voltage: both ways agree, with a jump at 100 µA to 2.8 mV and a return at about 5 µA" class="figure" src="../img/guide_junction_iv.png" /></p>
+<p><img alt="Current against voltage: both ways agree, with a jump at 100 µA to 2.8 mV and a return at about 5 µA" class="figure" loading="lazy" src="../img/guide_junction_iv.png#only-light" />
+<img alt="Current against voltage: both ways agree, with a jump at 100 µA to 2.8 mV and a return at about 5 µA" class="figure" loading="lazy" src="../img/guide_junction_iv-dark.png#only-dark" /></p>
 <p><strong>The command <code>.iv</code></strong> takes the name of a junction model, the largest current and the name of the output file. For each current it makes a run of its
 own with a fresh junction, and averages the voltage. The currents go from 0 up to the largest, back, and then the same with the
 other sign. The file <code>junction_iv.csv</code> appears next to the netlist, with the voltage first:</p>
@@ -2470,7 +2555,8 @@ the table. If the ramp is too fast, corners get round and jumps come late; make 
 to zero voltage only between 10 and 5 µA, because nothing damps it.</p>
 <h2 id="a-squid">A SQUID<a class="headerlink" href="#a-squid" title="Permanent link">&para;</a></h2>
 <p>Two shunted junctions in a loop, and a control line that couples magnetic flux into it:</p>
-<p><img alt="Circuit of the SQUID with two junctions, their shunts, the loop inductors and the control line" class="figure circuit" src="../img/circuit_squid.svg" /></p>
+<p><img alt="Circuit of the SQUID with two junctions, their shunts, the loop inductors and the control line" class="figure circuit" loading="lazy" src="../img/circuit_squid.svg#only-light" />
+<img alt="Circuit of the SQUID with two junctions, their shunts, the loop inductors and the control line" class="figure circuit" loading="lazy" src="../img/circuit_squid-dark.svg#only-dark" /></p>
 <p><a href="../examples/squid.cir">squid.cir</a>:</p>
 <div class="highlight"><pre><span></span><code>* A DC SQUID: two shunted junctions of 100 uA in a loop of 10 pH, and a control line
 .param IBIAS=220u ICONTROL=0
@@ -2528,7 +2614,8 @@ every 5 ps. The first nanosecond is left out, because the SQUID has to settle.</
     <span class="k">for</span> <span class="n">current</span><span class="p">,</span> <span class="n">v0</span><span class="p">,</span> <span class="n">v1</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">currents</span><span class="p">,</span> <span class="n">voltages</span><span class="p">[::</span><span class="mi">2</span><span class="p">],</span> <span class="n">voltages</span><span class="p">[</span><span class="mi">1</span><span class="p">::</span><span class="mi">2</span><span class="p">]):</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">current</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">1e6</span><span class="si">:</span><span class="s2">5.0f</span><span class="si">}</span><span class="s2"> uA  </span><span class="si">{</span><span class="n">v0</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">1e6</span><span class="si">:</span><span class="s2">7.1f</span><span class="si">}</span><span class="s2"> uV  </span><span class="si">{</span><span class="n">v1</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">1e6</span><span class="si">:</span><span class="s2">7.1f</span><span class="si">}</span><span class="s2"> uV"</span><span class="p">)</span>
 </code></pre></div>
-<p><img alt="Left: I-V curves without flux and with half a flux quantum. Right: voltage against flux at 220 µA" class="figure" src="../img/guide_squid.png" /></p>
+<p><img alt="Left: I-V curves without flux and with half a flux quantum. Right: voltage against flux at 220 µA" class="figure" loading="lazy" src="../img/guide_squid.png#only-light" />
+<img alt="Left: I-V curves without flux and with half a flux quantum. Right: voltage against flux at 220 µA" class="figure" loading="lazy" src="../img/guide_squid-dark.png#only-dark" /></p>
 <ul>
 <li><strong>Critical current.</strong> Without flux the SQUID carries 200 µA without a voltage, both junctions together. With half a flux quantum it is only 100 µA.</li>
 <li><strong>V-Φ curve.</strong> At a bias of 220 µA the voltage swings between 238 and 341 µV, with a period of one flux quantum.</li>

@@ -1998,6 +1998,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.2.0/" class="md-nav__link">
         
   
@@ -2673,7 +2757,7 @@ while RN scales inversely. Their product <code>Ic*C*RN^2</code>, and hence nomin
 is preserved. <code>RTYPE=0</code> uses RN throughout, including in place of R0.</p>
 <p>The <a href="https://github.com/ZoomingGuy2/Josaic/blob/master/test/comp/jj_beta_c.cir">complete example</a>
 is checked against explicit RN and the physical current relation
-<code>I=Ic*sin(phi)+V/R+C*dV/dt</code> for beta_c=0.2, 1 and 5 in both modes, including
+<code>I=Ic*sin(phi)+V/R+C*dV/dt</code> for beta_c=0.2, 1 and 5, including
 AREA and instance IC overrides. To calculate RN in a parameter expression,
 use <code>SQRT(BETA*3.291059757e-16/(ICVAL*CVAL))</code>.</p>
 <p><code>RTYPE=1</code> has different subgap, transition and normal-state conductance.
@@ -2726,9 +2810,8 @@ Initial currents follow the existing startup or capacitor-initial-voltage
 procedure. No inductor <code>IC=</code> option is provided. A
 <a href="https://github.com/ZoomingGuy2/Josaic/blob/master/test/comp/nonlinear_inductor.cir">nonlinear LC example</a>
 starts with capacitor energy and zero inductor current.</p>
-<p>Voltage mode applies BDF2 to total flux linkage. Phase mode solves the
-corresponding flux/phase constraint. Both use bounded Newton correction for
-the nonlinear inductor equations; see <a href="../numerics/#nonlinear-inductors">numerical methods</a>.
+<p>The solver uses the constraint between flux and phase, with a bounded Newton
+correction for the nonlinear inductor equations; see <a href="../numerics/#nonlinear-inductors">numerical methods</a>.
 The request is tracked in JoSIM's issue <a href="https://github.com/JoeyDelp/JoSIM/issues/88">#88</a>.</p>
 
 

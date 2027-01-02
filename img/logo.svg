@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
 <title>Josaic</title>
 <g stroke-width="5" stroke-linejoin="round">
-<path fill="#5aa5f7" stroke="#5aa5f7" d="M4 4h16v16h-16zM28 28h16v16h-16zM76 76h16v16h-16zM100 100h16v16h-16z"/>
+<path fill="#c8102e" stroke="#c8102e" d="M4 4h16v16h-16zM28 28h16v16h-16zM76 76h16v16h-16zM100 100h16v16h-16z"/>
 <path fill="#ffffff" stroke="#ffffff" opacity="0.24" d="M28 4h16v16h-16zM52 4h16v16h-16zM76 4h16v16h-16zM4 28h16v16h-16zM52 28h16v16h-16zM100 28h16v16h-16zM4 52h16v16h-16zM28 52h16v16h-16zM76 52h16v16h-16zM100 52h16v16h-16zM4 76h16v16h-16zM52 76h16v16h-16zM100 76h16v16h-16zM28 100h16v16h-16zM52 100h16v16h-16zM76 100h16v16h-16z"/>
-<path fill="#f4783a" stroke="#f4783a" d="M100 4h16v16h-16zM76 28h16v16h-16zM28 76h16v16h-16zM4 100h16v16h-16z"/>
-<path fill="#fff4e2" stroke="#fff4e2" d="M52 52h16v16h-16z"/>
+<path fill="#ffcc00" stroke="#ffcc00" d="M100 4h16v16h-16zM76 28h16v16h-16zM28 76h16v16h-16zM4 100h16v16h-16z"/>
+<path fill="#fff8f0" stroke="#fff8f0" d="M52 52h16v16h-16z"/>
 </g>
 </svg>

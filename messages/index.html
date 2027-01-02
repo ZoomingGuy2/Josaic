@@ -2025,6 +2025,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.2.0/" class="md-nav__link">
         
   
@@ -2628,7 +2712,19 @@ of the output.</p>
 </tr>
 <tr>
 <td><code>Invalid or incomplete expression</code></td>
-<td>A mistake in an expression, such as a missing number or parenthesis</td>
+<td>A mistake in an expression, such as a missing number</td>
+</tr>
+<tr>
+<td><code>Mismatched parenthesis in expression</code></td>
+<td>One parenthesis too many or too few</td>
+</tr>
+<tr>
+<td><code>Missing parameter declaration in: R1 1 0 {2*RX</code></td>
+<td>A brace that is not closed, or a <code>.param</code> line without <code>name=value</code></td>
+</tr>
+<tr>
+<td><code>Model parameter has non-closing parenthesis.</code></td>
+<td>The <code>)</code> at the end of a <code>.model</code> line is missing</td>
 </tr>
 <tr>
 <td><code>There is no waveform called PULS.</code></td>
@@ -2639,12 +2735,40 @@ of the output.</p>
 <td>They are missing, or not closed: <code>PWL(0 0 10p 1m)</code></td>
 </tr>
 <tr>
+<td><code>Total arguments specified do not match the required for SIN.</code> <code>Total values specified do not match the timesteps specified.</code></td>
+<td>A waveform has too few or too many values. The message shows how it is written</td>
+</tr>
+<tr>
+<td><code>Invalid PWL/PWS parameters. Times must not decrease</code></td>
+<td>Two points are in the wrong order. Often one of the times lacks its unit</td>
+</tr>
+<tr>
+<td><code>CUS waveform file was not found.</code></td>
+<td>The name of the file counts from the folder of the netlist</td>
+</tr>
+<tr>
+<td><code>Invalid noise source parameters.</code></td>
+<td><code>.temp</code> is negative, or <code>.neb</code> is not above zero</td>
+</tr>
+<tr>
 <td><code>The IO of line "X1" does not match the subcircuit IO.</code></td>
 <td>The copy of a subcircuit has more or fewer nodes than its definition</td>
 </tr>
 <tr>
 <td><code>The subcircuit in the following line was not found</code></td>
 <td>The definition is missing, or an <code>.include</code></td>
+</tr>
+<tr>
+<td><code>Missing subcircuit io.</code></td>
+<td>A <code>.subckt</code> line names no nodes</td>
+</tr>
+<tr>
+<td><code>Recursive subcircuit dependency detected.</code></td>
+<td>A subcircuit contains itself, directly or through another one</td>
+</tr>
+<tr>
+<td><code>Cyclic include:</code></td>
+<td>A file includes itself, directly or through another one</td>
 </tr>
 <tr>
 <td><code>The coupling factor must lie between -1 and 1.</code></td>
@@ -2680,7 +2804,7 @@ of the output.</p>
 </tr>
 <tr>
 <td><code>Missing main design in netlist.</code></td>
-<td>There are only subcircuits, or only <code>.iv</code></td>
+<td>An <code>.ends</code> is missing, or there are only subcircuits, or only <code>.iv</code></td>
 </tr>
 <tr>
 <td><code>Input file … cannot be found or opened.</code></td>
@@ -2689,6 +2813,10 @@ of the output.</p>
 <tr>
 <td><code>Unknown output type .CIR.</code></td>
 <td><code>-o</code> was followed by the netlist. Write the name of the output after it</td>
+</tr>
+<tr>
+<td><code>Cannot open the requested file for output.</code></td>
+<td>The folder of the output does not exist, or you are not allowed to write there</td>
 </tr>
 </tbody>
 </table>

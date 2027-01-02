@@ -1959,6 +1959,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.2.0/" class="md-nav__link">
         
   
@@ -2434,7 +2518,8 @@
 <p><strong>Margin:</strong> how far can a value move before the circuit fails? <strong>Yield:</strong> how many chips work if all values are a little off at the same time?
 Both need many runs of the same circuit with a check of the result. This guide uses the exclusive-or gate and the
 <a href="../guide_logic_cell/#let-a-script-check-it">check of its truth table</a> from the previous guide.</p>
-<p><img alt="Left: range of each parameter in which the gate works. Right: share of working chips against the spread of all parts" class="figure" src="../img/guide_margins.png" /></p>
+<p><img alt="Left: range of each parameter in which the gate works. Right: share of working chips against the spread of all parts" class="figure" loading="lazy" src="../img/guide_margins.png#only-light" />
+<img alt="Left: range of each parameter in which the gate works. Right: share of working chips against the spread of all parts" class="figure" loading="lazy" src="../img/guide_margins-dark.png#only-dark" /></p>
 <h2 id="margins">Margins<a class="headerlink" href="#margins" title="Permanent link">&para;</a></h2>
 <p><a href="../examples/margins.py">margins.py</a> moves one value at a time and looks for the last whole percent at which the gate still works:</p>
 <div class="highlight"><pre><span></span><code><span class="sd">"""Margins of the gate in xor.cir: how far can a parameter move before the truth table is wrong?"""</span>
@@ -2536,6 +2621,8 @@ standard deviation  10%: 151 of 200 chips work
 <li>Print only what the check needs, at a coarse interval (the fourth number of <code>.tran</code>). Reading a long table in Python takes about as long as the simulation of a small gate.</li>
 <li>Run as many simulations at a time as you have cores; <code>parallel</code> does that.</li>
 <li>Choose the timestep with one run first: <a href="../guide_timestep/">is it small enough?</a></li>
+<li>For many thousands of runs, use the <a href="../API/#margin-scans-on-one-thread">C++ library</a>. It reads the netlist only once and keeps the results in memory. One run of this gate
+  takes 3.4 ms with it, and 6.4 ms if the program starts each time.</li>
 </ul>
 <p>For sweeps without a script of your own, there is a <a href="../sweeps/">helper program</a>.</p>
 

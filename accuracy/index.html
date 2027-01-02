@@ -2048,6 +2048,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.2.0/" class="md-nav__link">
         
   
@@ -2847,7 +2931,8 @@ Josaic in every digit shown. The 4-bit adder has transmission lines and follows
 <a href="#transmission-lines">below</a>.</p>
 <p>A late pulse also causes the largest voltage errors, because its edges are steep. In the
 multiply–accumulate unit the clock pulse leaves 1.4 ps late, 1.05 ns after it entered:</p>
-<p><img alt="The clock output of the RSFQ multiply–accumulate unit at several timesteps" src="../img/timestep.png" /></p>
+<p><img alt="The clock output of the RSFQ multiply–accumulate unit at several timesteps" class="figure" loading="lazy" src="../img/timestep.png#only-light" />
+<img alt="The clock output of the RSFQ multiply–accumulate unit at several timesteps" class="figure" loading="lazy" src="../img/timestep-dark.png#only-dark" /></p>
 <p><strong>LC ladders need a small step.</strong> This unit is worse at 0.25 ps than the square law predicts. It models its
 passive lines by LC ladders with a delay of about 0.3 ps per section, √(LC), and a step of 0.25 ps
 does not resolve them. We tested one such line of 3 mm between its driver and its receiver: with
@@ -2871,23 +2956,23 @@ step in the netlist:</p>
 <td>4-bit Kogge–Stone adder</td>
 <td style="text-align: right;">0.25 ps, 2.53 s</td>
 <td style="text-align: right;">159 fs</td>
-<td style="text-align: right;">0.005 ps, 2.06 s</td>
+<td style="text-align: right;">0.005 ps, 2.03 s</td>
 <td style="text-align: right;">0.009 fs</td>
 <td style="text-align: right;">10,000×</td>
 </tr>
 <tr>
 <td>Partial-product generator</td>
-<td style="text-align: right;">0.25 ps, 5.62 s</td>
+<td style="text-align: right;">0.25 ps, 5.65 s</td>
 <td style="text-align: right;">49.3 fs</td>
-<td style="text-align: right;">0.0039 ps, 5.25 s</td>
-<td style="text-align: right;">0.041 fs</td>
+<td style="text-align: right;">0.005 ps, 4.04 s</td>
+<td style="text-align: right;">0.049 fs</td>
 <td style="text-align: right;">1,000×</td>
 </tr>
 <tr>
 <td>JTL string</td>
 <td style="text-align: right;">0.25 ps, 4.57 s</td>
 <td style="text-align: right;">88.6 fs</td>
-<td style="text-align: right;">0.0039 ps, 1.37 s</td>
+<td style="text-align: right;">0.0039 ps, 1.39 s</td>
 <td style="text-align: right;">0.040 fs</td>
 <td style="text-align: right;">2,000×</td>
 </tr>
@@ -2895,7 +2980,7 @@ step in the netlist:</p>
 <td>Multiply–accumulate unit</td>
 <td style="text-align: right;">0.25 ps, 54.4 s</td>
 <td style="text-align: right;">1,362 fs</td>
-<td style="text-align: right;">0.01 ps, 44.7 s</td>
+<td style="text-align: right;">0.01 ps, 45.5 s</td>
 <td style="text-align: right;">1.24 fs</td>
 <td style="text-align: right;">1,000×</td>
 </tr>
@@ -2903,7 +2988,7 @@ step in the netlist:</p>
 <td>Multiplexer</td>
 <td style="text-align: right;">0.1 ps, 6.79 s</td>
 <td style="text-align: right;">34.1 fs</td>
-<td style="text-align: right;">0.0031 ps, 3.78 s</td>
+<td style="text-align: right;">0.0031 ps, 3.74 s</td>
 <td style="text-align: right;">0.038 fs</td>
 <td style="text-align: right;">800×</td>
 </tr>
@@ -2911,7 +2996,7 @@ step in the netlist:</p>
 <td>8-bit Kogge–Stone adder</td>
 <td style="text-align: right;">0.02 ps, 189 s</td>
 <td style="text-align: right;">1.02 fs</td>
-<td style="text-align: right;">0.0025 ps, 46.8 s</td>
+<td style="text-align: right;">0.0025 ps, 43.6 s</td>
 <td style="text-align: right;">0.016 fs</td>
 <td style="text-align: right;">60×</td>
 </tr>
@@ -3176,42 +3261,42 @@ segments delays the clock by 28.1 ps at the output gates. That explains the firs
 <td>rounded (default), also JoSIM 3.1.0</td>
 <td style="text-align: right;">27.9 ps late</td>
 <td style="text-align: right;">39</td>
-<td style="text-align: right;">16.2 s (Josaic)</td>
+<td style="text-align: right;">15.0 s (Josaic)</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.02 ps</td>
 <td>rounded</td>
 <td style="text-align: right;">0.25 ps early</td>
 <td style="text-align: right;">27</td>
-<td style="text-align: right;">27.1 s</td>
+<td style="text-align: right;">23.4 s</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.01 ps</td>
 <td>rounded</td>
 <td style="text-align: right;">0.03 ps early</td>
 <td style="text-align: right;">17</td>
-<td style="text-align: right;">37.1 s</td>
+<td style="text-align: right;">35.1 s</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.005 ps</td>
 <td>rounded</td>
 <td style="text-align: right;">0.03 ps late</td>
 <td style="text-align: right;">22</td>
-<td style="text-align: right;">77.3 s</td>
+<td style="text-align: right;">72.1 s</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.0025 ps</td>
 <td>rounded</td>
 <td style="text-align: right;">0.01 ps late</td>
 <td style="text-align: right;">13</td>
-<td style="text-align: right;">169 s</td>
+<td style="text-align: right;">146 s</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.03125 ps</td>
 <td>exact (<code>-A</code>)</td>
-<td style="text-align: right;">less than 0.001 ps</td>
-<td style="text-align: right;">9</td>
-<td style="text-align: right;">about 10 min</td>
+<td style="text-align: right;">0.001 ps late</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">33.4 s</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.001 ps</td>
@@ -3223,7 +3308,7 @@ segments delays the clock by 28.1 ps at the output gates. That explains the firs
 </tbody>
 </table>
 <p>"Off by" is the median over all output pulses, measured against the run at 0.001 ps, where
-every delay is a whole number of steps. The run with <code>-A</code> used the <a href="../performance/#block-solver">previous engine</a>; the present one is faster. "Bits that differ" counts the output bits, out of 396, that are not those
+every delay is a whole number of steps. "Bits that differ" counts the output bits, out of 396, that are not those
 of that run. The <a href="#circuits-that-decide-by-a-hair">next section</a> explains why this number does not go
 to zero.</p>
 <h3 id="aqfp-output-buffer-against-wrspice">AQFP output buffer against WRspice<a class="headerlink" href="#aqfp-output-buffer-against-wrspice" title="Permanent link">&para;</a></h3>
@@ -3288,7 +3373,7 @@ most 0.98 fs.</p>
 <h2 id="circuits-that-decide-by-a-hair">Circuits that decide by a hair<a class="headerlink" href="#circuits-that-decide-by-a-hair" title="Permanent link">&para;</a></h2>
 <p>An AQFP gate decides by the sign of a small input current. If that current is almost zero when the
 clock rises, the smallest change decides: another timestep, another compiler, or a bias
-current that differs in the 13th digit. In the 32-bit adder this concerns 38 of the 396 output
+current that differs in the 13th digit. In the 32-bit adder this concerns 40 of the 396 output
 bits: they are not the same in all of the five most accurate runs. No simulator can predict such
 a bit, and noise would decide it in a chip. So it is worth looking for them: run the circuit at two or
 three timesteps and compare the outputs.</p>
@@ -3308,11 +3393,8 @@ step draws other noise. How accurate the noise itself is, and which timestep it 
 <a href="../noise_sources/#how-accurate-is-it">Noise</a>.</p>
 <h2 id="how-this-was-measured">How this was measured<a class="headerlink" href="#how-this-was-measured" title="Permanent link">&para;</a></h2>
 <ul>
-<li>JoSIM 3.1.0 is the official Linux binary. Josaic was measured as version 0.1.0, which has the same
-  engine as version 1.0.0: the errors come from a build with GCC 16.2.1, the times from the Linux package for download. At the
-  timesteps of the netlists both write the same files, byte for byte.</li>
-<li>The longest runs of Josaic (the multiply–accumulate unit at 0.01 ps, the 8-bit adder at 0.0025 ps and the AQFP adder at 0.02 to 0.0025 ps)
-  were timed while other programs ran on other cores. Alone they are a few percent faster.</li>
+<li>JoSIM 3.1.0 is the official Linux binary, and Josaic the Linux package of version 1.3.0. The comparison with WRspice and with the AQFP output buffer
+  was made with version 0.1.0; the results have not changed since.</li>
 <li>The circuits are those of the <a href="../performance/#measured-results">runtime table</a>, printed
   at the same times in all runs. All times are for one performance core of an Intel Core i9-12900K at
   2.7 GHz.</li>

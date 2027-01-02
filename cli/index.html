@@ -1350,6 +1350,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-v-1-shows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What -V 1 shows
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#exit-code" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1981,6 +1992,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.2.0/" class="md-nav__link">
         
   
@@ -2447,6 +2542,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-v-1-shows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What -V 1 shows
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#exit-code" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2548,7 +2654,7 @@ very end of the line writes <code>output.csv</code>. The result can never replac
 </tr>
 <tr>
 <td><code>-a 0</code>, <code>--analysis 0</code></td>
-<td>Calculates with voltages instead of phases. The default, <code>-a 1</code>, calculates with phases: it is faster, and the results are the same within the error of the timestep</td>
+<td>Without a <code>.print</code> line, records the voltages of the nodes instead of their phases. The calculation is the same with <code>-a 1</code>, the default</td>
 </tr>
 </tbody>
 </table>
@@ -2587,6 +2693,62 @@ very end of the line writes <code>output.csv</code>. The result can never replac
 <div class="highlight"><pre><span></span><code>Domain solver not used: controlled sources
 </code></pre></div>
 <p><a href="../not_supported/#what-runs-on-a-slower-engine">What runs on a slower engine</a> explains these reasons.</p>
+<h2 id="what-v-1-shows">What <code>-V 1</code> shows<a class="headerlink" href="#what-v-1-shows" title="Permanent link">&para;</a></h2>
+<p>Before the run come the seed and the size of the circuit, after it how the circuit was solved:</p>
+<div class="highlight"><pre><span></span><code>RNG seed: 1231756354676447811
+...
+Solver unknowns: 17 / 1499
+...
+Domains / groups / separators: 33 / 12 / 17
+Groups awake: 42.9227%
+Steps with a junction beyond its gap: 0
+Threads: 1, together in 0% of the steps
+Effective timestep (s): 5.000000000000000152E-14
+Computed samples: 13999
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RNG seed</code></td>
+<td>The seed of this run. With it in <code>.option seed=</code> the same noise and the same spread come again</td>
+</tr>
+<tr>
+<td><code>Solver unknowns</code></td>
+<td>How many unknowns the engine solves together in each step, and how many JoSIM's method has</td>
+</tr>
+<tr>
+<td><code>Domains / groups / separators</code></td>
+<td>How many pieces the <a href="../performance/#domain-solver">fast engine</a> cut the circuit into, in how many groups of up to four equal ones it calculates them, and how many unknowns connect them</td>
+</tr>
+<tr>
+<td><code>Groups awake</code></td>
+<td>The share of the work that was done. The rest was skipped, because nothing moved there</td>
+</tr>
+<tr>
+<td><code>Steps with a junction beyond its gap</code></td>
+<td>In these steps a junction was above its gap voltage. They take longer</td>
+</tr>
+<tr>
+<td><code>Threads</code></td>
+<td>How many threads <code>-j</code> allowed, and in how many steps they really shared the work</td>
+</tr>
+<tr>
+<td><code>Effective timestep</code></td>
+<td>The timestep that was used, in seconds. It is smaller than that of the netlist if <a href="../numerics/#timestep-and-startup">Josaic had to lower it</a></td>
+</tr>
+<tr>
+<td><code>Computed samples</code></td>
+<td>The number of timesteps, including the time before 0 in which the circuit settles</td>
+</tr>
+</tbody>
+</table>
+<p>The lines in between, from <code>Eliminated driven inductors</code> to <code>SIMD junctions</code>, belong to the previous engine (<code>-b</code>) and are 0 or <code>no</code> with the fast one.</p>
 <h2 id="exit-code">Exit code<a class="headerlink" href="#exit-code" title="Permanent link">&para;</a></h2>
 <p>0 means that the simulation finished and the table was written. After an error it is 255, and the message is in the standard error output. Scripts should
 check this number. <a href="../messages/">Messages and warnings</a> explains the messages.</p>

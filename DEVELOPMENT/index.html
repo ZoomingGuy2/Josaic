@@ -1891,7 +1891,18 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Tests and coverage">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-for-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for the code
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Rules for the code">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1984,6 +1995,90 @@
     
   
     Updating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
   
 
     
@@ -2473,7 +2568,18 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Tests and coverage">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-for-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules for the code
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Rules for the code">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2546,10 +2652,10 @@ Windows, use <code>build/dev/Release/josaic.exe</code>.</p>
 release package. Clang is part of Visual Studio ("C++ Clang tools for Windows").
 Microsoft's own compiler works too, but leaves out the AVX2 code of the previous engine. A
 build with GCC (MinGW) does not contain the <a href="../performance/#domain-solver">domain solver</a>.</p>
-<p>The default build links jemalloc when available. The CLI and worker keep
-jemalloc's allocation throughput but set a 50 ms dirty-page decay and zero
+<p>The default build links jemalloc when available. The CLI keeps
+jemalloc's allocation throughput and sets a 50 ms dirty-page decay and zero
 muzzy decay so freed pages are returned promptly. Configure with
-<code>-DJOSIM_USE_JEMALLOC=OFF</code> to use the system allocator; numerical results are
+<code>-DJOSAIC_USE_JEMALLOC=OFF</code> to use the system allocator; numerical results are
 unchanged.</p>
 <p>Release builds use the pinned jemalloc 5.4.0 source in
 <code>cmake/dependency_sources.cmake</code>. Linux packages bundle
@@ -2569,7 +2675,7 @@ data; a normal Release build uses the same code paths. The published
 runtime/memory benchmark uses the default non-PGO build.</p>
 <p>CMake downloads the solver sources and checks their SHA-256 hashes. For an
 offline build, download them beforehand:</p>
-<div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>-DJOSIM_DEPENDENCY_DIR<span class="o">=</span>build/dependencies<span class="w"> </span>-P<span class="w"> </span>cmake/prepare_dependencies.cmake
+<div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>-DJOSAIC_DEPENDENCY_DIR<span class="o">=</span>build/dependencies<span class="w"> </span>-P<span class="w"> </span>cmake/prepare_dependencies.cmake
 cmake<span class="w"> </span>-S<span class="w"> </span>.<span class="w"> </span>-B<span class="w"> </span>build/dev<span class="w"> </span>-C<span class="w"> </span>build/dependencies/sources.cmake
 </code></pre></div>
 <p><code>sources.cmake</code> contains absolute paths. Regenerate it if the dependency
@@ -2580,9 +2686,9 @@ be run in separate processes.</p>
 <h2 id="install-the-library">Install the library<a class="headerlink" href="#install-the-library" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>--install<span class="w"> </span>build/dev<span class="w"> </span>--config<span class="w"> </span>Release<span class="w"> </span>--prefix<span class="w"> </span>build/install
 </code></pre></div>
-<p>Set <code>CMAKE_PREFIX_PATH</code> to the installation directory in your application, then
-use <code>find_package(josim 1.2.0 CONFIG REQUIRED)</code> and link <code>josim::josim</code>. See
-<a href="../API/">Embedding JoSIM</a> for the calling sequence and error handling.</p>
+<p>Set <code>CMAKE_PREFIX_PATH</code> to the installation directory when configuring your application.
+Use <code>find_package(josaic 1.3.0 CONFIG REQUIRED)</code> and link <code>josaic::josaic</code>.
+The <a href="../API/">C++ guide</a> includes a complete example and shows how to run repeated trials, search margins and score the candidates of an optimizer.</p>
 <table>
 <thead>
 <tr>
@@ -2593,36 +2699,40 @@ use <code>find_package(josim 1.2.0 CONFIG REQUIRED)</code> and link <code>josim:
 <tbody>
 <tr>
 <td>Default</td>
-<td>Static JoSIM and KLU; default compiler runtime</td>
+<td>Static Josaic with KLU included</td>
 </tr>
 <tr>
 <td><code>BUILD_SHARED_LIBS=ON</code></td>
-<td>Shared JoSIM with static KLU</td>
+<td>Shared Josaic with KLU included</td>
 </tr>
 <tr>
 <td><code>MAKING_STATIC_BUILD=ON</code></td>
-<td>Static JoSIM and KLU; static MSVC runtime on Windows, static C++ runtime with GNU/Linux</td>
+<td>Static Josaic with a static MSVC runtime on Windows or static C++ runtime on GNU/Linux</td>
 </tr>
 </tbody>
 </table>
-<p>The last two options cannot be combined. macOS uses its system runtime. A static
-C++ runtime on Linux does not make glibc static. Older GNU compilers may need
-<code>stdc++fs</code>; CMake checks this when configuring.</p>
-<p>The installed executable finds shared JoSIM relative to its installation.
-Windows applications using the shared library must make the installation's
-<code>bin</code> directory available to the DLL loader.</p>
-<p>For repeated local trials, build <code>josim-worker</code> alongside <code>josaic</code> with
-<code>cmake --build build/dev --config Release --target josim-worker</code>. The worker
-uses a binary stdin/stdout protocol for compatible clients. Use a
-worker and CLI built from the same revision. For direct netlist simulation,
-use <code>josaic</code>.</p>
+<p>The last two options cannot be combined. On Windows, add the installation's <code>bin</code> directory to the
+DLL search path for applications that use the shared library. On Linux a static C++ runtime still uses glibc.</p>
+<p>To build just the library, configure with <code>-DJOSAIC_BUILD_PROGRAMS=OFF</code>. This also skips the test suite,
+which uses the CLI. A project that includes Josaic with <code>add_subdirectory</code> gets the library alone by default.</p>
 <h2 id="tests-and-coverage">Tests and coverage<a class="headerlink" href="#tests-and-coverage" title="Permanent link">&para;</a></h2>
 <p>CTest runs the circuit examples, numerical comparisons, input/output tests and
 an application built against the installed library. Use <code>ctest --test-dir build/dev -N</code> to list the tests.</p>
+<h2 id="rules-for-the-code">Rules for the code<a class="headerlink" href="#rules-for-the-code" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>python3<span class="w"> </span>-B<span class="w"> </span>tools/lint.py
+</code></pre></div>
+<p>This needs clang and clang-tidy 18 or later, and also runs for every pull request. The rules are in <code>.clang-tidy</code>:</p>
+<ul>
+<li>A function has at most 80 lines, 15 branches, 5 parameters and 5 levels of nesting.</li>
+<li>A <code>switch</code> over an enumeration lists every case, without a <code>default</code>. A <code>std::visit</code> covers every alternative.</li>
+<li>No C-style casts, <code>const_cast</code> or <code>reinterpret_cast</code>, no unused code, and no warnings with <code>-Wall -Wextra</code>.</li>
+</ul>
+<p>An exception has its rule and its reason next to it: <code>// NOLINTNEXTLINE(rule): reason</code>. They are for the innermost loops,
+where splitting a function would cost speed.</p>
 <p>For AddressSanitizer, UndefinedBehaviorSanitizer and leak detection:</p>
 <div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>-S<span class="w"> </span>.<span class="w"> </span>-B<span class="w"> </span>build/sanitizers<span class="w"> </span>-DCMAKE_BUILD_TYPE<span class="o">=</span>Debug<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-DCMAKE_C_COMPILER<span class="o">=</span>clang<span class="w"> </span>-DCMAKE_CXX_COMPILER<span class="o">=</span>clang++<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-DJOSIM_SANITIZERS<span class="o">=</span>ON
+<span class="w">  </span>-DJOSAIC_SANITIZERS<span class="o">=</span>ON
 cmake<span class="w"> </span>--build<span class="w"> </span>build/sanitizers<span class="w"> </span>--parallel<span class="w"> </span><span class="m">4</span>
 <span class="nv">ASAN_OPTIONS</span><span class="o">=</span><span class="nv">detect_leaks</span><span class="o">=</span><span class="m">1</span>:halt_on_error<span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
 <span class="nv">UBSAN_OPTIONS</span><span class="o">=</span><span class="nv">halt_on_error</span><span class="o">=</span><span class="m">1</span>:print_stacktrace<span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
@@ -2636,7 +2746,7 @@ python3<span class="w"> </span>-B<span class="w"> </span>tools/check_coverage.py
 <span class="w">  </span>--output<span class="w"> </span>artifacts/coverage/policy.json
 </code></pre></div>
 <p>Use a new build/output directory for each run. The report covers JoSIM source
-and headers; solver dependencies, the spline library, generated code and tests
+and headers; solver dependencies, generated code and tests
 are excluded. The second command checks the result against the project's
 coverage requirements.</p>
 <p><a href="https://github.com/ZoomingGuy2/Josaic/tree/master/test/reference">Reference circuit data</a>
@@ -2657,8 +2767,8 @@ commands; these dependencies are not needed to build or run JoSIM.</p>
 <li><code>regression::noise_scripts</code> runs the two <a href="../noise_sources/#how-accurate-is-it">scripts for users</a>,
   <code>benchmarks/accuracy/noise.py</code> and <code>jitter.py</code>, with little data. It leaves out the second one if NumPy is missing.</li>
 </ul>
-<p>The picture on the page <a href="../noise_sources/">Noise</a> comes from the same scripts. It takes a few minutes and needs
-the environment <code>build/science</code> from above:</p>
+<p>The pictures on the page <a href="../noise_sources/">Noise</a> come from the same scripts. There is one for light
+and one for dark pages. They take a few minutes and need the environment <code>build/science</code> from above:</p>
 <div class="highlight"><pre><span></span><code>build/science/bin/python<span class="w"> </span>-B<span class="w"> </span>tools/noise_figure.py<span class="w"> </span>build/dev/josaic
 </code></pre></div>
 <h3 id="checks-of-the-domain-solver">Checks of the domain solver<a class="headerlink" href="#checks-of-the-domain-solver" title="Permanent link">&para;</a></h3>
@@ -2666,11 +2776,11 @@ the environment <code>build/science</code> from above:</p>
 <a href="../performance/#domain-solver">domain solver</a> with the reference path on circuits
 that reach each of its parts. Two longer checks are meant for changes to this
 solver. They are not part of the default build or of CTest.</p>
-<p><code>josim-domain-fuzz</code> compares the two on random circuits, on Linux and macOS:</p>
-<div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>--build<span class="w"> </span>build/dev<span class="w"> </span>--target<span class="w"> </span>josim-domain-fuzz
-build/dev/test/josim-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">8</span>
-build/dev/test/josim-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">4</span><span class="w"> </span>--threads<span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="c1"># one thread against several</span>
-build/dev/test/josim-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">8</span><span class="w"> </span>--exact<span class="w">     </span><span class="c1"># with -A and delays between timesteps</span>
+<p><code>josaic-domain-fuzz</code> compares the two on random circuits, on Linux and macOS:</p>
+<div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>--build<span class="w"> </span>build/dev<span class="w"> </span>--target<span class="w"> </span>josaic-domain-fuzz
+build/dev/test/josaic-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">8</span>
+build/dev/test/josaic-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">4</span><span class="w"> </span>--threads<span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="c1"># one thread against several</span>
+build/dev/test/josaic-domain-fuzz<span class="w"> </span>--count<span class="w"> </span><span class="m">20000</span><span class="w"> </span>--jobs<span class="w"> </span><span class="m">8</span><span class="w"> </span>--exact<span class="w">     </span><span class="c1"># with -A and delays between timesteps</span>
 </code></pre></div>
 <p>Repeat it with <code>--low-gaps</code>, <code>--large</code>, <code>--everything</code> and <code>--recording</code>;
 <code>--help</code> explains these options. A circuit that fails is written to the current
@@ -2680,7 +2790,7 @@ one circuit in 40,000 fails although nothing is wrong, by a small margin and wit
 a timestep of a few femtoseconds, see <a href="../numerics/#domain-solver">rounding</a>.</p>
 <p><code>test/domain_faults.py</code> checks the test itself. It builds the solver with one
 deliberate fault after another, and <code>regression::domains</code> has to notice each:</p>
-<div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>--build<span class="w"> </span>build/dev<span class="w"> </span>--target<span class="w"> </span>josim-domain-regression
+<div class="highlight"><pre><span></span><code>cmake<span class="w"> </span>--build<span class="w"> </span>build/dev<span class="w"> </span>--target<span class="w"> </span>josaic-domain-regression
 python3<span class="w"> </span>-B<span class="w"> </span>test/domain_faults.py<span class="w"> </span>build/dev
 </code></pre></div>
 <p>It needs Linux and the Makefile generator, and takes a minute or two on a desktop

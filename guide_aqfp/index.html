@@ -1959,6 +1959,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.2.0/" class="md-nav__link">
         
   
@@ -2433,7 +2517,8 @@
 <h1 id="aqfp-buffers">AQFP buffers<a class="headerlink" href="#aqfp-buffers" title="Permanent link">&para;</a></h1>
 <p>An adiabatic quantum-flux parametron (AQFP) stores a bit as the direction of a current, and an alternating clock current switches it on and off.
 This example is a chain of four buffers at 5 GHz with a clock of four phases.</p>
-<p><img alt="Circuit of one buffer: two junctions, their loop, the clock line, the inductor LQ and the coupled output" class="figure circuit" src="../img/circuit_aqfp.svg" /></p>
+<p><img alt="Circuit of one buffer: two junctions, their loop, the clock line, the inductor LQ and the coupled output" class="figure circuit" loading="lazy" src="../img/circuit_aqfp.svg#only-light" />
+<img alt="Circuit of one buffer: two junctions, their loop, the clock line, the inductor LQ and the coupled output" class="figure circuit" loading="lazy" src="../img/circuit_aqfp-dark.svg#only-dark" /></p>
 <h2 id="the-netlist">The netlist<a class="headerlink" href="#the-netlist" title="Permanent link">&para;</a></h2>
 <p><a href="../examples/aqfp.cir">aqfp.cir</a>:</p>
 <div class="highlight"><pre><span></span><code>* Four AQFP buffers in a row, clocked at 5 GHz with four phases
@@ -2486,7 +2571,8 @@ ROUT d4  0   1
 <h2 id="the-result">The result<a class="headerlink" href="#the-result" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>josaic<span class="w"> </span>-o<span class="w"> </span>aqfp.csv<span class="w"> </span>aqfp.cir
 </code></pre></div>
-<p><img alt="Clock currents, input data and the current in LQ of each buffer; the bits 1 0 1 1 0 move from buffer to buffer" class="figure" src="../img/guide_aqfp.png" /></p>
+<p><img alt="Clock currents, input data and the current in LQ of each buffer; the bits 1 0 1 1 0 move from buffer to buffer" class="figure" loading="lazy" src="../img/guide_aqfp.png#only-light" />
+<img alt="Clock currents, input data and the current in LQ of each buffer; the bits 1 0 1 1 0 move from buffer to buffer" class="figure" loading="lazy" src="../img/guide_aqfp-dark.png#only-dark" /></p>
 <p>While the clock of a buffer is on, its current is about ±90 to 100 µA, although only 5 µA came in. The bits 1 0 1 1 0 appear in each buffer 50 ps later
 than in the one before.</p>
 <p><a href="../examples/aqfp_bits.py">aqfp_bits.py</a> reads the bits at the time when the clock current of each buffer is largest:</p>

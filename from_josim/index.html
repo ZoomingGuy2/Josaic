@@ -1937,6 +1937,90 @@
   
   
     <li class="md-nav__item">
+      <a href="../releases/v1.3.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/v1.2.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes 1.2.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../releases/v1.2.0/" class="md-nav__link">
         
   
@@ -2417,12 +2501,17 @@ instead of <code>josim-cli</code>. Both programs can be installed side by side. 
   the new engine is not the cause.</li>
 <li><strong>Warnings</strong> about <a href="../messages/#rounded-delays">rounded line delays</a> and about
   <a href="../messages/#noise">noise settings</a> that spoil a result.</li>
+<li><strong>A <a href="../API/">C++ library</a></strong> keeps a circuit in memory and runs it again and again with other values, for margin searches and optimizers of your own.</li>
+<li><strong>Pi junctions</strong> (<code>PHI=PI</code>) in a superconducting loop find their <a href="../numerics/#timestep-and-startup">spontaneous current</a> by themselves.</li>
 <li><strong>Mistakes in a netlist</strong> that used to go unnoticed are reported, such as <a href="../messages/#words-without-effect">words without effect</a> or an impossible
   coupling factor.</li>
 </ul>
 <p>Threads on the new engine, the two junction models, the additional noise with its warnings, and the reports of mistakes in a netlist came with
-version 1.1.0, and transmission lines with losses with version 1.2.0.</p>
-<p>The old options <code>-p</code> and <code>-x</code> do not exist any more. If you come from JoSIM 3.0 or older, <a href="../compatibility/">Updating</a> lists what
+version 1.1.0, transmission lines with losses and pi junctions that start by themselves with version 1.2.0, and the library in its present form with
+version 1.2.2. <a href="../compatibility/">Updating</a> lists what changed from one version to the next.</p>
+<p>JoSIM can calculate with voltages (<code>-a 0</code>) or with phases (<code>-a 1</code>). Josaic always uses phases, and <code>-a</code> only chooses what is recorded when a netlist has
+no <code>.print</code> line.</p>
+<p>The old options <code>-p</code> and <code>-x</code> do not exist any more. If you come from JoSIM 3.0 or older, <a href="../compatibility/">Updating</a> also has what
 changed since then.</p>
 <p>Now that a run takes less time, the best use of it is usually <a href="../guide_timestep/">a smaller timestep</a>.</p>
 <h2 id="from-wrspice">From WRspice<a class="headerlink" href="#from-wrspice" title="Permanent link">&para;</a></h2>
