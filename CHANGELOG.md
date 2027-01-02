@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - Every run calculates with phases. `-a 0` and `Analysis::Voltage` still record the node voltages of a netlist without `.print`,
   and such runs are now as fast as the others. Their results differ from before only by rounding.
@@ -8,6 +8,7 @@
 - Unbalanced braces in expressions are an error.
 - `-V 1` counts all compact devices of the previous engine and lines its table up on the right.
 - Simulations start faster, and output files and noise take less time. The results are the same to the last digit.
+- The manual explains the table of `-V 1`, lists the functions for expressions and more error messages, and has new measurements.
 - The source is a quarter smaller. `tools/lint.py` checks [rules for the code](docs/DEVELOPMENT.md#rules-for-the-code) in every build.
 
 ## 1.2.2

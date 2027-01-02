@@ -1,5 +1,12 @@
 # Updating
 
+## From 1.2.2 to 1.3.0
+
+Netlists run as before and give the same results, with one exception: with `-a 0`, or `Analysis::Voltage` in the library, every run now calculates
+with phases, as it always did with `-a 1`. Such results change only by rounding, and the runs are as fast as the others.
+
+Programs that use the C++ library keep working without a change, and the ABI is still version 16.
+
 ## From 1.2.1 to 1.2.2
 
 The separate `josaic-worker` executable and its binary protocol have been removed. Applications that
