@@ -83,10 +83,13 @@ void Matrix::start_over() {
 }
 
 void Matrix::number_nodes(Input& iObj) {
-    nodesExpected = iObj.netlist.expNetlist.size() * 2;
-    nm.reserve(nodesExpected);
+    if (!nm.size()) { nodesExpected = iObj.netlist.expNetlist.size() * 2; }
+    nm.reserve(iObj.netlist.expNetlist.size());
+    ends.assign(iObj.netlist.expNetlist.size(), {-1, -1, -1, -1});
+    size_t place = 0;
     for (auto& element : iObj.netlist.expNetlist) {
         auto& tokens = element.first;
+        auto& own    = ends[place++];
         expand_inline_parameters(tokens, element.second, iObj.parameters);
         const char  type   = tokens.at(0).at(0);
         if (type == 'K') { continue; }
@@ -94,7 +97,7 @@ void Matrix::number_nodes(Input& iObj) {
         if (tokens.size() < 4) { fail::component(Misc::vector_to_string(tokens)); }
         for (size_t k = 1; k <= nodes; ++k) {
             if (k == 3 && tokens.size() < 6) { fail::component(Misc::vector_to_string(tokens)); }
-            if (tokens[k] != "GND" && tokens[k] != "0") { nm.add(tokens[k]); }
+            if (tokens[k] != "GND" && tokens[k] != "0") { own[k - 1] = nm.add(tokens[k]).first; }
         }
     }
     branchIndex = static_cast<int64_t>(nm.size()); // the currents follow the nodes
@@ -110,8 +113,11 @@ void Matrix::create_matrix(Input& iObj) {
     lm.reserve(iObj.netlist.expNetlist.size());
     number_nodes(iObj);
     fit_step_to_lines(iObj);
+    const size_t lines = iObj.netlist.expNetlist.size();
     if (spread.deterministic_capacitance()) { merge_parallel_capacitors(iObj); }
+    if (iObj.netlist.expNetlist.size() != lines) { number_nodes(iObj); } // the same nodes, but fewer lines
     create_devices(iObj, *this);
+    decltype(ends)().swap(ends);
     Advice::give(Advice::rounded_lines(components, iObj));
     Advice::give(Advice::short_lossy_lines(components, iObj));
     if (!warnedAboutWords_) { warnedAboutWords_ = Advice::give(Advice::unused_words(iObj)); }

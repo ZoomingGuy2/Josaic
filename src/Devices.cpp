@@ -39,6 +39,8 @@ class DeviceBuilder {
     const double             h_;
     const tokens_t*          line_ = nullptr;
     const string_o*          scope_ = nullptr;
+    size_t                   place_ = 0;                     // of the line in the netlist
+    std::unordered_map<std::string, Function> plainSources_; // of netlists without parameters
 
     const std::string& word(size_t k) const { return line_->at(k); }
     std::string        text() const { return Misc::vector_to_string(*line_); }
@@ -50,11 +52,11 @@ class DeviceBuilder {
         if (const auto expression = attribute(token, name)) { target = number(*expression); }
     }
 
-    int_o node(const std::string& name) const {
-        if (name == "0" || name == "GND") { return std::nullopt; }
-        return matrix_.nm.at(name);
+    Port port(size_t first) const {
+        const auto& ends = matrix_.ends[place_];
+        const auto  end  = [&](size_t k) { return ends[k - 1] < 0 ? int_o() : int_o(ends[k - 1]); };
+        return {end(first), end(first + 1)};
     }
-    Port port(size_t first) const { return {node(word(first)), node(word(first + 1))}; }
 
     std::string new_label() {
         if (!matrix_.lm.add(word(0)).second) { fail::duplicate_label(word(0)); }
@@ -163,8 +165,15 @@ class DeviceBuilder {
         branch(d, -(4.0 / 9.0) * ((h_ * h_) / d.value) * (1 / Constants::SIGMA));
     }
 
-    Function source() const {
-        return parse_function(Misc::vector_to_string(tokens_t(line_->begin() + 3, line_->end())), input_, *scope_, text());
+    Function source() {
+        std::string definition;
+        for (size_t k = 3; k < line_->size(); ++k) { definition += (k > 3 ? " " : "") + word(k); }
+        // Many cells have the same supplies. Without parameters, equal definitions mean the same.
+        const bool plain = input_.parameters.empty();
+        if (plain) { if (const auto known = plainSources_.find(definition); known != plainSources_.end()) { return known->second; } }
+        auto function = parse_function(definition, input_, *scope_, text());
+        if (plain && !function.stochastic()) { plainSources_.emplace(std::move(definition), function); }
+        return function;
     }
     template <class T> void phase_or_voltage_source() {
         auto& d   = matrix_.components.add<T>();
@@ -434,7 +443,8 @@ class DeviceBuilder {
     DeviceBuilder(Input& input, Matrix& matrix)
         : input_(input), matrix_(matrix), models_(input.netlist.models), h_(input.transSim.tstep) {}
 
-    void create(const std::pair<tokens_t, string_o>& element) {
+    void create(const std::pair<tokens_t, string_o>& element, size_t place) {
+        place_ = place;
         line_  = &element.first;
         scope_ = &element.second;
         switch (word(0).front()) {
@@ -526,9 +536,9 @@ void josaic::engine::create_devices(Input& iObj, Matrix& mObj) {
     ProgressBar   bar(!iObj.argMin, "Creating Matrix", netlist.size());
     DeviceBuilder builder(iObj, mObj);
     double        done = 0;
-    for (const auto& element : netlist) {
+    for (size_t k = 0; k < netlist.size(); ++k) {
         bar.update(done++);
-        builder.create(element);
+        builder.create(netlist[k], k);
     }
     bar.complete();
 }

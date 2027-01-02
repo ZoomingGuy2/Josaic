@@ -10,6 +10,7 @@
 #include "RelevantTrace.hpp"
 #include "Spread.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -24,6 +25,7 @@ class Matrix {
     Spread                                               spread;
     Names                                                nm; // nodes
     size_t                                               nodesExpected = 0;
+    std::vector<std::array<int64_t, 4>>                  ends; // per line of the netlist, while the devices are created: its nodes, -1 for ground
     struct Flow { int64_t node; double factor; int64_t current; };
     std::vector<Flow>                                    flows; // what enters the nodes, for Kirchhoff's current law at each
     Names                                                lm; // labels in use
