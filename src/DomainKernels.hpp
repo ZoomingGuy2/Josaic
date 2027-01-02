@@ -707,28 +707,36 @@ JOSAIC_KERNEL inline void send_near(const Context& c, const Group& g, const Near
 // Recorded phases within a domain follow from the currents of its pairs, known right after the step, and from the
 // boundary values that the separator equations then give.
 struct Tap {
-    const double* matrix; double* partial;                      // a column per current, then one per boundary value; the sum over the currents
+    const double* matrix; double* partial;                      // a column per current, then one per boundary value; two sums over the currents, of every other one
     const int* slots; int count;                                // where the values go
     int n, s, lane, stride;                                     // currents and boundary values; the first one of this domain, and how far it is to the next
 };
+// Both add up in the order of product().
 JOSAIC_KERNEL inline void tap_currents(const Tap* t, const Tap* end, const double* J) {
     for (; t != end; ++t) {
-        const double* A = t->matrix;
+        const double *A = t->matrix, *const x = J + t->lane;
         for (int r = 0; r < t->count; r += 4, A += 4 * (t->n + t->s)) {
             V a = zero(), b = zero();
             int j = 0;
-            for (const double* x = J + t->lane; j + 2 <= t->n; j += 2, x += 2 * t->stride) { a = mla(all(x[0]), load(A + 4 * j), a); b = mla(all(x[t->stride]), load(A + 4 * j + 4), b); }
-            if (j < t->n) { a = mla(all(J[t->lane + j * t->stride]), load(A + 4 * j), a); }
-            store(t->partial + r, plus(a, b));
+            for (; j + 2 <= t->n; j += 2) { a = mla(all(x[j * t->stride]), load(A + 4 * j), a); b = mla(all(x[(j + 1) * t->stride]), load(A + 4 * j + 4), b); }
+            if (!t->s) { a = plus(a, b); b = zero(); }
+            if (j < t->n) { a = mla(all(x[j * t->stride]), load(A + 4 * j), a); }
+            store(t->partial + 2 * r, a);
+            store(t->partial + 2 * r + 4, b);
         }
     }
 }
 JOSAIC_KERNEL inline void tap_boundary(const Tap* t, const Tap* end, const double* X, const int* boundary, double* values) {
     for (; t != end; ++t) {
-        const double* A = t->matrix + 4 * t->n;
-        for (int r = 0; r < t->count; r += 4, A += 4 * (t->n + t->s)) {
-            V a = load(t->partial + r);
-            for (int k = 0; k < t->s; ++k) { a = mla(all(X[boundary[t->lane + k * t->stride]]), load(A + 4 * k), a); }
+        const double* A = t->matrix;
+        const int columns = t->n + t->s, *const at = boundary + t->lane;
+        for (int r = 0; r < t->count; r += 4, A += 4 * columns) {
+            V a = load(t->partial + 2 * r), b = load(t->partial + 2 * r + 4);
+            int j = t->n;
+            if (j % 2 && j < columns) { b = mla(all(X[at[(j - t->n) * t->stride]]), load(A + 4 * j), b); ++j; }
+            for (; j + 2 <= columns; j += 2) { a = mla(all(X[at[(j - t->n) * t->stride]]), load(A + 4 * j), a); b = mla(all(X[at[(j + 1 - t->n) * t->stride]]), load(A + 4 * j + 4), b); }
+            a = plus(a, b);
+            if (j < columns) { a = mla(all(X[at[(j - t->n) * t->stride]]), load(A + 4 * j), a); }
             alignas(32) double y[4];
             store(y, a);
             for (int k = r; k < t->count && k < r + 4; ++k) { values[t->slots[k]] = y[k - r]; }

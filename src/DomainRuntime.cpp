@@ -490,7 +490,7 @@ class Engine {
         const Domain& d = *plan.domains[leaf.domain];
         const LocalIndex local(*this, leaf);
         const int columns = d.n + d.s, count = static_cast<int>(rows.size());
-        TapMemory tap{{}, make_buffer(4 * static_cast<size_t>(packets(count)) * columns), make_buffer(4 * static_cast<size_t>(packets(count)))};
+        TapMemory tap{{}, make_buffer(4 * static_cast<size_t>(packets(count)) * columns), make_buffer(8 * static_cast<size_t>(packets(count)))};
         for (int r = 0; r < count; ++r) { // four at a time have a matrix of their own, so that no value depends on how many others there are
             double* to = tap.matrix.get() + 4 * columns * static_cast<size_t>(r / 4) + r % 4;
             const auto sum = [&](auto part) { real x = 0; for (const auto& [v, c] : rows[r].value->vertices) { if (plan.innerOf[v] == i) { x += c * part(local[v]); } } return static_cast<double>(x); };
@@ -1207,7 +1207,7 @@ class Engine {
             Group& g = groups[q.group];
             const double change = -q.a * extra[c], *F = column(q);
             if (q.state >= 0) { g.state[q.state] += change; }
-            if (g.watch >= 0) { for (const auto& t : watches[g.watch].leaves) { if (!g.stack || t.lane == q.lane) { for (int r = 0; r < t.count; ++r) { t.partial[r] += change * t.matrix[4 * (r / 4 * (t.n + t.s) + q.column) + r % 4]; } } } }
+            if (g.watch >= 0) { for (const auto& t : watches[g.watch].leaves) { if (!g.stack || t.lane == q.lane) { for (int r = 0; r < t.count; ++r) { t.partial[r / 4 * 8 + r % 4] += change * t.matrix[4 * (r / 4 * (t.n + t.s) + q.column) + r % 4]; } } } }
             const int by = g.stack ? 4 : 1;
             for (int r = g.stack ? q.lane : 0; r < 4 * g.R; r += by) { g.phase[r] += F[r] * change; }
             for (int b = 0; b < g.s; ++b) { g.slot[g.stack ? 4 * b + q.lane : b] += g.N[4 * g.R * b + q.row] * change; }
