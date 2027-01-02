@@ -7,6 +7,7 @@
 - The `.iv` curves come from the same calculation, with differences far below the resolution of a plot.
 - Unbalanced braces in expressions are an error.
 - `-V 1` counts all compact devices of the previous engine and lines its table up on the right.
+- Simulations start faster, and output files and noise take less time. The results are the same to the last digit.
 - The source is a quarter smaller. `tools/lint.py` checks [rules for the code](docs/DEVELOPMENT.md#rules-for-the-code) in every build.
 
 ## 1.2.2

@@ -21,7 +21,7 @@ void print_counts(const Input& input, const Matrix& matrix) {
     std::cout << "Printing circuit statistics:\n";
     print_line("Main design lines", input.netlist.maindesignLines);
     print_line("Subcircuit count", input.netlist.subcktTotal);
-    print_line("Component count", c.devices.size());
+    print_line("Component count", c.size());
     print_line("Non-zero count", matrix.nz.size());
     print_line("MxN size", std::to_string(matrix.rp.size()) + "x" + std::to_string(matrix.rp.size()));
     const std::pair<const char*, size_t> counts[] = {

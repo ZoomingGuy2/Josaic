@@ -319,7 +319,7 @@ void nonlinear_inductor_models() {
         run.netlist.expNetlist = {{{"L1", "N", "0", value, "ALPHA=" + alpha}, std::nullopt}};
         josaic::engine::Matrix matrix;
         matrix.create_matrix(run);
-        const auto& device = std::get<josaic::engine::Inductor>(matrix.components.devices.front());
+        const auto& device = matrix.components.nth<josaic::engine::Inductor>(0);
         const double actualFlux = device.flux(current), actualDifferential = device.differential_inductance(current);
         if (!std::isfinite(actualFlux) || !std::isfinite(actualDifferential)
             || std::abs(actualFlux / flux - 1) > 1e-13

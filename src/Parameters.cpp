@@ -297,7 +297,9 @@ void update_parameters(param_map& parameters) {
 void expand_inline_parameters(tokens_t& line, const string_o& scope, const param_map& parameters) {
     for (size_t i = 0; i < line.size(); ++i) {
         const auto count = [&](char c) { return std::count(line[i].begin(), line[i].end(), c); };
-        if (line[i].find_first_of("{}") == npos) { continue; }
+        bool braces = false; // most words have none, and a loop over a short one is faster than a search
+        for (const char c : line[i]) { braces |= c == '{' || c == '}'; }
+        if (!braces) { continue; }
         while (count('{') > count('}') && i + 1 < line.size()) {
             line[i] += line[i + 1];
             line.erase(line.begin() + static_cast<std::ptrdiff_t>(i) + 1);

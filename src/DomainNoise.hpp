@@ -3,7 +3,7 @@
 #ifndef JOSAIC_DOMAIN_NOISE_HPP
 #define JOSAIC_DOMAIN_NOISE_HPP
 
-// The random numbers of the coming ticks of the noise clock, prepared ahead of time by several threads.
+// The random numbers of the coming ticks of the noise clock, prepared ahead of time, by several threads if there are any.
 //
 // They are the numbers that Rng::normals_noise() gives, bit for bit. The generator itself can only be run by one thread
 // at a time, but it is the smaller part of the work, and it does not have to wait for the circuit. While the steps
@@ -164,7 +164,8 @@ class NoiseAhead {
         normals(x, a * ticks, b * ticks, values);
         for (size_t t = 0; t < ticks; ++t) {
             double* to = x.last.data() + a;
-            for (size_t q = 0; q < count; ++q) { to[q] = values[q * ticks + t] / scale; }
+            if (ticks > 1) { for (size_t q = 0; q < count; ++q) { to[q] = values[q * ticks + t]; } }
+            divide(to, count, scale);
             size_t at = 0;
             for (auto& run : lines.runs) {
                 const size_t first = std::max(a, at), last = std::min(b, at + run.count);

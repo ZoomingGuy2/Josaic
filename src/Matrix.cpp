@@ -83,9 +83,13 @@ void Matrix::start_over() {
 }
 
 void Matrix::number_nodes(Input& iObj) {
-    nm.reserve(iObj.netlist.expNetlist.size() * 2);
+    if (!nm.size()) { nodesExpected = iObj.netlist.expNetlist.size() * 2; }
+    nm.reserve(iObj.netlist.expNetlist.size());
+    ends.assign(iObj.netlist.expNetlist.size(), {-1, -1, -1, -1});
+    size_t place = 0;
     for (auto& element : iObj.netlist.expNetlist) {
         auto& tokens = element.first;
+        auto& own    = ends[place++];
         expand_inline_parameters(tokens, element.second, iObj.parameters);
         const char  type   = tokens.at(0).at(0);
         if (type == 'K') { continue; }
@@ -93,10 +97,9 @@ void Matrix::number_nodes(Input& iObj) {
         if (tokens.size() < 4) { fail::component(Misc::vector_to_string(tokens)); }
         for (size_t k = 1; k <= nodes; ++k) {
             if (k == 3 && tokens.size() < 6) { fail::component(Misc::vector_to_string(tokens)); }
-            if (tokens[k] != "GND" && tokens[k] != "0") { nm.try_emplace(tokens[k], static_cast<int64_t>(nm.size())); }
+            if (tokens[k] != "GND" && tokens[k] != "0") { own[k - 1] = nm.add(tokens[k]).first; }
         }
     }
-    nc.resize(nm.size());
     branchIndex = static_cast<int64_t>(nm.size()); // the currents follow the nodes
 }
 
@@ -110,8 +113,11 @@ void Matrix::create_matrix(Input& iObj) {
     lm.reserve(iObj.netlist.expNetlist.size());
     number_nodes(iObj);
     fit_step_to_lines(iObj);
+    const size_t lines = iObj.netlist.expNetlist.size();
     if (spread.deterministic_capacitance()) { merge_parallel_capacitors(iObj); }
+    if (iObj.netlist.expNetlist.size() != lines) { number_nodes(iObj); } // the same nodes, but fewer lines
     create_devices(iObj, *this);
+    decltype(ends)().swap(ends);
     Advice::give(Advice::rounded_lines(components, iObj));
     Advice::give(Advice::short_lossy_lines(components, iObj));
     if (!warnedAboutWords_) { warnedAboutWords_ = Advice::give(Advice::unused_words(iObj)); }
@@ -121,18 +127,23 @@ void Matrix::create_matrix(Input& iObj) {
 }
 
 void Matrix::create_csr() {
-    nz.clear();
-    ci.clear();
-    rp.assign(1, 0);
-    for (const auto& node : nc) {
-        for (const auto& [factor, current] : node) {
-            nz.push_back(factor);
-            ci.push_back(current);
-        }
-        rp.push_back(static_cast<int64_t>(ci.size()));
+    const size_t nodes = nm.size();
+    rp.assign(nodes + 1, 0);
+    rp.reserve(nodes + 2 * components.size() + 1);
+    for (const auto& flow : flows) { ++rp[static_cast<size_t>(flow.node) + 1]; }
+    for (size_t k = 0; k < nodes; ++k) { rp[k + 1] += rp[k]; }
+    nz.resize(flows.size());
+    ci.resize(flows.size());
+    ci.reserve(flows.size() + 5 * components.size());
+    std::vector<int64_t> end(rp.begin(), rp.end() - 1);
+    for (const auto& flow : flows) {
+        const auto at = static_cast<size_t>(end[static_cast<size_t>(flow.node)]++);
+        nz[at] = flow.factor;
+        ci[at] = flow.current;
     }
-    for (const auto& device : components.devices) {
-        const auto& stamp = std::visit([](const auto& d) -> const Stamp& { return d.stamp; }, device);
+    decltype(flows)().swap(flows);
+    for (size_t k = 0; k < components.size(); ++k) {
+        const auto& stamp = components.visit(k, [](const auto& d) -> const Stamp& { return d.stamp; });
         ci.insert(ci.end(), stamp.columns.begin(), stamp.columns.end());
         for (const auto width : stamp.widths) { rp.push_back(rp.back() + width); }
     }
@@ -140,10 +151,12 @@ void Matrix::create_csr() {
 }
 
 void Matrix::create_device_values() {
-    nz.resize(static_cast<size_t>(rp[nc.size()]));
+    nz.resize(static_cast<size_t>(rp[nm.size()]));
+    nz.reserve(ci.size());
     deviceOffsets_.clear();
-    for (const auto& device : components.devices) {
-        const auto& stamp = std::visit([](const auto& d) -> const Stamp& { return d.stamp; }, device);
+    deviceOffsets_.reserve(components.size());
+    for (size_t k = 0; k < components.size(); ++k) {
+        const auto& stamp = components.visit(k, [](const auto& d) -> const Stamp& { return d.stamp; });
         deviceOffsets_.push_back(nz.size());
         nz.insert(nz.end(), stamp.values.begin(), stamp.values.end());
     }
@@ -159,9 +172,8 @@ void Matrix::update_coefficient(size_t device, size_t localIndex, double value) 
 
 void Matrix::release_devices() {
     components = Components{};
-    decltype(nc)().swap(nc);
-    decltype(nm)().swap(nm);
-    decltype(lm)().swap(lm);
+    nm = Names{};
+    lm = Names{};
 }
 
 void Matrix::release_simulation_storage() {

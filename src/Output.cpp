@@ -25,42 +25,56 @@ namespace {
 
 // Writes numbers with the same characters as a stream, but consults the locale only once.
 class FastText {
-    static constexpr size_t   chunk   = 64 * 1024;
+    static constexpr size_t   chunk   = 64 * 1024, number = detail::NumberText::longest;
     const detail::NumberText& numbers = detail::NumberText::get();
     std::ostream&             out;
     const char                point;
-    std::string               text;
+    std::string               text = std::string(chunk, ' '); // as large as it ever was; what counts ends at `used`
+    size_t                    used = 0;
 
+    char* room(size_t count) {
+        if (text.size() < used + count) { text.resize(used + count + chunk); }
+        return &text[used];
+    }
     void append(char* digits, const char* end) {
         if (point != '.') { std::replace(digits, digits + (end - digits), '.', point); }
-        text.append(digits, static_cast<size_t>(end - digits));
+        used += static_cast<size_t>(end - digits);
     }
 
   public:
-    explicit FastText(std::ostream& stream) : out(stream), point(std::use_facet<std::numpunct<char>>(stream.getloc()).decimal_point()) {
-        text.reserve(chunk + 256);
-    }
+    explicit FastText(std::ostream& stream) : out(stream), point(std::use_facet<std::numpunct<char>>(stream.getloc()).decimal_point()) {}
     void scientific(double value) {
-        char digits[detail::NumberText::longest];
+        char* const digits = room(number);
         append(digits, numbers.scientific(digits, value));
     }
     void general(double value) {
-        char digits[detail::NumberText::longest];
+        char* const digits = room(number);
         append(digits, numbers.general(digits, value));
     }
     void pad(size_t begin, size_t width) { // on the left, what was written since `begin`
-        if (text.size() - begin < width) { text.insert(begin, width - (text.size() - begin), ' '); }
+        if (used - begin >= width) { return; }
+        const size_t missing = width - (used - begin);
+        room(missing);
+        std::copy_backward(&text[begin], &text[used], &text[used + missing]);
+        std::fill_n(&text[begin], missing, ' ');
+        used += missing;
     }
-    size_t size() const { return text.size(); }
-    void   add(const std::string& s) { text += s; }
-    void   spaces(size_t count) { text.append(count, ' '); }
-    void   end_field(char c) {
-        text.push_back(c);
-        if (text.size() >= chunk) { flush(); }
+    size_t size() const { return used; }
+    void   add(const std::string& s) {
+        std::copy(s.begin(), s.end(), room(s.size()));
+        used += s.size();
+    }
+    void spaces(size_t count) {
+        std::fill_n(room(count), count, ' ');
+        used += count;
+    }
+    void end_field(char c) {
+        *room(1) = c;
+        if (++used >= chunk) { flush(); }
     }
     void flush() {
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        text.clear();
+        out.write(text.data(), static_cast<std::streamsize>(used));
+        used = 0;
     }
 };
 

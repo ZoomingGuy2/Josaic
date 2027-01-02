@@ -39,6 +39,8 @@ class DeviceBuilder {
     const double             h_;
     const tokens_t*          line_ = nullptr;
     const string_o*          scope_ = nullptr;
+    size_t                   place_ = 0;                     // of the line in the netlist
+    std::unordered_map<std::string, Function> plainSources_; // of netlists without parameters
 
     const std::string& word(size_t k) const { return line_->at(k); }
     std::string        text() const { return Misc::vector_to_string(*line_); }
@@ -50,21 +52,21 @@ class DeviceBuilder {
         if (const auto expression = attribute(token, name)) { target = number(*expression); }
     }
 
-    int_o node(const std::string& name) const {
-        if (name == "0" || name == "GND") { return std::nullopt; }
-        return matrix_.nm.at(name);
+    Port port(size_t first) const {
+        const auto& ends = matrix_.ends[place_];
+        const auto  end  = [&](size_t k) { return ends[k - 1] < 0 ? int_o() : int_o(ends[k - 1]); };
+        return {end(first), end(first + 1)};
     }
-    Port port(size_t first) const { return {node(word(first)), node(word(first + 1))}; }
 
     std::string new_label() {
-        if (!matrix_.lm.insert(word(0)).second) { fail::duplicate_label(word(0)); }
+        if (!matrix_.lm.add(word(0)).second) { fail::duplicate_label(word(0)); }
         return word(0);
     }
     // The current enters the port at its positive node and leaves it at the negative one.
     void flows(const Port& port, int64_t current, double gain = 1) {
         if (port.positive == port.negative) { return; }
-        if (port.positive) { matrix_.nc.at(static_cast<size_t>(*port.positive)).emplace_back(gain, current); }
-        if (port.negative) { matrix_.nc.at(static_cast<size_t>(*port.negative)).emplace_back(-gain, current); }
+        if (port.positive) { matrix_.flows.push_back({*port.positive, gain, current}); }
+        if (port.negative) { matrix_.flows.push_back({*port.negative, -gain, current}); }
     }
 
     static void entry(Stamp& stamp, int64_t column, double value) {
@@ -163,8 +165,15 @@ class DeviceBuilder {
         branch(d, -(4.0 / 9.0) * ((h_ * h_) / d.value) * (1 / Constants::SIGMA));
     }
 
-    Function source() const {
-        return parse_function(Misc::vector_to_string(tokens_t(line_->begin() + 3, line_->end())), input_, *scope_, text());
+    Function source() {
+        std::string definition;
+        for (size_t k = 3; k < line_->size(); ++k) { definition += (k > 3 ? " " : "") + word(k); }
+        // Many cells have the same supplies. Without parameters, equal definitions mean the same.
+        const bool plain = input_.parameters.empty();
+        if (plain) { if (const auto known = plainSources_.find(definition); known != plainSources_.end()) { return known->second; } }
+        auto function = parse_function(definition, input_, *scope_, text());
+        if (plain && !function.stochastic()) { plainSources_.emplace(std::move(definition), function); }
+        return function;
     }
     template <class T> void phase_or_voltage_source() {
         auto& d   = matrix_.components.add<T>();
@@ -254,7 +263,7 @@ class DeviceBuilder {
         return d;
     }
     std::string shared_label() {
-        matrix_.lm.insert(word(0));
+        matrix_.lm.add(word(0));
         return word(0);
     }
     // Rows without any entry are left out, so that the solver reports them.
@@ -311,8 +320,8 @@ class DeviceBuilder {
         given = true;
         if (name == "0" || name == "GND") { return; }
         const auto found = matrix_.nm.find(name);
-        if (found == matrix_.nm.end()) { fail::component(word(0) + ": unknown gate node " + name); }
-        d.gate = found->second;
+        if (!found) { fail::component(word(0) + ": unknown gate node " + name); }
+        d.gate = found;
     }
     // Reads the attributes. What is left is the name of the model.
     std::string junction_attributes(JJ& d, double& area, std::optional<double>& critical) {
@@ -322,7 +331,7 @@ class DeviceBuilder {
         if (line_->size() > 4 && word(3).find('=') == std::string::npos) {
             const auto* model = models_.find<JunctionModel>(word(4), *scope_);
             if (model && model->gwidth) {
-                if (matrix_.nm.count(word(3)) != 0) { set_gate(d, word(3), gateGiven); }
+                if (matrix_.nm.contains(word(3))) { set_gate(d, word(3), gateGiven); }
                 first = 4;
             }
         }
@@ -434,7 +443,8 @@ class DeviceBuilder {
     DeviceBuilder(Input& input, Matrix& matrix)
         : input_(input), matrix_(matrix), models_(input.netlist.models), h_(input.transSim.tstep) {}
 
-    void create(const std::pair<tokens_t, string_o>& element) {
+    void create(const std::pair<tokens_t, string_o>& element, size_t place) {
+        place_ = place;
         line_  = &element.first;
         scope_ = &element.second;
         switch (word(0).front()) {
@@ -500,15 +510,35 @@ double scaled_product(std::initializer_list<double> values) {
 
 } // namespace
 
+namespace {
+// Makes room for all devices, so that they never have to move.
+void reserve(Matrix& matrix, const std::vector<std::pair<tokens_t, string_o>>& netlist) {
+    std::array<size_t, 256> count{};
+    for (const auto& element : netlist) { ++count[static_cast<unsigned char>(element.first.front().front())]; }
+    auto& c = matrix.components;
+    c.reserve(netlist.size());
+    c.reserve_kind<Resistor>(count['R']);
+    c.reserve_kind<Inductor>(count['L']);
+    c.reserve_kind<Capacitor>(count['C']);
+    c.reserve_kind<JJ>(count['B']);
+    c.reserve_kind<VoltageSource>(count['V']);
+    c.reserve_kind<PhaseSource>(count['P']);
+    c.reserve_kind<TransmissionLine>(count['T']);
+    c.currentsources.reserve(count['I']);
+    matrix.sourcegen.reserve(count['V'] + count['P'] + count['I']);
+    matrix.flows.reserve(4 * netlist.size());
+}
+} // namespace
+
 void josaic::engine::create_devices(Input& iObj, Matrix& mObj) {
     const auto& netlist = iObj.netlist.expNetlist;
-    mObj.components.devices.reserve(netlist.size());
+    reserve(mObj, netlist);
     ProgressBar   bar(!iObj.argMin, "Creating Matrix", netlist.size());
     DeviceBuilder builder(iObj, mObj);
     double        done = 0;
-    for (const auto& element : netlist) {
+    for (size_t k = 0; k < netlist.size(); ++k) {
         bar.update(done++);
-        builder.create(element);
+        builder.create(netlist[k], k);
     }
     bar.complete();
 }

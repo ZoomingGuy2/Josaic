@@ -471,19 +471,21 @@ class Division {
     // History reads are dependencies too. In particular a junction with equal
     // terminals can have its nodal entries cancel out of the sparse matrix,
     // even though the ordinary kernel still reads that node's previous phase.
-    bool link_device(const Device& device) {
-        return std::visit([&](const auto& d) {
-            using T = std::decay_t<decltype(d)>;
-            if constexpr (std::is_same_v<T, Inductor>) { return true; }
-            bool linked = link(d.current, d.current) && link(d.current, d.port.positive) && link(d.current, d.port.negative);
-            // The ports share delayed samples even if their
-            // instantaneous matrix equations are disconnected.
-            if constexpr (std::is_same_v<T, TransmissionLine>) {
-                linked = linked && link(d.current, d.current2) && link(d.current, d.port2.positive) && link(d.current, d.port2.negative);
-            }
-            if constexpr (std::is_same_v<T, JJ>) { linked = linked && link(d.current, d.variable); }
-            return linked;
-        }, device);
+    template <class T> bool link_device(const T& d) {
+        if constexpr (std::is_same_v<T, Inductor>) { return true; }
+        bool linked = link(d.current, d.current) && link(d.current, d.port.positive) && link(d.current, d.port.negative);
+        // The ports share delayed samples even if their
+        // instantaneous matrix equations are disconnected.
+        if constexpr (std::is_same_v<T, TransmissionLine>) {
+            linked = linked && link(d.current, d.current2) && link(d.current, d.port2.positive) && link(d.current, d.port2.negative);
+        }
+        if constexpr (std::is_same_v<T, JJ>) { linked = linked && link(d.current, d.variable); }
+        return linked;
+    }
+    template <class Test> static bool all_devices(const Components& devices, Test&& test) {
+        size_t k = 0;
+        while (k < devices.size() && devices.visit(k, test)) { ++k; }
+        return k == devices.size();
     }
 
     size_t owner(int64_t unknown) const { return static_cast<size_t>(group_[static_cast<size_t>(reduced_[static_cast<size_t>(unknown)])]); }
@@ -567,11 +569,11 @@ class Division {
         const auto& c = matrix.components;
         if (matrix.branchIndex >= std::numeric_limits<int32_t>::max()) { return false; }
         if (std::any_of(matrix.sourcegen.begin(), matrix.sourcegen.end(), [](const Function& f) { return f.stochastic(); })) { return false; }
-        return std::all_of(c.devices.begin(), c.devices.end(), [](const Device& device) {
-            return std::visit(match{[](const VCCS&) { return false; }, [](const VCVS&) { return false; }, [](const CCCS&) { return false; },
+        return all_devices(c, [](const auto& device) {
+            return match{[](const VCCS&) { return false; }, [](const VCVS&) { return false; }, [](const CCCS&) { return false; },
                                     [](const CCVS&) { return false; }, [](const Inductor& d) { return d.alpha == 0; },
                                     [](const Capacitor& d) { return !d.initialVoltage; }, [](const TransmissionLine& d) { return !d.loss; },
-                                    [](const JJ& d) { return !general_junction(d); }, [](const auto&) { return true; }}, device);
+                                    [](const JJ& d) { return !general_junction(d); }, [](const auto&) { return true; }}(device);
         });
     }
 
@@ -593,8 +595,8 @@ class Division {
         for (size_t k = 0; k < n; ++k) {
             for (auto entry = rp_[k]; entry < rp_[k + 1]; ++entry) { join(k, static_cast<size_t>(ci_[static_cast<size_t>(entry)])); }
         }
-        const auto& devices = matrix_.components.devices;
-        if (!std::all_of(devices.begin(), devices.end(), [&](const Device& d) { return link_device(d); })) { return {}; }
+        const auto& devices = matrix_.components;
+        if (!all_devices(devices, [&](const auto& d) { return link_device(d); })) { return {}; }
 
         std::deque<Block>    blocks;
         std::vector<int32_t> blockOf(n, -1);
@@ -612,9 +614,7 @@ class Division {
             block.original.push_back(static_cast<size_t>(retained[k]));
         }
         // All noise comes from one stream of random numbers, in the order of the devices.
-        noisy_ = std::any_of(devices.begin(), devices.end(), [](const Device& device) {
-            return std::visit(match{[](const JJ& d) { return bool(d.noise); }, [](const Resistor& d) { return bool(d.noise); }, [](const auto&) { return false; }}, device);
-        });
+        noisy_ = !all_devices(devices, match{[](const JJ& d) { return !d.noise; }, [](const Resistor& d) { return !d.noise; }, [](const auto&) { return true; }});
         if (noisy_ && blocks.size() > 1) { return {}; }
         fill(blocks);
         return blocks;
@@ -627,11 +627,12 @@ class Division {
   private:
     void fill(std::deque<Block>& blocks) {
         for (auto& block : blocks) { block.equations.kinds.assign(block.original.size(), Unknown::Node); }
-        for (auto& device : matrix_.components.devices) {
-            std::visit([&](auto& d) {
+        auto& devices = matrix_.components;
+        for (size_t k = 0; k < devices.size(); ++k) {
+            devices.visit(k, [&](auto& d) {
                 const auto equation = reduced_[static_cast<size_t>(d.current)];
                 if (equation >= 0) { add(blocks[static_cast<size_t>(group_[static_cast<size_t>(equation)])], d); }
-            }, device);
+            });
         }
         add_injections(blocks);
         // The devices take more memory than all the rest, and only the sources of noise are still needed.

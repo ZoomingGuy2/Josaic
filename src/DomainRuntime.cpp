@@ -120,7 +120,7 @@ class Engine {
     std::vector<int> upperSourceFirst;
     struct Feed { int drive, signal; double weight; };            // source current inside a branch
     std::vector<std::vector<Feed>> feeds;
-    std::vector<double*> drives;                                  // value at [0], slope at [4]
+    std::vector<double*> drives;                                  // value at [0], slope at [4]; the lanes of a packet one after the other
     std::vector<int> driveOf;                                     // per branch
     std::vector<int> driveFirst;                                  // per group: the first of its drives
     std::vector<double> fed, scratchSignals;
@@ -130,14 +130,18 @@ class Engine {
     // ---- noise: per device the last two numbers, per driven branch their sum
     bool noisy = false, noiseBegun = false;
     double ramp = 0;
-    std::vector<double> gain, drawn, level, goal;
-    std::vector<int> into, loud;
+    std::vector<double> level, goal;                              // per drive: where the noise comes from and where it goes
+    std::vector<LoudRow> loud;                                    // packets of drives with noise
+    std::vector<int> loudFirst, sourceOf;                         // per group: the first of them; the sources of each, four by four
+    Buffer sourceGain;
+    NoiseAhead ahead;
     // Junctions whose noise depends on their phase
     std::vector<UnsteadyRow> unsteadyRows;                        // for each group that has any, ended by an empty one
     Buffer unsteadyData;
     std::vector<std::shared_ptr<const NoiseCurve>> curves;        // keeps alive what the rows point to
     struct Shot { double* data; int source, second; double leak; int group; };
-    std::vector<Shot> shots;
+    std::vector<Shot> shots;                                      // by group
+    std::vector<int> shotFirst;                                   // per group
     std::vector<int> shotOf;                                      // per noise source, or -1
     struct Drift { double* data; ColoredNoise noise; };
     std::vector<Drift> drifts;                                    // of critical currents
@@ -191,14 +195,17 @@ class Engine {
     std::vector<char> reached;
 
     // ---- recording. All of it happens on the side: whatever is recorded, the rest calculates exactly the same.
-    struct LeafTap { int lane, n, s; std::vector<int> slots; Buffer matrix, x; }; // sums of inner vertices of a leaf = matrix * x; x: J of its pairs, then its boundary values
+    struct TapMemory { std::vector<int> slots; Buffer matrix, partial; };
+    std::vector<TapMemory> tapMemory;
     struct BranchTap { int slot, kind, row, lane, state; double a, b; BranchWeights w; };
-    struct Watch { std::vector<LeafTap> leaves; std::vector<BranchTap> branches; };
+    struct Watch { std::vector<Tap> leaves; std::vector<BranchTap> branches; };
     std::vector<Watch> watches;
     struct SharedTap { int slot; std::vector<std::pair<int, double>> x; }; // from separator values
     std::vector<SharedTap> shared;
-    struct Output { int first, last; std::vector<std::pair<int, double>> sources, noise; }; // the sum of its slots, of sources, and of noise
-    std::vector<Output> outputs;
+    std::vector<int> outputSlots{0};                              // per output: the first of its slots, which it is the sum of
+    bool oneSlotEach = true;
+    struct Addend { int output; std::vector<std::pair<int, double>> sources, noise; }; // what else some outputs contain
+    std::vector<Addend> addends;
     std::vector<double> slotValue, sourceValue, tape;
     static constexpr int tapeRows = 64;
     int taped = 0;
@@ -227,18 +234,13 @@ class Engine {
     SharedPlace place_shared(Places& places, const GroupPlan& p) {
         const Domain& d = *plan.domains[p.domain];
         const Layout& l = *p.layout;
-        const size_t stride = 4 * static_cast<size_t>(l.R);
+        const size_t stride = static_cast<size_t>(column_size(l.R, p.stack));
         SharedPlace o{};
         o.F = places.room(stride * d.n); o.N = places.room(stride * d.s); o.coef = places.keep(l.coef); o.limits = places.keep(l.limits);
         o.run = runs.size(); runs.insert(runs.end(), l.runs.begin(), l.runs.end());
         o.check = checks.size(); checks.insert(checks.end(), l.checks.begin(), l.checks.end());
         const auto put = [&](size_t at, const std::vector<double>& from, int columns) {
-            for (int j = 0; j < columns; ++j) {
-                for (int r = 0; r < d.n; ++r) {
-                    const double x = from[j * d.n + r];
-                    if (p.stack) { std::fill_n(places.operators.begin() + at + stride * j + 4 * r, 4, x); } else { places.operators[at + stride * j + r] = x; }
-                }
-            }
+            for (int j = 0; j < columns; ++j) { std::copy_n(from.begin() + j * d.n, d.n, places.operators.begin() + at + stride * j); }
         };
         put(o.F, d.F, d.n);
         put(o.N, d.N, d.s);
@@ -483,7 +485,7 @@ class Engine {
         const Domain& d = *plan.domains[leaf.domain];
         const LocalIndex local(*this, leaf);
         const int columns = d.n + d.s, count = static_cast<int>(rows.size());
-        LeafTap tap{laneOf[i], d.n, d.s, {}, make_buffer(4 * static_cast<size_t>(packets(count)) * columns), make_buffer(columns)};
+        TapMemory tap{{}, make_buffer(4 * static_cast<size_t>(packets(count)) * columns), make_buffer(8 * static_cast<size_t>(packets(count)))};
         for (int r = 0; r < count; ++r) { // four at a time have a matrix of their own, so that no value depends on how many others there are
             double* to = tap.matrix.get() + 4 * columns * static_cast<size_t>(r / 4) + r % 4;
             const auto sum = [&](auto part) { real x = 0; for (const auto& [v, c] : rows[r].value->vertices) { if (plan.innerOf[v] == i) { x += c * part(local[v]); } } return static_cast<double>(x); };
@@ -491,31 +493,34 @@ class Engine {
             for (int b = 0; b < d.s; ++b) { to[4 * (d.n + b)] = sum([&](int v) { return d.follows(v, b); }); }
             tap.slots.push_back(rows[r].slot);
         }
-        watch(groupOf[i]).leaves.push_back(std::move(tap));
+        const bool stack = groups[groupOf[i]].stack;
+        watch(groupOf[i]).leaves.push_back({tap.matrix.get(), tap.partial.get(), tap.slots.data(), count, d.n, d.s, stack ? laneOf[i] : 0, stack ? 4 : 1});
+        tapMemory.push_back(std::move(tap));
     }
     void build_outputs(const std::vector<Observation>& observed) {
         RowsOf rowsOf;
         int slots = 0;
         for (const auto& value : observed) {
-            Output out{slots, slots, {}, {}};
+            Addend also{static_cast<int>(outputSlots.size()) - 1, {}, {}};
             Terms sources = value.sources;
-            observe_vertices(value, out.first, slots, sources, rowsOf);
+            observe_vertices(value, slots, slots, sources, rowsOf);
             for (const auto& [branch, weights] : value.inside) {
                 const auto [k, x, m] = place_of(branch);
                 watch(k).branches.push_back({slots++, m.kind, x.row, x.lane, x.state, m.a, m.b, weights});
                 watch(k).branches.back().w.J /= m.a; // the state holds a * J
             }
-            out.last = slots;
+            oneSlotEach = oneSlotEach && slots == outputSlots.back() + 1;
+            outputSlots.push_back(slots);
             std::map<int, real> weight;
             for (const auto& t : sources) { weight[t.signal] += t.factor; }
-            for (const auto& [k, c] : weight) { if (c != 0) { out.sources.push_back({k, static_cast<double>(c)}); } }
-            for (const auto& t : value.noise) { if (net.noise[t.signal].amplitude != 0) { out.noise.push_back({t.signal, static_cast<double>(t.factor)}); } }
-            outputs.push_back(std::move(out));
+            for (const auto& [k, c] : weight) { if (c != 0) { also.sources.push_back({k, static_cast<double>(c)}); } }
+            for (const auto& t : value.noise) { if (net.noise[t.signal].amplitude != 0) { also.noise.push_back({t.signal, static_cast<double>(t.factor)}); } }
+            if (!also.sources.empty() || !also.noise.empty()) { addends.push_back(std::move(also)); }
         }
         for (const auto& [leaf, rows] : rowsOf) { tap_leaf(leaf, rows); }
         slotValue.assign(slots, 0.0);
-        sourceValue.assign(outputs.size(), 0.0);
-        tape.resize(tapeRows * std::max<size_t>(outputs.size(), 1));
+        sourceValue.assign(observed.size(), 0.0);
+        tape.resize(tapeRows * std::max<size_t>(observed.size(), 1));
     }
 
     // How the sources enter the right-hand sides of a group: one column of weights per signal.
@@ -600,6 +605,24 @@ class Engine {
             std::vector<double>().swap(m.weight);
         }
     }
+    // Numbers the drives so that those of a packet follow each other, whether all four lanes have one or not.
+    void number_drives() {
+        const auto lane = [&](const double* d) { return static_cast<int>((d - arena.get()) & 3); };
+        std::vector<int> number(drives.size());
+        std::vector<double*> packed;
+        for (size_t k = 0; k < groups.size(); ++k) {
+            std::map<double*, int> first;
+            for (int d = driveFirst[k]; d < driveFirst[k + 1]; ++d) { first[drives[d] - lane(drives[d])]; }
+            const int begin = static_cast<int>(packed.size());
+            for (auto& [row, at] : first) { at = static_cast<int>(packed.size()); for (int q = 0; q < 4; ++q) { packed.push_back(row + q); } }
+            for (int d = driveFirst[k]; d < driveFirst[k + 1]; ++d) { number[d] = first[drives[d] - lane(drives[d])] + lane(drives[d]); }
+            for (auto& f : feeds[k]) { f.drive = number[f.drive]; }
+            driveFirst[k] = begin;
+        }
+        for (auto& d : driveOf) { if (d >= 0) { d = number[d]; } }
+        drives = std::move(packed);
+        driveFirst.back() = static_cast<int>(drives.size());
+    }
     // Currents into separators that no leaf touches.
     void build_upper_sources() {
         for (int v = 0; v < net.vertices; ++v) {
@@ -630,6 +653,7 @@ class Engine {
         tilted.assign(groups.size(), 0);
         driveOf.assign(net.branches.size(), -1);
         build_mixes();
+        number_drives();
         fed.assign(drives.size(), 0.0);
         build_upper_sources();
         index_signals();
@@ -681,22 +705,38 @@ class Engine {
     }
 
     void build_noise() {
-        const size_t count = net.noise.size();
-        gain.resize(count);
-        into.assign(count, -1);
         level.assign(drives.size(), 0.0);
         goal = level;
-        for (size_t k = 0; k < count; ++k) {
+        std::vector<std::vector<std::pair<int, double>>> into(drives.size()); // sources and their gains
+        for (size_t k = 0; k < net.noise.size(); ++k) {
             const auto& s = net.noise[k];
             loudness.push_back(s.amplitude);
             noisy = noisy || s.amplitude != 0;
-            if (s.branch < 0 || shotOf[k] >= 0) { continue; }
-            into[k] = driveOf[s.branch];
-            gain[k] = static_cast<double>(net.branches[s.branch].a * s.gain * s.amplitude);
-            loud.push_back(into[k]);
+            if (s.branch >= 0 && shotOf[k] < 0) { into[driveOf[s.branch]].push_back({static_cast<int>(k), static_cast<double>(net.branches[s.branch].a * s.gain * s.amplitude)}); }
         }
-        std::sort(loud.begin(), loud.end());
-        loud.erase(std::unique(loud.begin(), loud.end()), loud.end());
+        std::vector<double> gains;
+        for (size_t k = 0; k < groups.size(); ++k) {
+            loudFirst.push_back(static_cast<int>(loud.size()));
+            for (int d = driveFirst[k]; d < driveFirst[k + 1]; d += 4) {
+                const size_t most = std::max({into[d].size(), into[d + 1].size(), into[d + 2].size(), into[d + 3].size()});
+                if (!most) { continue; }
+                loud.push_back({drives[d], d, static_cast<int>(gains.size() / 4), static_cast<int>(most)});
+                for (size_t j = 0; j < most; ++j) {
+                    for (int q = 0; q < 4; ++q) {
+                        const auto [source, gain] = j < into[d + q].size() ? into[d + q][j] : std::pair(0, 0.0);
+                        sourceOf.push_back(source);
+                        gains.push_back(gain);
+                    }
+                }
+            }
+        }
+        loudFirst.push_back(static_cast<int>(loud.size()));
+        sourceGain = make_buffer(gains.size());
+        std::copy(gains.begin(), gains.end(), sourceGain.get());
+        // Whoever asks for a shot by its source finds it at its new place.
+        std::stable_sort(shots.begin(), shots.end(), [](const Shot& x, const Shot& y) { return x.group < y.group; });
+        for (size_t k = 0, q = 0; k <= groups.size(); ++k) { while (q < shots.size() && shots[q].group < static_cast<int>(k)) { ++q; } shotFirst.push_back(static_cast<int>(q)); }
+        for (size_t q = 0; q < shots.size(); ++q) { shotOf[shots[q].source] = static_cast<int>(q); }
     }
 
     void build_rest() {
@@ -757,20 +797,13 @@ class Engine {
     // ------------------------------------------------------------------------------------------------ recording
     // Right after a group has taken a step: what its inner vertices will follow from once the boundary values are known.
     void note_currents(const Group& g, const Context& c) {
-        const double* J = c.current;
-        for (auto& t : watches[g.watch].leaves) { for (int j = 0; j < t.n; ++j) { t.x[j] = g.stack ? J[4 * j + t.lane] : J[j]; } }
+        const auto& taps = watches[g.watch].leaves;
+        tap_currents(taps.data(), taps.data() + taps.size(), c.current);
     }
     // turn: of the last step the group took
     void observe(const Group& g, int turn) {
-        Watch& w = watches[g.watch];
-        for (auto& t : w.leaves) {
-            for (int b = 0; b < t.s; ++b) { t.x[t.n + b] = X[g.boundary[g.stack ? 4 * b + t.lane : b]]; }
-            for (size_t r = 0; r < t.slots.size(); r += 4) {
-                alignas(32) double y[4];
-                combine(t.matrix.get() + r * (t.n + t.s), 1, t.x.get(), t.n + t.s, zeros.get(), y);
-                for (size_t k = r; k < std::min(r + 4, t.slots.size()); ++k) { slotValue[t.slots[k]] = y[k - r]; }
-            }
-        }
+        const Watch& w = watches[g.watch];
+        tap_boundary(w.leaves.data(), w.leaves.data() + w.leaves.size(), X.get(), g.boundary, slotValue.data());
         for (const auto& t : w.branches) {
             const double* z = g.state + 4 * t.state + t.lane;
             const bool ring = is_junction(t.kind) || t.kind == PlainCapacitor;
@@ -787,24 +820,30 @@ class Engine {
     // What a recorded value takes from the separators, sources and noise of the last step, before these move on.
     void observe_shared() {
         for (const auto& t : shared) { double v = 0; for (const auto& [k, c] : t.x) { v += c * X[k]; } slotValue[t.slot] = v; }
-        for (size_t o = 0; o < outputs.size(); ++o) {
-            const auto& out = outputs[o];
-            if (out.sources.empty() && out.noise.empty()) { continue; }
+        for (const auto& out : addends) {
             double v = 0;
             for (const auto& [k, c] : out.sources) { v += c * signals[k]; }
             for (const auto& [k, c] : out.noise) { v += c * (shotOf[k] >= 0 ? shots[shotOf[k]].data[4 * NoiseNow] : loudness[k] * noise_now(k)); }
-            sourceValue[o] = v;
+            sourceValue[out.output] = v;
         }
     }
     void record(int64_t step) {
-        double* row = tape.data() + static_cast<size_t>(taped) * outputs.size();
-        for (size_t o = 0; o < outputs.size(); ++o) { double v = sourceValue[o]; for (int k = outputs[o].first; k < outputs[o].last; ++k) { v += slotValue[k]; } row[o] = v; }
-        if (step < 0) { for (size_t o = 0; o < outputs.size(); ++o) { request.before[o][static_cast<size_t>(-step - 1)] = row[o]; } }
+        const size_t count = sourceValue.size();
+        double* const row = tape.data() + static_cast<size_t>(taped) * count;
+        const double *const slot = slotValue.data(), *const source = sourceValue.data();
+        if (oneSlotEach) { for (size_t o = 0; o < count; ++o) { row[o] = source[o] + slot[o]; } } // one each, as usual
+        else { for (size_t o = 0; o < count; ++o) { double v = source[o]; for (int k = outputSlots[o]; k < outputSlots[o + 1]; ++k) { v += slot[k]; } row[o] = v; } }
+        if (step < 0) { for (size_t o = 0; o < count; ++o) { request.before[o][static_cast<size_t>(-step - 1)] = row[o]; } }
         else if (++taped == tapeRows) { write_tape(); }
     }
     void write_tape() { // turned from steps to histories, a block at a time
+        const size_t count = sourceValue.size();
         double sum = 0; // zero unless something is not a finite number
-        for (size_t o = 0; o < outputs.size(); ++o) { auto& v = *request.histories[o]; const size_t n = v.size(); v.resize(n + taped); for (int t = 0; t < taped; ++t) { v[n + t] = tape[t * outputs.size() + o]; sum += v[n + t] * 0.0; } }
+        for (size_t o = 0; o < count; ++o) {
+            double column[tapeRows];
+            for (int t = 0; t < taped; ++t) { column[t] = tape[t * count + o]; sum += column[t] * 0.0; }
+            request.histories[o]->insert(request.histories[o]->end(), column, column + taped);
+        }
         overflow = overflow || sum != 0;
         taped = 0;
     }
@@ -943,45 +982,34 @@ class Engine {
         for (const auto& f : feeds[k]) { drives[f.drive][0] = fed[f.drive] + level[f.drive]; }
     }
 
-    void update_noise(double time) {
+    void update_noise(double time, int64_t step) {
+        now.tick = now.fresh = false;
         auto& clock = net.clock;
         if (!noisy || time < clock.delay) { return; }
-        size_t ticks = 0;
-        if (clock.end <= clock.begin) { clock.end = clock.begin + clock.interval; }
-        while (time >= clock.end) { clock.begin = clock.end; clock.end = clock.begin + clock.interval; ++ticks; }
-        if (ticks || !noiseBegun) {
-            if (ticks) { draw_lines(net.first, NoiseStream::Thermal, ticks); draw_lines(net.second, NoiseStream::Shot, ticks); }
-            const auto &from = net.first.from, &to = net.first.to;
-            const size_t count = from.size();
-            for (const int d : loud) { level[d] = goal[d]; goal[d] = 0; }
-            if (ticks != 1 || !noiseBegun) { for (const int d : loud) { level[d] = 0; } for (size_t k = 0; k < count; ++k) { if (into[k] >= 0) { level[into[k]] += gain[k] * from[k]; } } }
-            for (size_t k = 0; k < count; ++k) { if (into[k] >= 0) { goal[into[k]] += gain[k] * to[k]; } }
-            for (const int d : loud) { drives[d][0] = fed[d] + level[d]; drives[d][4] = goal[d] - level[d]; }
-            for (const auto& s : shots) {
-                const double amplitude = net.noise[s.source].amplitude;
-                const auto put = [&](const NoiseLines& l, int k, int at, int rise) { s.data[4 * at] = amplitude * l.from[k]; s.data[4 * rise] = amplitude * (l.to[k] - l.from[k]); };
-                put(net.first, s.source, FirstLine, FirstRise);
-                if (s.second >= 0) { put(net.second, s.second, SecondLine, SecondRise); }
-            }
-            noiseBegun = true;
+        if (!noiseBegun) {
+            if (clock.end <= clock.begin) { clock.end = clock.begin + clock.interval; }
+            ahead.start(net, h, step);
+            now.drawing = true;
+            segmentsStale = true;
+            now.fresh = now.tick = true;
         }
+        if (ahead.due() == step) { now.fresh = ahead.take(net) != 1 || now.fresh; now.tick = true; }
+        noiseBegun = true;
+        now.from = net.first.from.data(); now.to = net.first.to.data(); now.from2 = net.second.from.data(); now.to2 = net.second.to.data();
         ramp = (time - clock.begin) / (clock.end - clock.begin);
         std::fill_n(context->ramp, 4, ramp);
+        if (!team) { ahead.contribute(step, 0, 1, scratchSignals); }
     }
-    // The next numbers of all sources of a sequence. Each source draws all of its numbers before the next one does.
-    void draw_lines(NoiseLines& lines, NoiseStream stream, size_t ticks) {
-        const size_t count = lines.from.size();
-        drawn.resize(std::max(drawn.size(), count * ticks));
-        Rng::normals_noise(drawn.data(), count * ticks, stream);
-        for (size_t t = 0; t < ticks; ++t) {
-            lines.from.swap(lines.to);
-            for (size_t k = 0; k < count; ++k) { lines.to[k] = drawn[k * ticks + t] / net.clock.scale; }
-            double* x = lines.to.data();
-            for (auto& run : lines.runs) {
-                for (size_t s = 0; s < run.plain; ++s) { filter(run.stages[s], x, run.state[s].data(), run.count); }
-                if (run.plain < run.stages.size()) { shape(run.stages.data() + run.plain, run.stages.size() - run.plain, x, run.shaped.data(), 0, run.count); }
-                x += run.count;
-            }
+    // Noise at a tick, for the branches of a group. Just before the group takes its step, because that needs the same memory.
+    void noise_into(int k) {
+        const NoiseMix mix{sourceGain.get(), fed.data(), sourceOf.data(), level.data(), goal.data()};
+        mix_noise(mix, loud.data() + loudFirst[k], loud.data() + loudFirst[k + 1], now.fresh ? now.from : nullptr, now.to);
+        for (int q = shotFirst[k]; q < shotFirst[k + 1]; ++q) {
+            const Shot& s = shots[q];
+            const double amplitude = net.noise[s.source].amplitude;
+            const auto put = [&](const double* from, const double* to, int j, int at, int rise) { s.data[4 * at] = amplitude * from[j]; s.data[4 * rise] = amplitude * (to[j] - from[j]); };
+            put(now.from, now.to, s.source, FirstLine, FirstRise);
+            if (s.second >= 0) { put(now.from2, now.to2, s.second, SecondLine, SecondRise); }
         }
     }
     void update_drifts(double time) {
@@ -1062,7 +1090,7 @@ class Engine {
         double* quiet = static_cast<double*>(std::align(64, arenaSize * sizeof(double), start, room));
         double* slot = quiet + (g.slot - arena.get());
         const auto spread = [&](int k) { for (int p = parentFirst[k]; p < parentFirst[k + 1]; ++p) { reached[parent[p]] = 1; } };
-        for (int b = 0; b < g.s; ++b) { slot[g.stack ? 4 * b + q.lane : b] = g.N[4 * g.R * b + q.row]; }
+        for (int b = 0; b < g.s; ++b) { slot[g.stack ? 4 * b + q.lane : b] = separator_weight(q, b); }
         spread(q.group);
         Context& c = *other;
         const auto shifted = [&](const Upper& u) { Upper v = u; v.result = quiet + (u.result - arena.get()); return v; };
@@ -1087,10 +1115,13 @@ class Engine {
     double from_boundary(const Gap& q, const double* x) const {
         const Group& g = groups[q.group];
         double sum = 0;
-        for (int b = 0; b < g.s; ++b) { sum += g.N[4 * g.R * b + q.row] * x[g.boundary[g.stack ? 4 * b + q.lane : b]]; }
+        for (int b = 0; b < g.s; ++b) { sum += separator_weight(q, b) * x[g.boundary[g.stack ? 4 * b + q.lane : b]]; }
         return sum;
     }
-    const double* column(const Gap& q) const { return groups[q.group].F + 4 * groups[q.group].R * static_cast<ptrdiff_t>(q.column); }
+    // Operators of a stack have one number for all lanes.
+    static int row_in(const Group& g, int row) { return g.stack ? row / 4 : row; }
+    const double* column(const Gap& q) const { const Group& g = groups[q.group]; return g.F + column_size(g.R, g.stack) * static_cast<ptrdiff_t>(q.column); }
+    double separator_weight(const Gap& q, int b) const { const Group& g = groups[q.group]; return g.N[column_size(g.R, g.stack) * static_cast<ptrdiff_t>(b) + row_in(g, q.row)]; }
 
     // The step has been solved as if every junction were below its gap. Those that are not pass an additional current
     //     u = extra * (phase - past) + shift + noise,
@@ -1147,7 +1178,7 @@ class Engine {
                 for (size_t r = 0; r < m; ++r) {
                     const Gap& to = gaps[active[r] / 2];
                     double w = from_boundary(to, x.data());
-                    if (to.group == from.group && (!groups[to.group].stack || to.lane == from.lane)) { w += column(from)[to.row]; }
+                    if (to.group == from.group && (!groups[to.group].stack || to.lane == from.lane)) { w += column(from)[row_in(groups[to.group], to.row)]; }
                     w *= to.a * from.a;
                     if (r == c) { w += to.a * to.b; }
                     feedback[r * m + c] = steeper[r] * w + (r == c);
@@ -1174,10 +1205,10 @@ class Engine {
             Group& g = groups[q.group];
             const double change = -q.a * extra[c], *F = column(q);
             if (q.state >= 0) { g.state[q.state] += change; }
-            if (g.watch >= 0) { for (auto& t : watches[g.watch].leaves) { if (!g.stack || t.lane == q.lane) { t.x[q.column] += change; } } }
+            if (g.watch >= 0) { for (const auto& t : watches[g.watch].leaves) { if (!g.stack || t.lane == q.lane) { for (int r = 0; r < t.count; ++r) { t.partial[r / 4 * 8 + r % 4] += change * t.matrix[4 * (r / 4 * (t.n + t.s) + q.column) + r % 4]; } } } }
             const int by = g.stack ? 4 : 1;
-            for (int r = g.stack ? q.lane : 0; r < 4 * g.R; r += by) { g.phase[r] += F[r] * change; }
-            for (int b = 0; b < g.s; ++b) { g.slot[g.stack ? 4 * b + q.lane : b] += g.N[4 * g.R * b + q.row] * change; }
+            for (int r = g.stack ? q.lane : 0; r < 4 * g.R; r += by) { g.phase[r] += F[row_in(g, r)] * change; }
+            for (int b = 0; b < g.s; ++b) { g.slot[g.stack ? 4 * b + q.lane : b] += separator_weight(q, b) * change; }
             settled.erase(std::remove(settled.begin(), settled.end(), q.group), settled.end());
             extra[c] = change;
         }
@@ -1224,6 +1255,7 @@ class Engine {
             for (const auto& s : segments) {
                 for (int k = s.first; k < s.last; ++k) {
                     Group& g = groups[k];
+                    if (now.tick) { noise_into(k); }
                     if (!s.near) { g.finish(c.X, g); }
                     if (s.watched) { observe(g, turn + 3); } // what it shows from now on, should it go to rest
                     bool quiet = false;
@@ -1246,12 +1278,14 @@ class Engine {
         }
         for (const auto& s : segments) {
             Group *g = groups.data() + s.first, *end = groups.data() + s.last;
-            if (!s.watched || !(recording || next)) { limits |= s.near ? step_groups<false>(c, g, end, rows, turn) : step_groups<true>(c, g, end, rows, turn); continue; }
+            const bool seen = s.watched && (recording || next);
+            if (!seen && !now.tick) { limits |= s.near ? step_groups<false>(c, g, end, rows, turn) : step_groups<true>(c, g, end, rows, turn); continue; }
             for (; g != end; ++g) {
+                if (now.tick) { noise_into(static_cast<int>(g - groups.data())); }
                 if (!s.near) { g->finish(c.X, *g); }
-                if (recording) { observe(*g, turn + 3); }
+                if (seen && recording) { observe(*g, turn + 3); }
                 limits |= step_group(c, *g, rows, turn);
-                if (next) { note_currents(*g, c); }
+                if (seen && next) { note_currents(*g, c); }
             }
         }
         return limits;
@@ -1285,10 +1319,6 @@ class Engine {
     Now now;
     std::unique_ptr<Team> team;
     std::vector<std::unique_ptr<Lane>> lanes;
-    NoiseAhead ahead;
-    std::vector<int> loudFirst, loudDrive, sourceFirst, sourceOf; // per group: its drives with noise; per such drive: its sources
-    std::vector<double> sourceGain;
-    std::vector<int> shotFirst, shotAt;                           // per group: its shot noise
     std::vector<double> load, sample;                             // per group: nanoseconds per step, as measured; the last measurement
     std::vector<double> nearTime;                                 // per group: the part of `sample` that goes before the rest of the step
     std::vector<int> laneOfGroup;                                 // who takes a group
@@ -1305,26 +1335,6 @@ class Engine {
 
     static double nanoseconds() { return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-    // Which noise drives what, by group.
-    void index_noise() {
-        const int count = static_cast<int>(groups.size());
-        std::vector<std::vector<int>> noiseInto(drives.size()), shotsIn(count);
-        for (size_t k = 0; k < into.size(); ++k) { if (into[k] >= 0) { noiseInto[into[k]].push_back(static_cast<int>(k)); } }
-        size_t q = 0;
-        for (int k = 0; k < count; ++k) {
-            loudFirst.push_back(static_cast<int>(loudDrive.size()));
-            for (; q < loud.size() && loud[q] < driveFirst[k + 1]; ++q) {
-                sourceFirst.push_back(static_cast<int>(sourceOf.size()));
-                loudDrive.push_back(loud[q]);
-                for (const int j : noiseInto[loud[q]]) { sourceOf.push_back(j); sourceGain.push_back(gain[j]); }
-            }
-        }
-        loudFirst.push_back(static_cast<int>(loudDrive.size()));
-        sourceFirst.push_back(static_cast<int>(sourceOf.size()));
-        for (size_t k = 0; k < shots.size(); ++k) { shotsIn[shots[k].group].push_back(static_cast<int>(k)); }
-        for (const auto& v : shotsIn) { shotFirst.push_back(static_cast<int>(shotAt.size())); shotAt.insert(shotAt.end(), v.begin(), v.end()); }
-        shotFirst.push_back(static_cast<int>(shotAt.size()));
-    }
     // From whose cache lines each upper block reads, and how many.
     void find_suppliers() {
         const int count = static_cast<int>(groups.size()), blocks = static_cast<int>(uppers.size());
@@ -1365,7 +1375,6 @@ class Engine {
         sample.assign(count, std::numeric_limits<double>::infinity());
         clockCost = 1e9;
         for (int k = 0; k < 100; ++k) { const double a = nanoseconds(), b = nanoseconds(); clockCost = std::min(clockCost, b - a); }
-        index_noise();
         due.assign(blocks, 1);
         tier.assign(blocks, 0);
         for (int k = 0; k < blocks; ++k) { for (int j = parentFirst[count + k]; j < parentFirst[count + k + 1]; ++j) { tier[parent[j]] = std::max(tier[parent[j]], tier[k] + 1); } }
@@ -1518,44 +1527,6 @@ class Engine {
         }
         l.turned = now.step;
     }
-    // Noise at a tick, for the branches of a group: see update_noise().
-    void noise_into(int k) {
-        for (int q = loudFirst[k]; q < loudFirst[k + 1]; ++q) {
-            const int d = loudDrive[q];
-            double low = goal[d], sum = 0;
-            for (int e = sourceFirst[q]; e < sourceFirst[q + 1]; ++e) { sum += sourceGain[e] * now.to[sourceOf[e]]; }
-            if (now.fresh) { low = 0; for (int e = sourceFirst[q]; e < sourceFirst[q + 1]; ++e) { low += sourceGain[e] * now.from[sourceOf[e]]; } }
-            level[d] = low;
-            goal[d] = sum;
-            drives[d][0] = fed[d] + low;
-            drives[d][4] = sum - low;
-        }
-        for (int q = shotFirst[k]; q < shotFirst[k + 1]; ++q) {
-            const Shot& s = shots[shotAt[q]];
-            const double amplitude = net.noise[s.source].amplitude;
-            const auto put = [&](const double* from, const double* to, int j, int at, int rise) { s.data[4 * at] = amplitude * from[j]; s.data[4 * rise] = amplitude * (to[j] - from[j]); };
-            put(now.from, now.to, s.source, FirstLine, FirstRise);
-            if (s.second >= 0) { put(now.from2, now.to2, s.second, SecondLine, SecondRise); }
-        }
-    }
-    void begin_noise(double time, int64_t step) { // in place of update_noise()
-        now.tick = now.fresh = false;
-        auto& clock = net.clock;
-        if (!noisy || time < clock.delay) { return; }
-        if (!noiseBegun) {
-            if (clock.end <= clock.begin) { clock.end = clock.begin + clock.interval; }
-            ahead.start(net, h, step);
-            now.drawing = true;
-            segmentsStale = true;
-            now.fresh = now.tick = true;
-        }
-        if (ahead.due() == step) { now.fresh = ahead.take(net) != 1 || now.fresh; now.tick = true; }
-        noiseBegun = true;
-        now.from = net.first.from.data(); now.to = net.first.to.data(); now.from2 = net.second.from.data(); now.to2 = net.second.to.data();
-        ramp = (time - clock.begin) / (clock.end - clock.begin);
-        std::fill_n(context->ramp, 4, ramp);
-    }
-
     // The groups of a lane. The first loop is step_domains() for one of 64 steps, the second one that for all others.
     int take_groups(Lane& l) {
         Context& c = *l.context;
@@ -1789,7 +1760,7 @@ class Engine {
             changedLoudness.clear();
             const double time = static_cast<double>(i) * h;
             update_sources(time, i);
-            if (team) { begin_noise(time, i); } else { update_noise(time); }
+            update_noise(time, i);
             update_drifts(time);
             turn_rings(i);
             const bool next = wanted(i);

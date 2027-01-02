@@ -13,6 +13,7 @@
 #include "LineLoss.hpp"
 #include "Matrix.hpp"
 #include "Noise.hpp"
+#include "ShortList.hpp"
 #include "SmoothGap.hpp"
 #include "Tunnel.hpp"
 
@@ -77,10 +78,10 @@ struct Branch {
 };
 
 // Branches with the same two terminals share one row of the equations.
-struct Pair { int positive, negative; std::vector<int> branches; };
+struct Pair { int positive, negative; ShortList<int, 4> branches; };
 
 // A dense symmetric contribution to the constant matrix: a pair, or a group of coupled inductors.
-struct Stamp { std::vector<int> vertices; std::vector<real> matrix; int pair = -1; };
+struct Stamp { ShortList<int, 4> vertices; ShortList<real, 4> matrix; int pair = -1; };
 
 // A recorded value is a sum of vertex phases, of quantities inside branches, and of sources. The network does not know
 // what is recorded, so that recording more or less never changes the waveforms, not even in the last digit.

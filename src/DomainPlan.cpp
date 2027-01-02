@@ -19,29 +19,33 @@ namespace josaic::engine::domains {
 namespace {
 
 // ---- cutting: merge small parts greedily as long as that makes a step cheaper
-// The vertex with the largest gain, the first one of equals. A tree of winners: a change only looks at the way up.
+// The vertex with the largest gain, the first one of equals. A tree in which every node has the larger one of the two gains
+// below it: a change only looks at the way up.
 class Best {
     size_t base = 1;
-    std::vector<double> gain;
-    std::vector<int> winner;
-    int better(int a, int b) const { return gain[b] > gain[a] ? b : a; }
+    std::vector<double> most; // from 1, the root; the gains themselves begin at `base`
 
   public:
-    explicit Best(std::vector<double> gains) : gain(std::move(gains)) {
-        while (base < gain.size()) { base *= 2; }
-        gain.resize(base, 0.0);
-        winner.resize(2 * base);
-        for (size_t k = 0; k < base; ++k) { winner[base + k] = static_cast<int>(k); }
-        for (size_t k = base; --k > 0;) { winner[k] = better(winner[2 * k], winner[2 * k + 1]); }
+    explicit Best(const std::vector<double>& gains) {
+        while (base < gains.size()) { base *= 2; }
+        most.assign(2 * base, 0.0);
+        std::copy(gains.begin(), gains.end(), most.begin() + static_cast<std::ptrdiff_t>(base));
+        for (size_t k = base; --k > 0;) { most[k] = std::max(most[2 * k], most[2 * k + 1]); }
     }
-    int top() const { return gain[winner[1]] > 0 ? winner[1] : -1; }
+    int top() const {
+        if (!(most[1] > 0)) { return -1; }
+        size_t k = 1;
+        while (k < base) { k = 2 * k + (most[2 * k] != most[k]); }
+        return static_cast<int>(k - base);
+    }
     void set(int v, double g) {
-        if (gain[v] == g) { return; }
-        gain[v] = g;
-        for (size_t k = (base + v) / 2; k > 0; k /= 2) {
-            const int w = better(winner[2 * k], winner[2 * k + 1]);
-            if (w == winner[k] && w != v) { return; }
-            winner[k] = w;
+        size_t k = base + static_cast<size_t>(v);
+        if (most[k] == g) { return; }
+        most[k] = g;
+        for (k /= 2; k > 0; k /= 2) {
+            const double larger = std::max(most[2 * k], most[2 * k + 1]);
+            if (most[k] == larger) { return; }
+            most[k] = larger;
         }
     }
 };
@@ -70,9 +74,12 @@ class Cutter {
     std::vector<Part> parts;
     std::vector<int> ends, after, next;
     // The parts at a vertex: around[from[v]] and on. Merged parts stay in the list until it is needed, so that a vertex
-    // with thousands of neighbours need not be searched on every merge; degree[v] is always exact.
-    std::vector<int> around, from, listed, degree;
-    std::vector<int> mark, times, home, touched, some;
+    // with thousands of neighbours need not be searched on every merge; of[v].degree is always exact.
+    std::vector<int> around, from, listed;
+    // What the searches note at a vertex, side by side because they need all of it at once.
+    struct Vertex { int mark = -1, times = 0, home = -1, degree = 0; };
+    std::vector<Vertex> of;
+    std::vector<int> touched, some;
     std::vector<char>* eliminated = nullptr;
     int stamp = 0, homeStamp = 0, lone = 0;
 
@@ -89,7 +96,7 @@ class Cutter {
     Span boundary(const Part& p) const { return {ends.data() + p.at, ends.data() + p.at + p.size}; }
     Span at(int v) {
         int* const list = around.data() + from[v];
-        if (listed[v] != degree[v]) { listed[v] = static_cast<int>(std::remove_if(list, list + listed[v], [&](int p) { return !parts[p].alive; }) - list); }
+        if (listed[v] != of[v].degree) { listed[v] = static_cast<int>(std::remove_if(list, list + listed[v], [&](int p) { return !parts[p].alive; }) - list); }
         return {list, list + listed[v]};
     }
     // A part that takes the place of others at a vertex. They are gone already, so there is room.
@@ -109,18 +116,18 @@ class Cutter {
         append(a.items, b.items, after);
         b.alive = false;
     }
-    void enclose(int v, Part& p) { degree[v] = listed[v] = 0; (*eliminated)[v] = 1; append(p.inner, {v, v, 1}, next); }
+    void enclose(int v, Part& p) { of[v].degree = listed[v] = 0; (*eliminated)[v] = 1; append(p.inner, {v, v, 1}, next); }
 
     // Remember the boundary of a part for the calls of gain() that follow.
     void stay_at(const Part& p) {
         ++homeStamp;
         lone = 0;
-        for (const int w : boundary(p)) { home[w] = homeStamp; lone += degree[w] == 1; }
+        for (const int w : boundary(p)) { of[w].home = homeStamp; lone += of[w].degree == 1; }
     }
     // What merging everything around a vertex would save. Each vertex that ends up inside earns a reward. Part `here` is
     // the one of stay_at(): around a large part, only its small neighbours have to be looked at.
     double gain(int v, int here) {
-        if (degree[v] > 12) { return 0; }
+        if (of[v].degree > 12) { return 0; }
         double before = 0;
         std::array<int, 5> count{};
         int inner = 0, s = parts[here].size, closed = lone;
@@ -133,11 +140,11 @@ class Cutter {
             inner += p.inner.size;
             if (q == here) { continue; }
             for (const int w : boundary(p)) {
-                if (mark[w] != stamp) { mark[w] = stamp; const bool shared = home[w] == homeStamp; times[w] = shared; s += !shared; touched.push_back(w); }
-                ++times[w];
+                if (of[w].mark != stamp) { of[w].mark = stamp; const bool shared = of[w].home == homeStamp; of[w].times = shared; s += !shared; touched.push_back(w); }
+                ++of[w].times;
             }
         }
-        for (const int w : touched) { closed += times[w] == degree[w]; }
+        for (const int w : touched) { closed += of[w].times == of[w].degree; }
         return std::max(before - cost(count, inner + closed, s - closed) + reward * closed, 0.0);
     }
     void merge_around(int v, Best& best) {
@@ -148,14 +155,14 @@ class Cutter {
         Part& p = parts[keep];
         ++stamp;
         touched.clear();
-        for (const int q : some) { for (const int w : boundary(parts[q])) { if (mark[w] != stamp) { mark[w] = stamp; times[w] = 0; touched.push_back(w); } ++times[w]; } }
-        for (const int w : boundary(p)) { times[w] = -times[w]; } // already knows the kept part
+        for (const int q : some) { for (const int w : boundary(parts[q])) { if (of[w].mark != stamp) { of[w].mark = stamp; of[w].times = 0; touched.push_back(w); } ++of[w].times; } }
+        for (const int w : boundary(p)) { of[w].times = -of[w].times; } // already knows the kept part
         for (const int q : some) { if (q != keep) { absorb(p, parts[q]); } }
         p.at = static_cast<int>(ends.size());
         for (const int w : touched) {
-            degree[w] -= std::abs(times[w]) - 1;
-            if (degree[w] == 1) { enclose(w, p); best.set(w, 0); continue; }
-            if (times[w] > 0) { list_at(w, keep); }
+            of[w].degree -= std::abs(of[w].times) - 1;
+            if (of[w].degree == 1) { enclose(w, p); best.set(w, 0); continue; }
+            if (of[w].times > 0) { list_at(w, keep); }
             ends.push_back(w);
         }
         p.size = static_cast<int>(ends.size()) - p.at;
@@ -164,12 +171,12 @@ class Cutter {
         for (int k = 0; k < p.size; ++k) { const int w = ends[p.at + k]; best.set(w, gain(w, keep)); }
     }
     void merge_around_vertices() {
-        std::vector<double> gains(degree.size(), -1);
+        std::vector<double> gains(of.size(), -1);
         for (size_t p = 0; p < parts.size(); ++p) {
             stay_at(parts[p]);
             for (const int v : boundary(parts[p])) { if (gains[v] < 0) { gains[v] = gain(v, static_cast<int>(p)); } }
         }
-        Best best(std::move(gains));
+        Best best(gains);
         for (int v; (v = best.top()) >= 0;) { merge_around(v, best); }
     }
     // What folding a small part into another one saves.
@@ -177,7 +184,7 @@ class Cutter {
         std::array<int, 5> count;
         for (int k = 0; k < 5; ++k) { count[k] = small.count[k] + other.count[k]; }
         int n = small.size, closed = 0;
-        for (const int w : boundary(other)) { if (home[w] == homeStamp) { closed += degree[w] == 2; } else { ++n; } }
+        for (const int w : boundary(other)) { if (of[w].home == homeStamp) { closed += of[w].degree == 2; } else { ++n; } }
         return small.cost + other.cost - leaf_cost(count, n - closed) + reward * closed;
     }
     // The neighbour that saves the most, or -1.
@@ -189,7 +196,7 @@ class Cutter {
         tried.clear();
         stay_at(small);
         for (const int v : boundary(small)) {
-            if (degree[v] > 64) { continue; }
+            if (of[v].degree > 64) { continue; }
             for (const int b : at(v)) {
                 if (b == a || std::find(tried.begin(), tried.end(), b) != tried.end()) { continue; }
                 tried.push_back(b);
@@ -205,9 +212,9 @@ class Cutter {
         stay_at(p);
         const int old = p.at, had = p.size;
         p.at = static_cast<int>(ends.size());
-        for (int k = 0; k < small.size; ++k) { if (const int w = ends[small.at + k]; home[w] == homeStamp && --degree[w] == 1) { enclose(w, p); } }
-        for (int k = 0; k < had; ++k) { if (const int w = ends[old + k]; degree[w]) { ends.push_back(w); } }
-        for (int k = 0; k < small.size; ++k) { if (const int w = ends[small.at + k]; home[w] != homeStamp) { list_at(w, with); ends.push_back(w); } }
+        for (int k = 0; k < small.size; ++k) { if (const int w = ends[small.at + k]; of[w].home == homeStamp && --of[w].degree == 1) { enclose(w, p); } }
+        for (int k = 0; k < had; ++k) { if (const int w = ends[old + k]; of[w].degree) { ends.push_back(w); } }
+        for (int k = 0; k < small.size; ++k) { if (const int w = ends[small.at + k]; of[w].home != homeStamp) { list_at(w, with); ends.push_back(w); } }
         p.size = static_cast<int>(ends.size()) - p.at;
         settle(p);
     }
@@ -223,9 +230,9 @@ class Cutter {
     }
 
   public:
-    Cutter(int vertices, bool leaves) : leaf(leaves), from(vertices + 1, 0), listed(vertices, 0), degree(vertices, 0), mark(vertices, -1), times(vertices, 0), home(vertices, -1) {}
+    Cutter(int vertices, bool leaves) : leaf(leaves), from(vertices + 1, 0), listed(vertices, 0), of(vertices) {}
     // An item: something that belongs to the vertices it touches.
-    void add(const std::vector<int>& vertices, const std::array<int, 5>& count) {
+    template <class Vertices> void add(const Vertices& vertices, const std::array<int, 5>& count) {
         const int k = static_cast<int>(parts.size());
         Part p;
         p.count = count;
@@ -233,7 +240,7 @@ class Cutter {
         p.at = static_cast<int>(ends.size());
         p.size = static_cast<int>(vertices.size());
         ends.insert(ends.end(), vertices.begin(), vertices.end());
-        for (const int v : vertices) { ++degree[v]; }
+        for (const int v : vertices) { ++of[v].degree; }
         parts.push_back(p);
     }
     // inside: marks the vertices that end up inside a part.
@@ -242,15 +249,15 @@ class Cutter {
         reward = insideReward;
         eliminated = &inside;
         after.assign(parts.size(), -1);
-        next.assign(degree.size(), -1);
-        for (size_t v = 0; v < degree.size(); ++v) { from[v + 1] = from[v] + degree[v]; }
+        next.assign(of.size(), -1);
+        for (size_t v = 0; v < of.size(); ++v) { from[v + 1] = from[v] + of[v].degree; }
         around.resize(from.back());
         for (size_t k = 0; k < parts.size(); ++k) {
             Part& p = parts[k];
             int left = 0;
             for (int j = 0; j < p.size; ++j) {
                 const int v = ends[p.at + j];
-                if (leaf && degree[v] == 1) { enclose(v, p); continue; }
+                if (leaf && of[v].degree == 1) { enclose(v, p); continue; }
                 around[from[v] + listed[v]++] = static_cast<int>(k);
                 ends[p.at + left++] = v;
             }
@@ -448,7 +455,7 @@ struct Catalogue {
     using Mix = std::array<int, memberKinds + 1>;
     const Network& net;
     std::vector<Member> members;               // per branch, as if it were alone
-    std::vector<std::vector<int>> branches;    // per pair, those of a kind together
+    std::vector<ShortList<int, 4>> branches;   // per pair, those of a kind together
     std::vector<Mix> mix;                      // per pair: how many branches of each kind and with a source, negative to have most first
     std::vector<int> type;                     // per stamp of a pair: a number for its content
     Cutter cutter;
@@ -638,7 +645,7 @@ class Planner : private Assembly {
             if (!leaf.boundary.empty()) { blocks.push_back({leaf.boundary, -1, leaf.domain}); }
         }
         for (const auto& p : loose) { // these belong to the separator equations
-            for (const int k : p.items) { blocks.push_back({net.stamps[k].vertices, k}); }
+            for (const int k : p.items) { blocks.push_back({{net.stamps[k].vertices.begin(), net.stamps[k].vertices.end()}, k}); }
             for (const int v : p.inner) { inside[v] = 0; }
         }
     }
@@ -716,7 +723,7 @@ class Planner : private Assembly {
         return true;
     }
     // The equations of some vertices, numbered in `local`.
-    void add(std::vector<real>& K, int size, const std::vector<int>& vertices, const std::vector<real>& matrix) const {
+    template <class Vertices, class Numbers> void add(std::vector<real>& K, int size, const Vertices& vertices, const Numbers& matrix) const {
         const size_t m = vertices.size();
         for (size_t r = 0; r < m; ++r) { for (size_t c = 0; c < m; ++c) { K[static_cast<size_t>(local[vertices[r]]) * size + local[vertices[c]]] += matrix[r * m + c]; } }
     }
@@ -749,7 +756,8 @@ class Planner : private Assembly {
             K.assign(static_cast<size_t>(n + s) * (n + s), 0);
             for (const int part : made[k]) {
                 const Block& b = blocks[part];
-                add(K, n + s, b.vertices, b.stamp >= 0 ? net.stamps[b.stamp].matrix : b.domain >= 0 ? plan.domains[b.domain]->schur : rest[b.upper]);
+                if (b.stamp >= 0) { add(K, n + s, b.vertices, net.stamps[b.stamp].matrix); }
+                else { add(K, n + s, b.vertices, b.domain >= 0 ? plan.domains[b.domain]->schur : rest[b.upper]); }
                 if (b.upper >= 0) { rest[b.upper] = {}; }
             }
             if (!eliminate(n, s, K, {inverse, share, rest[k]})) { throw NotCovered{"singular separator block"}; }

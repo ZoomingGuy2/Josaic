@@ -86,6 +86,7 @@ class Expander {
     // By subcircuit
     std::unordered_map<std::string, std::vector<std::pair<std::string, Parameter>>> defaults_;
     std::unordered_map<std::string, std::vector<const tokens_t*>>                   modelLines_;
+    std::unordered_map<const tokens_t*, Model>                                      plainModels_; // of netlists without parameters
 
     struct Frame {
         const std::vector<tokens_t>& lines;
@@ -137,6 +138,13 @@ class Expander {
         }
         parse_parameters(parameters_, names);
     }
+    // Without parameters a line means the same in every instance, so it is read only once.
+    void add_model(const tokens_t& line, const string_o& scope) {
+        if (!parameters_.empty()) { result_.models.add(parse_model(line, scope, parameters_)); return; }
+        auto known = plainModels_.find(&line);
+        if (known == plainModels_.end()) { known = plainModels_.emplace(&line, parse_model(line, scope, parameters_)).first; }
+        result_.models.add({known->second.name, scope, known->second.kind});
+    }
     Frame open_instance(const tokens_t& line, const Frame& outer) {
         auto        instance   = read_instance(line, source_.subcircuits);
         const auto& definition = source_.subcircuits.at(instance.type);
@@ -144,7 +152,7 @@ class Expander {
         const auto path = instance.label + (outer.path.empty() ? "" : "|" + outer.path);
         Frame      inner{definition.lines, definition.io, std::move(instance.io), path, "|" + path, 0, result_.expNetlist.size(), {}};
         set_parameters(instance, outer, inner);
-        for (const auto* model : modelLines_[instance.type]) { result_.models.add(parse_model(*model, inner.scope, parameters_)); }
+        for (const auto* model : modelLines_[instance.type]) { add_model(*model, inner.scope); }
         for (size_t pin = 0; pin < definition.io.size(); ++pin) { result_.nodeAliases[definition.io[pin] + "|" + path] = inner.io[pin]; }
         return inner;
     }

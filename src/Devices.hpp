@@ -9,6 +9,7 @@
 #include "Function.hpp"
 #include "LineLoss.hpp"
 #include "Model.hpp"
+#include "ShortList.hpp"
 #include "SmoothGap.hpp"
 #include "Tunnel.hpp"
 #include "TypeDefines.hpp"
@@ -17,10 +18,11 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace josaic::engine {
@@ -32,8 +34,9 @@ struct Port { int_o positive, negative; }; // nodes; none: ground
 
 // The rows of the matrix that a device adds: their entries one after the other, and how many each row has.
 struct Stamp {
-    std::vector<double>  values;
-    std::vector<int64_t> columns, widths;
+    ShortList<double, 3>  values;
+    ShortList<int64_t, 3> columns;
+    ShortList<int64_t, 2> widths;
 };
 
 struct Element {
@@ -134,29 +137,56 @@ struct CurrentSource {
     int64_t     source = 0;
 };
 
-using Device = std::variant<Resistor, Inductor, Capacitor, JJ, VoltageSource, PhaseSource, TransmissionLine, VCCS, CCCS, VCVS, CCVS>;
+// The devices of a circuit, numbered in the order of the netlist. Those of one kind stand side by side.
+class Components {
+    using Lists = std::tuple<std::vector<Resistor>, std::vector<Inductor>, std::vector<Capacitor>, std::vector<JJ>, std::vector<VoltageSource>, std::vector<PhaseSource>,
+                             std::vector<TransmissionLine>, std::vector<VCCS>, std::vector<CCCS>, std::vector<VCVS>, std::vector<CCVS>>;
+    static constexpr size_t kinds = std::tuple_size_v<Lists>;
+    struct Place { uint32_t kind, nth; };
+    Lists                                   lists_;
+    std::vector<Place>                      places_;
+    std::array<std::vector<int64_t>, kinds> indices_;
 
-struct Components {
-    std::vector<Device>                         devices;
-    std::vector<CurrentSource>                  currentsources;
-    std::vector<std::pair<tokens_t, string_o>>  mutualinductances;
+    template <class T, size_t K = 0> static constexpr size_t kind() {
+        if constexpr (std::is_same_v<std::vector<T>, std::tuple_element_t<K, Lists>>) { return K; } else { return kind<T, K + 1>(); }
+    }
+    template <size_t K, class List, class Use> static decltype(auto) use_from(List& lists, Place place, Use&& use) {
+        if constexpr (K + 1 == kinds) { return use(std::get<K>(lists)[place.nth]); }
+        else { return place.kind == K ? use(std::get<K>(lists)[place.nth]) : use_from<K + 1>(lists, place, std::forward<Use>(use)); }
+    }
+    const Place& place_of(int64_t index, size_t kind) const {
+        const auto& place = places_[static_cast<size_t>(index)];
+        if (place.kind != kind) { throw std::logic_error("device of another kind"); }
+        return place;
+    }
 
+  public:
+    std::vector<CurrentSource>                 currentsources;
+    std::vector<std::pair<tokens_t, string_o>> mutualinductances;
+
+    size_t size() const { return places_.size(); }
+    void   reserve(size_t devices) { places_.reserve(devices); }
+    template <class T> void reserve_kind(size_t count) {
+        std::get<kind<T>()>(lists_).reserve(count);
+        indices_[kind<T>()].reserve(count);
+    }
+    // The reference holds until the next device of this kind.
     template <class T> T& add() {
-        indices_[kind<T>()].push_back(static_cast<int64_t>(devices.size()));
-        return std::get<T>(devices.emplace_back(std::in_place_type<T>));
+        auto& list = std::get<kind<T>()>(lists_);
+        indices_[kind<T>()].push_back(static_cast<int64_t>(places_.size()));
+        places_.push_back({static_cast<uint32_t>(kind<T>()), static_cast<uint32_t>(list.size())});
+        return list.emplace_back();
     }
     // Where the devices of one kind are.
     template <class T> const std::vector<int64_t>& of() const { return indices_[kind<T>()]; }
-    template <class T> const T& get(int64_t index) const { return std::get<T>(devices[static_cast<size_t>(index)]); }
-    template <class T> T&       get(int64_t index) { return std::get<T>(devices[static_cast<size_t>(index)]); }
-    template <class T> const T& nth(size_t n) const { return get<T>(of<T>().at(n)); }
-    template <class T> T&       nth(size_t n) { return get<T>(of<T>().at(n)); }
-
-  private:
-    template <class T, size_t K = 0> static constexpr size_t kind() {
-        if constexpr (std::is_same_v<T, std::variant_alternative_t<K, Device>>) { return K; } else { return kind<T, K + 1>(); }
-    }
-    std::array<std::vector<int64_t>, std::variant_size_v<Device>> indices_;
+    template <class T> const T& get(int64_t index) const { return std::get<kind<T>()>(lists_)[place_of(index, kind<T>()).nth]; }
+    template <class T> T&       get(int64_t index) { return std::get<kind<T>()>(lists_)[place_of(index, kind<T>()).nth]; }
+    template <class T> const T& nth(size_t n) const { return std::get<kind<T>()>(lists_).at(n); }
+    template <class T> T&       nth(size_t n) { return std::get<kind<T>()>(lists_).at(n); }
+    template <class T> bool     is(size_t index) const { return places_[index].kind == kind<T>(); }
+    // Calls use() with the device of this number, as what it is.
+    template <class Use> decltype(auto) visit(size_t index, Use&& use) const { return use_from<0>(lists_, places_[index], std::forward<Use>(use)); }
+    template <class Use> decltype(auto) visit(size_t index, Use&& use) { return use_from<0>(lists_, places_[index], std::forward<Use>(use)); }
 };
 
 // Creates the devices of the netlist. The matrix already knows its nodes.
