@@ -196,7 +196,7 @@ is preserved. `RTYPE=0` uses RN throughout, including in place of R0.
 
 The [complete example](https://github.com/ZoomingGuy2/Josaic/blob/master/test/comp/jj_beta_c.cir)
 is checked against explicit RN and the physical current relation
-`I=Ic*sin(phi)+V/R+C*dV/dt` for beta_c=0.2, 1 and 5 in both modes, including
+`I=Ic*sin(phi)+V/R+C*dV/dt` for beta_c=0.2, 1 and 5, including
 AREA and instance IC overrides. To calculate RN in a parameter expression,
 use `SQRT(BETA*3.291059757e-16/(ICVAL*CVAL))`.
 

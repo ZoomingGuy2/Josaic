@@ -23,7 +23,7 @@ instead of treating it as ideal galvanic isolation.
 The signed mutuals are $-5$ pH and $+5$ pH, so applied loop flux is
 $(M_2-M_1)I_P$. A primary current of 51.6958462 uA gives $0.25\Phi_0$.
 The independent flux/KCL equilibrium predicts 48.5021253 uA circulating current
-and junction phases $\pm0.0485211620$ rad. Both modes, both flux polarities,
+and junction phases $\pm0.0485211620$ rad. Both flux polarities,
 two timesteps and three reference resistances agree with that prediction.
 Mutual-inductor signs follow the inductor terminal order in the netlist.
 

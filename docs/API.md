@@ -5,7 +5,8 @@ For a parameter sweep, load the netlist once and run a trial for each value. The
 and output grid are the same as those of the command-line program.
 
 [Install the library](DEVELOPMENT.md#install-the-library) and set `CMAKE_PREFIX_PATH` to its installation
-directory when configuring your application. Save the following as `CMakeLists.txt`.
+directory when configuring your application. On Linux, do not take the library from the downloaded package: it only fits programs
+built with the same old compiler. Save the following as `CMakeLists.txt`.
 
 ```cmake
 cmake_minimum_required(VERSION 3.21)
@@ -258,7 +259,8 @@ references into it. Copying a `Trace` shares its values and keeps them alive ind
 
 A run writes no files. Use `result.write("trial.csv")` to save all traces or
 `result.write_requested_files()` to honor the netlist's `.file` lines. Call `circuit.iv_curves()`
-separately for [IV curves](sweeps.md#circuit-iv-versus-model-iv). On Windows, pass file paths as
+separately for [IV curves](sweeps.md#circuit-iv-versus-model-iv). It returns one `IvCurve` per `.iv` line: the name of the
+`model`, the `voltage` in volts and the `current` in amperes, in the order of the sweep. On Windows, pass file paths as
 `std::filesystem::path`. Names within netlists are read as UTF-8 first.
 
 ## Runtime options

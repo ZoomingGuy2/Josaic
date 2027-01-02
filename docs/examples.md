@@ -33,4 +33,6 @@ The netlists need nothing but Josaic. The scripts need Python 3.8 or newer and `
 
 - The folder [`test`](https://github.com/ZoomingGuy2/Josaic/tree/master/test) of the repository has larger ones. Names of complete circuits begin with `ex_`, for
   example the 4-bit adder `ex_ksa4bit.cir`. Small ones for single components are in `test/comp`.
+- For programs in C++, [`examples/optimizer`](https://github.com/ZoomingGuy2/Josaic/tree/master/examples/optimizer) searches a margin with the
+  [library](API.md#timing-checks-in-the-optimizer) and checks the times of pulses in phase, voltage and current.
 - [Flux noise and SQUIDs](squid_noise.md) and [Junctions with a gate](gate_junctions.md) have examples of their own.

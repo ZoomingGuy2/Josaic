@@ -73,5 +73,7 @@ standard deviation  10%: 151 of 200 chips work
 - Print only what the check needs, at a coarse interval (the fourth number of `.tran`). Reading a long table in Python takes about as long as the simulation of a small gate.
 - Run as many simulations at a time as you have cores; `parallel` does that.
 - Choose the timestep with one run first: [is it small enough?](guide_timestep.md)
+- For many thousands of runs, use the [C++ library](API.md#margin-scans-on-one-thread). It reads the netlist only once and keeps the results in memory. One run of this gate
+  takes 3.4 ms with it, and 6.4 ms if the program starts each time.
 
 For sweeps without a script of your own, there is a [helper program](sweeps.md).

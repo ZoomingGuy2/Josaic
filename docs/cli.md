@@ -59,6 +59,36 @@ Domain solver not used: controlled sources
 
 [What runs on a slower engine](not_supported.md#what-runs-on-a-slower-engine) explains these reasons.
 
+## What `-V 1` shows
+
+Before the run come the seed and the size of the circuit, after it how the circuit was solved:
+
+```text
+RNG seed: 1231756354676447811
+...
+Solver unknowns: 17 / 1499
+...
+Domains / groups / separators: 33 / 12 / 17
+Groups awake: 42.9227%
+Steps with a junction beyond its gap: 0
+Threads: 1, together in 0% of the steps
+Effective timestep (s): 5.000000000000000152E-14
+Computed samples: 13999
+```
+
+| Line | Meaning |
+|---|---|
+| `RNG seed` | The seed of this run. With it in `.option seed=` the same noise and the same spread come again |
+| `Solver unknowns` | How many unknowns the engine solves together in each step, and how many JoSIM's method has |
+| `Domains / groups / separators` | How many pieces the [fast engine](performance.md#domain-solver) cut the circuit into, in how many groups of up to four equal ones it calculates them, and how many unknowns connect them |
+| `Groups awake` | The share of the work that was done. The rest was skipped, because nothing moved there |
+| `Steps with a junction beyond its gap` | In these steps a junction was above its gap voltage. They take longer |
+| `Threads` | How many threads `-j` allowed, and in how many steps they really shared the work |
+| `Effective timestep` | The timestep that was used, in seconds. It is smaller than that of the netlist if [Josaic had to lower it](numerics.md#timestep-and-startup) |
+| `Computed samples` | The number of timesteps, including the time before 0 in which the circuit settles |
+
+The lines in between, from `Eliminated driven inductors` to `SIMD junctions`, belong to the previous engine (`-b`) and are 0 or `no` with the fast one.
+
 ## Exit code
 
 0 means that the simulation finished and the table was written. After an error it is 255, and the message is in the standard error output. Scripts should

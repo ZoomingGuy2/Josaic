@@ -72,7 +72,7 @@ uA and $R_{eff}=8$ ohms. For $|I_b| \gt I_c^{eff}$,
  \sqrt{I_b^2-(I_c^{eff})^2}.
 ```
 
-At +/-200 uA the reference is +/-1.13137085 mV. Both analysis modes give
+At +/-200 uA the reference is +/-1.13137085 mV. Josaic gives
 +/-1.13153468 mV with the supplied finite measurement window. The 0.015%
 difference comes from the finite measurement window and timestep. Zero bias
 gives zero voltage. To study hysteresis in an underdamped circuit, use a continuous

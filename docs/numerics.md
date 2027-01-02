@@ -1,7 +1,8 @@
 # Numerical methods
 
-Josaic solves the transient circuit equations using voltage or phase as the nodal
-unknown. It uses the second-order backward difference formula (BDF2):
+Josaic solves the transient circuit equations with the phases of the nodes as
+unknowns. A voltage is ħ/2e times the slope of a phase, so it follows from them.
+The time derivatives use the second-order backward difference formula (BDF2):
 
 ```math
 \left.\frac{dx}{dt}\right|_n\approx
@@ -15,8 +16,8 @@ provide general SPICE RELTOL/ABSTOL controls or a fully implicit junction solve.
 
 ## Nonlinear inductors
 
-For the [quadratic inductor model](model_limits.md#nonlinear-inductance), voltage
-mode differentiates total flux linkage with BDF2. Phase mode imposes
+For the [quadratic inductor model](model_limits.md#nonlinear-inductance), the total
+flux linkage must equal the phase across the inductor,
 `SIGMA*(phi_positive-phi_negative)=Phi_total`. The solver corrects the inductor
 rows using damped Newton iteration, retaining KLU's symbolic analysis and
 refactorizing the numerical coefficients together for each iteration.
@@ -104,12 +105,12 @@ input pulse is approximately 4.3 ppm below one flux quantum.
 
 The [reference circuits and data](https://github.com/ZoomingGuy2/Josaic/tree/master/test/reference)
 include both directions. They use the subgap resistance because the junction
-voltages stay below the model's transition region. Tests compare both Josaic
-analysis modes with the reference and repeat them at smaller timesteps.
+voltages stay below the model's transition region. Tests compare Josaic
+with the reference and repeat the runs at smaller timesteps.
 
 ## Domain solver and rounding {#domain-solver}
 
-The default solver for phase-mode circuits ([runtime and memory](performance.md#domain-solver))
+The default solver ([runtime and memory](performance.md#domain-solver))
 integrates the equations above without further approximation, with two exceptions
 that can be measured:
 

@@ -30,11 +30,21 @@ of the output.
 | `No junction model is specified` | The name of the model is missing |
 | `Duplicate label R1 detected.` | Two components have the same name |
 | `The following variables were not found/defined.` | A name in an expression without a `.param` line, or a spelling mistake |
-| `Invalid or incomplete expression` | A mistake in an expression, such as a missing number or parenthesis |
+| `Invalid or incomplete expression` | A mistake in an expression, such as a missing number |
+| `Mismatched parenthesis in expression` | One parenthesis too many or too few |
+| `Missing parameter declaration in: R1 1 0 {2*RX` | A brace that is not closed, or a `.param` line without `name=value` |
+| `Model parameter has non-closing parenthesis.` | The `)` at the end of a `.model` line is missing |
 | `There is no waveform called PULS.` | A spelling mistake. The message lists the waveforms that exist |
 | `The values of PWL have to be in parentheses.` | They are missing, or not closed: `PWL(0 0 10p 1m)` |
+| `Total arguments specified do not match the required for SIN.` `Total values specified do not match the timesteps specified.` | A waveform has too few or too many values. The message shows how it is written |
+| `Invalid PWL/PWS parameters. Times must not decrease` | Two points are in the wrong order. Often one of the times lacks its unit |
+| `CUS waveform file was not found.` | The name of the file counts from the folder of the netlist |
+| `Invalid noise source parameters.` | `.temp` is negative, or `.neb` is not above zero |
 | `The IO of line "X1" does not match the subcircuit IO.` | The copy of a subcircuit has more or fewer nodes than its definition |
 | `The subcircuit in the following line was not found` | The definition is missing, or an `.include` |
+| `Missing subcircuit io.` | A `.subckt` line names no nodes |
+| `Recursive subcircuit dependency detected.` | A subcircuit contains itself, directly or through another one |
+| `Cyclic include:` | A file includes itself, directly or through another one |
 | `The coupling factor must lie between -1 and 1.` | An impossible value in a `K` line |
 | `Invalid definition for transmission line found.` | `TD=` or `Z0=` is missing, not above zero, or has a space beside the `=` |
 | `Missing inductor L1` | A `K` line names an inductor that does not exist. One inside a copy of a subcircuit is `L1|X1` here, with a bar and not with a dot |
@@ -43,9 +53,10 @@ of the output.
 | `Unknown plot type +`, `Invalid request for output found.` | A calculation with signals. Only differences are possible: `V(1,2)` |
 | `No simulation type specified.` | There is no `.tran` line |
 | `Invalid transient analysis specified.` | A step or a time that is not positive, or too many steps |
-| `Missing main design in netlist.` | There are only subcircuits, or only `.iv` |
+| `Missing main design in netlist.` | An `.ends` is missing, or there are only subcircuits, or only `.iv` |
 | `Input file … cannot be found or opened.` | A spelling mistake in the name, or the terminal is in another folder |
 | `Unknown output type .CIR.` | `-o` was followed by the netlist. Write the name of the output after it |
+| `Cannot open the requested file for output.` | The folder of the output does not exist, or you are not allowed to write there |
 
 </div>
 

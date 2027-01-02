@@ -80,6 +80,9 @@ To type only `josaic` from any folder, choose *Edit environment variables for yo
 | `lib/`, `include/` | The [C++ library](API.md) for applications and [repeated trials](API.md#repeated-trials) |
 | `CHANGELOG.md` | What changed in each version |
 
+The Linux packages are built with an old compiler, so that `josaic` also runs on old systems. The library in them only fits programs built with that compiler. For your own
+program on Linux, [build the library](DEVELOPMENT.md#install-the-library) with yours.
+
 Each package on the release page has a file `.sha256` with its checksum. On Linux, `sha256sum -c` followed by the name of
 that file tells you whether the download is complete; on a Mac it is `shasum -a 256 -c`.
 

@@ -21,13 +21,19 @@ At the same timestep you get the same waveforms; the page [Accuracy](accuracy.md
   the new engine is not the cause.
 - **Warnings** about [rounded line delays](messages.md#rounded-delays) and about
   [noise settings](messages.md#noise) that spoil a result.
+- **A [C++ library](API.md)** keeps a circuit in memory and runs it again and again with other values, for margin searches and optimizers of your own.
+- **Pi junctions** (`PHI=PI`) in a superconducting loop find their [spontaneous current](numerics.md#timestep-and-startup) by themselves.
 - **Mistakes in a netlist** that used to go unnoticed are reported, such as [words without effect](messages.md#words-without-effect) or an impossible
   coupling factor.
 
 Threads on the new engine, the two junction models, the additional noise with its warnings, and the reports of mistakes in a netlist came with
-version 1.1.0, and transmission lines with losses with version 1.2.0.
+version 1.1.0, transmission lines with losses and pi junctions that start by themselves with version 1.2.0, and the library in its present form with
+version 1.2.2. [Updating](compatibility.md) lists what changed from one version to the next.
 
-The old options `-p` and `-x` do not exist any more. If you come from JoSIM 3.0 or older, [Updating](compatibility.md) lists what
+JoSIM can calculate with voltages (`-a 0`) or with phases (`-a 1`). Josaic always uses phases, and `-a` only chooses what is recorded when a netlist has
+no `.print` line.
+
+The old options `-p` and `-x` do not exist any more. If you come from JoSIM 3.0 or older, [Updating](compatibility.md) also has what
 changed since then.
 
 Now that a run takes less time, the best use of it is usually [a smaller timestep](guide_timestep.md).

@@ -54,7 +54,7 @@ Parameters are unique to subcircuits, which means that during parsing a paramete
 
 ### Models
 
-Models identified are processed and checked for syntax. If any model does not comply with recognized syntax, Josaic halts with an error. At present the only supported model is the Josephson junction model. This is covered in the [Josephson junction](syntax.md#josephson-junction-jj) part of the syntax guide.
+Models identified are processed and checked for syntax. If any model does not comply with recognized syntax, Josaic halts with an error. There are models for [transmission lines with losses](lossy_lines.md) and for Josephson junctions, which are covered in the [Josephson junction](syntax.md#josephson-junction-jj) part of the syntax guide.
 
 ### Expanding Subcircuits
 

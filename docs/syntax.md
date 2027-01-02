@@ -94,7 +94,7 @@ A Josephson junction has two electrical terminals. An optional third field is
 normally an unused WRspice phase-node placeholder. A model explicitly specifying
 `GWIDTH` can instead use it as a gate, or use the explicit `GC=node` field. See
 the [gate-controlled junction guide](gate_junctions.md) for unambiguous syntax
-and the physical gate-voltage convention in both modes.
+and the physical gate-voltage convention.
 
 The Josephson junction requires specification of a model name which can be defined anywhere in the program using the control **.MODEL**.
 
@@ -680,12 +680,26 @@ and case-insensitive SPICE engineering suffixes. `M` or `m` means milli;
 `F`. ASCII unit labels may follow a suffix, such as `2mV`.
 
 Expressions support `+`, `-`, `*`, `/`, `^`, matching `()`, `[]` or `{}`,
-unary signs, and the documented mathematical functions. Exponentiation is right
+unary signs, and the functions and constants below. Exponentiation is right
 associative and precedes a leading unary sign: `2^3^2` is 512, `-2^2` is -4,
 and `2^-3` is 0.125. Function calls bind before a following power. `LOG` is the
 natural logarithm and `LOG10` is base ten. Evaluated expressions must produce
 finite real values; missing operands, invalid function arguments and mismatched
 brackets produce parsing errors.
+
+| Names | Meaning |
+|---|---|
+| `SIN` `COS` `TAN` `ASIN` `ACOS` `ATAN` | Trigonometric functions, with angles in radians |
+| `SINH` `COSH` `TANH` `ASINH` `ACOSH` `ATANH` | Hyperbolic functions |
+| `EXP` `LOG` `LOG10` `SQRT` `CBRT` | Exponential function, logarithms, square root and cube root |
+| `PI` | 3.14159… |
+| `PHI_ZERO` | Magnetic flux quantum, 2.0678 × 10⁻¹⁵ Wb |
+| `SIGMA` | The flux quantum divided by 2π, 3.2911 × 10⁻¹⁶ Wb |
+| `EV`, `HBAR`, `BOLTZMANN` | Elementary charge, reduced Planck constant and Boltzmann constant, in SI units |
+| `C`, `MU0`, `EPS0` | Speed of light, magnetic and electric constant, in SI units |
+
+For example, `.param LQ=PHI_ZERO/(2*PI*IC0)` is the inductance for which 2π·L·I<sub>c</sub>/Φ<sub>0</sub> is 1. A parameter of your
+own with one of these names takes its place.
 
 Parameter expressions resolve local names first and then global names for every
 operand. Undefined names and dependency cycles fail with a diagnostic. Component
