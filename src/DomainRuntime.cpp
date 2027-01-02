@@ -998,15 +998,13 @@ class Engine {
         now.from = net.first.from.data(); now.to = net.first.to.data(); now.from2 = net.second.from.data(); now.to2 = net.second.to.data();
         ramp = (time - clock.begin) / (clock.end - clock.begin);
         std::fill_n(context->ramp, 4, ramp);
-        if (team) { return; }
-        ahead.contribute(step, 0, 1, scratchSignals);
-        if (now.tick) { noise_into(0, static_cast<int>(groups.size())); }
+        if (!team) { ahead.contribute(step, 0, 1, scratchSignals); }
     }
-    // Noise at a tick, for the branches of groups first ... last - 1.
-    void noise_into(int first, int last) {
+    // Noise at a tick, for the branches of a group. Just before the group takes its step, because that needs the same memory.
+    void noise_into(int k) {
         const NoiseMix mix{sourceGain.get(), fed.data(), sourceOf.data(), level.data(), goal.data()};
-        mix_noise(mix, loud.data() + loudFirst[first], loud.data() + loudFirst[last], now.fresh ? now.from : nullptr, now.to);
-        for (int q = shotFirst[first]; q < shotFirst[last]; ++q) {
+        mix_noise(mix, loud.data() + loudFirst[k], loud.data() + loudFirst[k + 1], now.fresh ? now.from : nullptr, now.to);
+        for (int q = shotFirst[k]; q < shotFirst[k + 1]; ++q) {
             const Shot& s = shots[q];
             const double amplitude = net.noise[s.source].amplitude;
             const auto put = [&](const double* from, const double* to, int j, int at, int rise) { s.data[4 * at] = amplitude * from[j]; s.data[4 * rise] = amplitude * (to[j] - from[j]); };
@@ -1254,6 +1252,7 @@ class Engine {
             for (const auto& s : segments) {
                 for (int k = s.first; k < s.last; ++k) {
                     Group& g = groups[k];
+                    if (now.tick) { noise_into(k); }
                     if (!s.near) { g.finish(c.X, g); }
                     if (s.watched) { observe(g, turn + 3); } // what it shows from now on, should it go to rest
                     bool quiet = false;
@@ -1276,12 +1275,14 @@ class Engine {
         }
         for (const auto& s : segments) {
             Group *g = groups.data() + s.first, *end = groups.data() + s.last;
-            if (!s.watched || !(recording || next)) { limits |= s.near ? step_groups<false>(c, g, end, rows, turn) : step_groups<true>(c, g, end, rows, turn); continue; }
+            const bool seen = s.watched && (recording || next);
+            if (!seen && !now.tick) { limits |= s.near ? step_groups<false>(c, g, end, rows, turn) : step_groups<true>(c, g, end, rows, turn); continue; }
             for (; g != end; ++g) {
+                if (now.tick) { noise_into(static_cast<int>(g - groups.data())); }
                 if (!s.near) { g->finish(c.X, *g); }
-                if (recording) { observe(*g, turn + 3); }
+                if (seen && recording) { observe(*g, turn + 3); }
                 limits |= step_group(c, *g, rows, turn);
-                if (next) { note_currents(*g, c); }
+                if (seen && next) { note_currents(*g, c); }
             }
         }
         return limits;
@@ -1540,7 +1541,7 @@ class Engine {
             for (int k = s.first; k < s.last; ++k) {
                 Group& g = groups[k];
                 if (stale[k]) { feed_group(k, l.values); }
-                if (now.tick) { noise_into(k, k + 1); }
+                if (now.tick) { noise_into(k); }
                 if (!s.near) { g.finish(c.X, g); }
                 if (now.check) {
                     if (s.watched) { observe(g, turn + 3); }
