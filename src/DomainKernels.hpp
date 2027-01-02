@@ -703,6 +703,39 @@ JOSAIC_KERNEL inline void send_near(const Context& c, const Group& g, const Near
     }
 }
 
+// ---- recording
+// Recorded phases within a domain follow from the currents of its pairs, known right after the step, and from the
+// boundary values that the separator equations then give.
+struct Tap {
+    const double* matrix; double* partial;                      // a column per current, then one per boundary value; the sum over the currents
+    const int* slots; int count;                                // where the values go
+    int n, s, lane, stride;                                     // currents and boundary values; the first one of this domain, and how far it is to the next
+};
+JOSAIC_KERNEL inline void tap_currents(const Tap* t, const Tap* end, const double* J) {
+    for (; t != end; ++t) {
+        const double* A = t->matrix;
+        for (int r = 0; r < t->count; r += 4, A += 4 * (t->n + t->s)) {
+            V a = zero(), b = zero();
+            int j = 0;
+            for (const double* x = J + t->lane; j + 2 <= t->n; j += 2, x += 2 * t->stride) { a = mla(all(x[0]), load(A + 4 * j), a); b = mla(all(x[t->stride]), load(A + 4 * j + 4), b); }
+            if (j < t->n) { a = mla(all(J[t->lane + j * t->stride]), load(A + 4 * j), a); }
+            store(t->partial + r, plus(a, b));
+        }
+    }
+}
+JOSAIC_KERNEL inline void tap_boundary(const Tap* t, const Tap* end, const double* X, const int* boundary, double* values) {
+    for (; t != end; ++t) {
+        const double* A = t->matrix + 4 * t->n;
+        for (int r = 0; r < t->count; r += 4, A += 4 * (t->n + t->s)) {
+            V a = load(t->partial + r);
+            for (int k = 0; k < t->s; ++k) { a = mla(all(X[boundary[t->lane + k * t->stride]]), load(A + 4 * k), a); }
+            alignas(32) double y[4];
+            store(y, a);
+            for (int k = r; k < t->count && k < r + 4; ++k) { values[t->slots[k]] = y[k - r]; }
+        }
+    }
+}
+
 // ---- rest
 JOSAIC_INLINE double largest(V v) { alignas(32) double w[4]; store(w, v); return std::max({w[0], w[1], w[2], w[3]}); }
 // Largest change since the last call, and the largest phase.

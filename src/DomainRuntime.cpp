@@ -195,14 +195,17 @@ class Engine {
     std::vector<char> reached;
 
     // ---- recording. All of it happens on the side: whatever is recorded, the rest calculates exactly the same.
-    struct LeafTap { int lane, n, s; std::vector<int> slots; Buffer matrix, x; }; // sums of inner vertices of a leaf = matrix * x; x: J of its pairs, then its boundary values
+    struct TapMemory { std::vector<int> slots; Buffer matrix, partial; };
+    std::vector<TapMemory> tapMemory;
     struct BranchTap { int slot, kind, row, lane, state; double a, b; BranchWeights w; };
-    struct Watch { std::vector<LeafTap> leaves; std::vector<BranchTap> branches; };
+    struct Watch { std::vector<Tap> leaves; std::vector<BranchTap> branches; };
     std::vector<Watch> watches;
     struct SharedTap { int slot; std::vector<std::pair<int, double>> x; }; // from separator values
     std::vector<SharedTap> shared;
-    struct Output { int first, last; std::vector<std::pair<int, double>> sources, noise; }; // the sum of its slots, of sources, and of noise
-    std::vector<Output> outputs;
+    std::vector<int> outputSlots{0};                              // per output: the first of its slots, which it is the sum of
+    bool oneSlotEach = true;
+    struct Addend { int output; std::vector<std::pair<int, double>> sources, noise; }; // what else some outputs contain
+    std::vector<Addend> addends;
     std::vector<double> slotValue, sourceValue, tape;
     static constexpr int tapeRows = 64;
     int taped = 0;
@@ -487,7 +490,7 @@ class Engine {
         const Domain& d = *plan.domains[leaf.domain];
         const LocalIndex local(*this, leaf);
         const int columns = d.n + d.s, count = static_cast<int>(rows.size());
-        LeafTap tap{laneOf[i], d.n, d.s, {}, make_buffer(4 * static_cast<size_t>(packets(count)) * columns), make_buffer(columns)};
+        TapMemory tap{{}, make_buffer(4 * static_cast<size_t>(packets(count)) * columns), make_buffer(4 * static_cast<size_t>(packets(count)))};
         for (int r = 0; r < count; ++r) { // four at a time have a matrix of their own, so that no value depends on how many others there are
             double* to = tap.matrix.get() + 4 * columns * static_cast<size_t>(r / 4) + r % 4;
             const auto sum = [&](auto part) { real x = 0; for (const auto& [v, c] : rows[r].value->vertices) { if (plan.innerOf[v] == i) { x += c * part(local[v]); } } return static_cast<double>(x); };
@@ -495,31 +498,34 @@ class Engine {
             for (int b = 0; b < d.s; ++b) { to[4 * (d.n + b)] = sum([&](int v) { return d.follows(v, b); }); }
             tap.slots.push_back(rows[r].slot);
         }
-        watch(groupOf[i]).leaves.push_back(std::move(tap));
+        const bool stack = groups[groupOf[i]].stack;
+        watch(groupOf[i]).leaves.push_back({tap.matrix.get(), tap.partial.get(), tap.slots.data(), count, d.n, d.s, stack ? laneOf[i] : 0, stack ? 4 : 1});
+        tapMemory.push_back(std::move(tap));
     }
     void build_outputs(const std::vector<Observation>& observed) {
         RowsOf rowsOf;
         int slots = 0;
         for (const auto& value : observed) {
-            Output out{slots, slots, {}, {}};
+            Addend also{static_cast<int>(outputSlots.size()) - 1, {}, {}};
             Terms sources = value.sources;
-            observe_vertices(value, out.first, slots, sources, rowsOf);
+            observe_vertices(value, slots, slots, sources, rowsOf);
             for (const auto& [branch, weights] : value.inside) {
                 const auto [k, x, m] = place_of(branch);
                 watch(k).branches.push_back({slots++, m.kind, x.row, x.lane, x.state, m.a, m.b, weights});
                 watch(k).branches.back().w.J /= m.a; // the state holds a * J
             }
-            out.last = slots;
+            oneSlotEach = oneSlotEach && slots == outputSlots.back() + 1;
+            outputSlots.push_back(slots);
             std::map<int, real> weight;
             for (const auto& t : sources) { weight[t.signal] += t.factor; }
-            for (const auto& [k, c] : weight) { if (c != 0) { out.sources.push_back({k, static_cast<double>(c)}); } }
-            for (const auto& t : value.noise) { if (net.noise[t.signal].amplitude != 0) { out.noise.push_back({t.signal, static_cast<double>(t.factor)}); } }
-            outputs.push_back(std::move(out));
+            for (const auto& [k, c] : weight) { if (c != 0) { also.sources.push_back({k, static_cast<double>(c)}); } }
+            for (const auto& t : value.noise) { if (net.noise[t.signal].amplitude != 0) { also.noise.push_back({t.signal, static_cast<double>(t.factor)}); } }
+            if (!also.sources.empty() || !also.noise.empty()) { addends.push_back(std::move(also)); }
         }
         for (const auto& [leaf, rows] : rowsOf) { tap_leaf(leaf, rows); }
         slotValue.assign(slots, 0.0);
-        sourceValue.assign(outputs.size(), 0.0);
-        tape.resize(tapeRows * std::max<size_t>(outputs.size(), 1));
+        sourceValue.assign(observed.size(), 0.0);
+        tape.resize(tapeRows * std::max<size_t>(observed.size(), 1));
     }
 
     // How the sources enter the right-hand sides of a group: one column of weights per signal.
@@ -796,20 +802,13 @@ class Engine {
     // ------------------------------------------------------------------------------------------------ recording
     // Right after a group has taken a step: what its inner vertices will follow from once the boundary values are known.
     void note_currents(const Group& g, const Context& c) {
-        const double* J = c.current;
-        for (auto& t : watches[g.watch].leaves) { for (int j = 0; j < t.n; ++j) { t.x[j] = g.stack ? J[4 * j + t.lane] : J[j]; } }
+        const auto& taps = watches[g.watch].leaves;
+        tap_currents(taps.data(), taps.data() + taps.size(), c.current);
     }
     // turn: of the last step the group took
     void observe(const Group& g, int turn) {
-        Watch& w = watches[g.watch];
-        for (auto& t : w.leaves) {
-            for (int b = 0; b < t.s; ++b) { t.x[t.n + b] = X[g.boundary[g.stack ? 4 * b + t.lane : b]]; }
-            for (size_t r = 0; r < t.slots.size(); r += 4) {
-                alignas(32) double y[4];
-                combine(t.matrix.get() + r * (t.n + t.s), 1, t.x.get(), t.n + t.s, zeros.get(), y);
-                for (size_t k = r; k < std::min(r + 4, t.slots.size()); ++k) { slotValue[t.slots[k]] = y[k - r]; }
-            }
-        }
+        const Watch& w = watches[g.watch];
+        tap_boundary(w.leaves.data(), w.leaves.data() + w.leaves.size(), X.get(), g.boundary, slotValue.data());
         for (const auto& t : w.branches) {
             const double* z = g.state + 4 * t.state + t.lane;
             const bool ring = is_junction(t.kind) || t.kind == PlainCapacitor;
@@ -826,24 +825,30 @@ class Engine {
     // What a recorded value takes from the separators, sources and noise of the last step, before these move on.
     void observe_shared() {
         for (const auto& t : shared) { double v = 0; for (const auto& [k, c] : t.x) { v += c * X[k]; } slotValue[t.slot] = v; }
-        for (size_t o = 0; o < outputs.size(); ++o) {
-            const auto& out = outputs[o];
-            if (out.sources.empty() && out.noise.empty()) { continue; }
+        for (const auto& out : addends) {
             double v = 0;
             for (const auto& [k, c] : out.sources) { v += c * signals[k]; }
             for (const auto& [k, c] : out.noise) { v += c * (shotOf[k] >= 0 ? shots[shotOf[k]].data[4 * NoiseNow] : loudness[k] * noise_now(k)); }
-            sourceValue[o] = v;
+            sourceValue[out.output] = v;
         }
     }
     void record(int64_t step) {
-        double* row = tape.data() + static_cast<size_t>(taped) * outputs.size();
-        for (size_t o = 0; o < outputs.size(); ++o) { double v = sourceValue[o]; for (int k = outputs[o].first; k < outputs[o].last; ++k) { v += slotValue[k]; } row[o] = v; }
-        if (step < 0) { for (size_t o = 0; o < outputs.size(); ++o) { request.before[o][static_cast<size_t>(-step - 1)] = row[o]; } }
+        const size_t count = sourceValue.size();
+        double* const row = tape.data() + static_cast<size_t>(taped) * count;
+        const double *const slot = slotValue.data(), *const source = sourceValue.data();
+        if (oneSlotEach) { for (size_t o = 0; o < count; ++o) { row[o] = source[o] + slot[o]; } } // one each, as usual
+        else { for (size_t o = 0; o < count; ++o) { double v = source[o]; for (int k = outputSlots[o]; k < outputSlots[o + 1]; ++k) { v += slot[k]; } row[o] = v; } }
+        if (step < 0) { for (size_t o = 0; o < count; ++o) { request.before[o][static_cast<size_t>(-step - 1)] = row[o]; } }
         else if (++taped == tapeRows) { write_tape(); }
     }
     void write_tape() { // turned from steps to histories, a block at a time
+        const size_t count = sourceValue.size();
         double sum = 0; // zero unless something is not a finite number
-        for (size_t o = 0; o < outputs.size(); ++o) { auto& v = *request.histories[o]; const size_t n = v.size(); v.resize(n + taped); for (int t = 0; t < taped; ++t) { v[n + t] = tape[t * outputs.size() + o]; sum += v[n + t] * 0.0; } }
+        for (size_t o = 0; o < count; ++o) {
+            double column[tapeRows];
+            for (int t = 0; t < taped; ++t) { column[t] = tape[t * count + o]; sum += column[t] * 0.0; }
+            request.histories[o]->insert(request.histories[o]->end(), column, column + taped);
+        }
         overflow = overflow || sum != 0;
         taped = 0;
     }
@@ -1202,7 +1207,7 @@ class Engine {
             Group& g = groups[q.group];
             const double change = -q.a * extra[c], *F = column(q);
             if (q.state >= 0) { g.state[q.state] += change; }
-            if (g.watch >= 0) { for (auto& t : watches[g.watch].leaves) { if (!g.stack || t.lane == q.lane) { t.x[q.column] += change; } } }
+            if (g.watch >= 0) { for (const auto& t : watches[g.watch].leaves) { if (!g.stack || t.lane == q.lane) { for (int r = 0; r < t.count; ++r) { t.partial[r] += change * t.matrix[4 * (r / 4 * (t.n + t.s) + q.column) + r % 4]; } } } }
             const int by = g.stack ? 4 : 1;
             for (int r = g.stack ? q.lane : 0; r < 4 * g.R; r += by) { g.phase[r] += F[r] * change; }
             for (int b = 0; b < g.s; ++b) { g.slot[g.stack ? 4 * b + q.lane : b] += g.N[4 * g.R * b + q.row] * change; }
