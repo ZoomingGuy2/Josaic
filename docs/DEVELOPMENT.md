@@ -68,7 +68,7 @@ cmake --install build/dev --config Release --prefix build/install
 ```
 
 Set `CMAKE_PREFIX_PATH` to the installation directory when configuring your application.
-Use `find_package(josaic 1.2.2 CONFIG REQUIRED)` and link `josaic::josaic`.
+Use `find_package(josaic 1.3.0 CONFIG REQUIRED)` and link `josaic::josaic`.
 The [C++ guide](API.md) includes a complete example and shows how to run repeated trials, search margins and score the candidates of an optimizer.
 
 | Option | Library and runtime |
