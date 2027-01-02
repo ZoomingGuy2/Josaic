@@ -12,6 +12,7 @@
 #include <deque>
 #include <map>
 #include <numeric>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -150,14 +151,15 @@ class Reduction {
     struct Way { size_t device; int to, sign; };
     std::vector<std::vector<Way>> ways;                     // per node, the inductors that lead to others; collected when first needed
 
-    std::map<std::pair<int, int>, int> signalIndex;
+    std::vector<std::array<int, 3>> signalIndex;            // per source and kind, or -1
+    std::vector<int> alike;                                 // per source: the first one with the same waveform; often a cell has its own copy of every supply
 
     int node(int_o index) const { return index ? static_cast<int>(*index) : ground; }
     static uint64_t between(int a, int b) { return ByPair<int>::key_of(a, b); }
     int signal(int source, SignalKind kind) {
-        const auto [it, fresh] = signalIndex.try_emplace({source, static_cast<int>(kind)}, static_cast<int>(net.signals.size()));
-        if (fresh) { net.signals.push_back({source, kind}); }
-        return it->second;
+        int& index = signalIndex[source][static_cast<size_t>(kind)];
+        if (index < 0) { index = static_cast<int>(net.signals.size()); net.signals.push_back({source, kind}); }
+        return index;
     }
     Place& make_place(int& at) { at = static_cast<int>(places.size()); return places.emplace_back(); }
     Terms difference(int p, int n) const { Terms t = offset[p]; add(t, offset[n], -1); clean(t); return t; }
@@ -167,19 +169,32 @@ class Reduction {
         if (n != ground) { add(injected[n], t, -factor); }
     }
 
+    void find_like_sources() {
+        const size_t count = matrix.sourcegen.size();
+        net.sourceType.assign(count, SourceType::Unused);
+        signalIndex.assign(count, {-1, -1, -1});
+        for (const auto& s : c.currentsources) { net.sourceType[s.source] = SourceType::Current; }
+        for (const auto k : c.of<VoltageSource>()) { net.sourceType[c.get<VoltageSource>(k).source] = SourceType::Voltage; }
+        for (const auto k : c.of<PhaseSource>()) { net.sourceType[c.get<PhaseSource>(k).source] = SourceType::Phase; }
+        std::unordered_map<std::string, int> first;
+        for (size_t k = 0; k < count; ++k) {
+            auto name = matrix.sourcegen[k].identity();
+            alike.push_back(static_cast<int>(k));
+            if (!name.empty()) { alike.back() = first.try_emplace(std::move(name) + static_cast<char>(net.sourceType[k]), static_cast<int>(k)).first->second; }
+        }
+    }
     void join_nodes() {
         ties.resize(nodes + 1);
         size_t sources = 0;
-        const auto source = [&](const Port& i, int index, size_t device, SourceType type) {
-            const int p = node(i.positive), n = node(i.negative);
-            net.sourceType[index] = type;
+        const auto source = [&](const Port& i, int64_t number, size_t device) {
+            const int p = node(i.positive), n = node(i.negative), index = alike[static_cast<size_t>(number)];
             if (p == n) { throw NotCovered{"shorted source"}; }
             ties[p].push_back({n, index, 1, device});
             ties[n].push_back({p, index, -1, device});
             ++sources;
         };
-        for (const auto k : c.of<VoltageSource>()) { const auto& d = c.get<VoltageSource>(k); source(d.port, d.source, k, SourceType::Voltage); }
-        for (const auto k : c.of<PhaseSource>()) { const auto& d = c.get<PhaseSource>(k); source(d.port, d.source, k, SourceType::Phase); }
+        for (const auto k : c.of<VoltageSource>()) { const auto& d = c.get<VoltageSource>(k); source(d.port, d.source, k); }
+        for (const auto k : c.of<PhaseSource>()) { const auto& d = c.get<PhaseSource>(k); source(d.port, d.source, k); }
         const auto tie = [&](const Port& i, size_t device) {
             const int p = node(i.positive), n = node(i.negative);
             if (p == n) { return; }
@@ -502,8 +517,7 @@ class Reduction {
 
     void add_sources() {
         for (const auto& s : c.currentsources) {
-            net.sourceType[s.source] = SourceType::Current;
-            const int p = root[node(s.port.positive)], n = root[node(s.port.negative)], value = signal(s.source, SignalKind::Value);
+            const int p = root[node(s.port.positive)], n = root[node(s.port.negative)], value = signal(alike[s.source], SignalKind::Value);
             if (p != n) { inject(p, n, Terms{{value, 1}}, -1); }
         }
     }
@@ -1005,7 +1019,7 @@ class Reduction {
             for (const auto& e : ends[i]) {
                 const real s = e.negative ? -sign : sign;
                 if (e.device >= 0) { device_current(o, e.device, e.far, s, true); }
-                else { add(o.sources, signal(c.currentsources[-1 - e.device].source, SignalKind::Value), s); }
+                else { add(o.sources, signal(alike[c.currentsources[-1 - e.device].source], SignalKind::Value), s); }
             }
         }
     }
@@ -1055,7 +1069,7 @@ class Reduction {
 
     Reduced run() {
         const size_t n = c.size();
-        net.sourceType.assign(matrix.sourcegen.size(), SourceType::Unused);
+        find_like_sources();
         tied.assign(n, 0);
         behind.assign(n, -1);
         const size_t lines = c.of<TransmissionLine>().size(), others = c.of<JJ>().size() + c.of<Capacitor>().size() + c.of<Resistor>().size();

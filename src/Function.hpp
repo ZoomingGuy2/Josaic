@@ -145,6 +145,8 @@ class Function {
     bool   stochastic() const { return std::holds_alternative<WhiteNoise>(waveform) || std::holds_alternative<ColoredNoise>(waveform); }
     // The value is constant at and after this time.
     std::optional<double> constant_after() const;
+    // The same text for waveforms with the same values at all times. Empty: unlike any other.
+    std::string identity() const;
 };
 
 // What follows the nodes of a source: "[DC] value" or "name(values)".
