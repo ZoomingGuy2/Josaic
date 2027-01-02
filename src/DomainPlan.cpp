@@ -19,29 +19,33 @@ namespace josaic::engine::domains {
 namespace {
 
 // ---- cutting: merge small parts greedily as long as that makes a step cheaper
-// The vertex with the largest gain, the first one of equals. A tree of winners: a change only looks at the way up.
+// The vertex with the largest gain, the first one of equals. A tree in which every node has the larger one of the two gains
+// below it: a change only looks at the way up.
 class Best {
     size_t base = 1;
-    std::vector<double> gain;
-    std::vector<int> winner;
-    int better(int a, int b) const { return gain[b] > gain[a] ? b : a; }
+    std::vector<double> most; // from 1, the root; the gains themselves begin at `base`
 
   public:
-    explicit Best(std::vector<double> gains) : gain(std::move(gains)) {
-        while (base < gain.size()) { base *= 2; }
-        gain.resize(base, 0.0);
-        winner.resize(2 * base);
-        for (size_t k = 0; k < base; ++k) { winner[base + k] = static_cast<int>(k); }
-        for (size_t k = base; --k > 0;) { winner[k] = better(winner[2 * k], winner[2 * k + 1]); }
+    explicit Best(const std::vector<double>& gains) {
+        while (base < gains.size()) { base *= 2; }
+        most.assign(2 * base, 0.0);
+        std::copy(gains.begin(), gains.end(), most.begin() + static_cast<std::ptrdiff_t>(base));
+        for (size_t k = base; --k > 0;) { most[k] = std::max(most[2 * k], most[2 * k + 1]); }
     }
-    int top() const { return gain[winner[1]] > 0 ? winner[1] : -1; }
+    int top() const {
+        if (!(most[1] > 0)) { return -1; }
+        size_t k = 1;
+        while (k < base) { k = 2 * k + (most[2 * k] != most[k]); }
+        return static_cast<int>(k - base);
+    }
     void set(int v, double g) {
-        if (gain[v] == g) { return; }
-        gain[v] = g;
-        for (size_t k = (base + v) / 2; k > 0; k /= 2) {
-            const int w = better(winner[2 * k], winner[2 * k + 1]);
-            if (w == winner[k] && w != v) { return; }
-            winner[k] = w;
+        size_t k = base + static_cast<size_t>(v);
+        if (most[k] == g) { return; }
+        most[k] = g;
+        for (k /= 2; k > 0; k /= 2) {
+            const double larger = std::max(most[2 * k], most[2 * k + 1]);
+            if (most[k] == larger) { return; }
+            most[k] = larger;
         }
     }
 };
@@ -169,7 +173,7 @@ class Cutter {
             stay_at(parts[p]);
             for (const int v : boundary(parts[p])) { if (gains[v] < 0) { gains[v] = gain(v, static_cast<int>(p)); } }
         }
-        Best best(std::move(gains));
+        Best best(gains);
         for (int v; (v = best.top()) >= 0;) { merge_around(v, best); }
     }
     // What folding a small part into another one saves.
@@ -225,7 +229,7 @@ class Cutter {
   public:
     Cutter(int vertices, bool leaves) : leaf(leaves), from(vertices + 1, 0), listed(vertices, 0), degree(vertices, 0), mark(vertices, -1), times(vertices, 0), home(vertices, -1) {}
     // An item: something that belongs to the vertices it touches.
-    void add(const std::vector<int>& vertices, const std::array<int, 5>& count) {
+    template <class Vertices> void add(const Vertices& vertices, const std::array<int, 5>& count) {
         const int k = static_cast<int>(parts.size());
         Part p;
         p.count = count;
@@ -448,7 +452,7 @@ struct Catalogue {
     using Mix = std::array<int, memberKinds + 1>;
     const Network& net;
     std::vector<Member> members;               // per branch, as if it were alone
-    std::vector<std::vector<int>> branches;    // per pair, those of a kind together
+    std::vector<ShortList<int, 4>> branches;   // per pair, those of a kind together
     std::vector<Mix> mix;                      // per pair: how many branches of each kind and with a source, negative to have most first
     std::vector<int> type;                     // per stamp of a pair: a number for its content
     Cutter cutter;
@@ -638,7 +642,7 @@ class Planner : private Assembly {
             if (!leaf.boundary.empty()) { blocks.push_back({leaf.boundary, -1, leaf.domain}); }
         }
         for (const auto& p : loose) { // these belong to the separator equations
-            for (const int k : p.items) { blocks.push_back({net.stamps[k].vertices, k}); }
+            for (const int k : p.items) { blocks.push_back({{net.stamps[k].vertices.begin(), net.stamps[k].vertices.end()}, k}); }
             for (const int v : p.inner) { inside[v] = 0; }
         }
     }
@@ -716,7 +720,7 @@ class Planner : private Assembly {
         return true;
     }
     // The equations of some vertices, numbered in `local`.
-    void add(std::vector<real>& K, int size, const std::vector<int>& vertices, const std::vector<real>& matrix) const {
+    template <class Vertices, class Numbers> void add(std::vector<real>& K, int size, const Vertices& vertices, const Numbers& matrix) const {
         const size_t m = vertices.size();
         for (size_t r = 0; r < m; ++r) { for (size_t c = 0; c < m; ++c) { K[static_cast<size_t>(local[vertices[r]]) * size + local[vertices[c]]] += matrix[r * m + c]; } }
     }
@@ -749,7 +753,8 @@ class Planner : private Assembly {
             K.assign(static_cast<size_t>(n + s) * (n + s), 0);
             for (const int part : made[k]) {
                 const Block& b = blocks[part];
-                add(K, n + s, b.vertices, b.stamp >= 0 ? net.stamps[b.stamp].matrix : b.domain >= 0 ? plan.domains[b.domain]->schur : rest[b.upper]);
+                if (b.stamp >= 0) { add(K, n + s, b.vertices, net.stamps[b.stamp].matrix); }
+                else { add(K, n + s, b.vertices, b.domain >= 0 ? plan.domains[b.domain]->schur : rest[b.upper]); }
                 if (b.upper >= 0) { rest[b.upper] = {}; }
             }
             if (!eliminate(n, s, K, {inverse, share, rest[k]})) { throw NotCovered{"singular separator block"}; }

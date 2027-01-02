@@ -7,20 +7,22 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <type_traits>
 
 namespace josaic::engine {
 
-// A list of numbers that needs memory of its own only if it has more than `Usual` of them.
+// A list of plain data that needs memory of its own only if it has more than `Usual` entries.
 template <class T, size_t Usual> class ShortList {
-    static_assert(std::is_arithmetic_v<T>);
+    static_assert(std::is_trivially_copyable_v<T>);
     std::unique_ptr<T[]>  more_;
     std::array<T, Usual>  own_{};
     uint32_t              size_ = 0, room_ = Usual;
 
   public:
     ShortList() = default;
+    ShortList(std::initializer_list<T> values) { for (const T& value : values) { push_back(value); } }
     ~ShortList() = default;
     ShortList(const ShortList& other) : more_(other.more_ ? std::make_unique<T[]>(other.room_) : nullptr), own_(other.own_), size_(other.size_), room_(other.room_) {
         if (more_) { std::copy(other.begin(), other.end(), more_.get()); }
@@ -45,13 +47,21 @@ template <class T, size_t Usual> class ShortList {
     T&       back() { return begin()[size_ - 1]; }
     const T& back() const { return begin()[size_ - 1]; }
     void     push_back(T value) {
-        if (size_ == room_) {
-            auto larger = std::make_unique<T[]>(size_t(2) * room_);
-            std::copy(begin(), end(), larger.get());
-            more_ = std::move(larger);
-            room_ *= 2;
-        }
+        if (size_ == room_) { make_room(2 * room_); }
         begin()[size_++] = value;
+    }
+    void assign(size_t count, T value) {
+        if (count > room_) { make_room(static_cast<uint32_t>(count)); }
+        size_ = static_cast<uint32_t>(count);
+        std::fill(begin(), end(), value);
+    }
+
+  private:
+    void make_room(uint32_t room) {
+        auto larger = std::make_unique<T[]>(room);
+        std::copy(begin(), end(), larger.get());
+        more_ = std::move(larger);
+        room_ = room;
     }
 };
 
