@@ -8,7 +8,7 @@
 **A fast simulator for superconducting circuits. It is a fork of JoSIM with a new engine, more junction models and
 more kinds of noise, and it runs your JoSIM netlists as they are.**
 
-- **Speed:** typically 20 to 65 times faster than JoSIM on one core, with [the same waveforms](#can-i-trust-the-results).
+- **Speed:** typically 20 to 90 times faster than JoSIM on one core, with [the same waveforms](#can-i-trust-the-results).
 - **Several threads:** `-j 4` shares one long simulation of a large circuit among four threads, with the same results.
 - **Two more junction models:** the [microscopic theory](docs/tunnel_junctions.md) of the tunnel current, and an RCSJ model with a
   [smooth gap](docs/model_limits.md#smooth-gap). Both run on the fast engine.
@@ -38,10 +38,10 @@ in advance and [puts them back together](#how-does-it-work).
 
 - **You run the same circuit many times.** Margins, yield and optimization take hundreds or
   thousands of runs. 1,000 runs of the 4-bit adder below take JoSIM 42 minutes and Josaic
-  less than 2, on one core.
+  one and a half, on one core.
 - **Your circuit is big.** The 32-bit AQFP adder below has 8,908 junctions and 7,517 line
-  segments. For its full 3.6 ns JoSIM needs 26 GiB of memory. Josaic needs 0.25 GiB and
-  16 seconds, so it runs on a laptop.
+  segments. For its full 3.6 ns JoSIM needs 26 GiB of memory. Josaic needs 0.15 GiB and
+  15 seconds, so it runs on a laptop.
 - **You need accurate timing.** At a timestep of 0.25 ps, as in the RSFQ circuits below, pulses are
   up to 1.4 ps off. With Josaic you can make the step so small that this error almost vanishes, and
   still finish before JoSIM does. See [below](#is-your-timestep-small-enough).
@@ -55,14 +55,14 @@ timestep and the same output:
 
 | Circuit | Logic | Junctions | JoSIM 3.1.0 | Josaic | Faster | Memory |
 |---|---|---:|---:|---:|---:|---:|
-| [JTL string](test/ex_jtl_string.cir) | RSFQ | 2,006 | 4.57 s | 0.067 s | **68×** | 48 → 37 MiB |
-| [Partial-product generator of an 8-bit multiplier](test/ex_gen_pp_ipht.cir) | RSFQ | 3,904 | 5.62 s | 0.17 s | **32×** | 88 → 62 MiB |
-| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2,095 | 2.53 s | 0.11 s | **23×** | 65 → 50 MiB |
-| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 3.15 s | 0.25 s | **13×** | 67 → 54 MiB |
-| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 54.4 s | 1.63 s | **33×** | 141 → 91 MiB |
-| Multiplexer | PCL | 1,060 | 6.79 s | 0.21 s | **33×** | 37 → 31 MiB |
-| 8-bit Kogge–Stone adder | PCL | 1,105 | 189 s | 5.81 s | **32×** | 141 → 92 MiB |
-| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 231 s | 7.06 s | **33×** | 10.9 GiB → 187 MiB |
+| [JTL string](test/ex_jtl_string.cir) | RSFQ | 2,006 | 4.57 s | 0.049 s | **94×** | 48 → 31 MiB |
+| [Partial-product generator of an 8-bit multiplier](test/ex_gen_pp_ipht.cir) | RSFQ | 3,904 | 5.65 s | 0.13 s | **43×** | 87 → 48 MiB |
+| [4-bit Kogge–Stone adder](test/ex_ksa4bit.cir) | RSFQ | 2,095 | 2.53 s | 0.088 s | **29×** | 66 → 33 MiB |
+| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 3.15 s | 0.16 s | **20×** | 66 → 33 MiB |
+| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 54.4 s | 1.38 s | **40×** | 140 → 76 MiB |
+| Multiplexer | PCL | 1,060 | 6.79 s | 0.18 s | **37×** | 37 → 27 MiB |
+| 8-bit Kogge–Stone adder | PCL | 1,105 | 189 s | 5.82 s | **32×** | 141 → 96 MiB |
+| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 231 s | 6.60 s | **35×** | 10.9 GiB → 152 MiB |
 
 These are measured times on Linux with an Intel Core i9-12900K at 2.7 GHz. Both programs ran on the
 same core, in turns. The three circuits with a link are in this repository, so you can
@@ -70,15 +70,15 @@ same core, in turns. The three circuits with a link are in this repository, so y
 details.
 
 **Windows, Mac and ARM.** All packages contain the same engine. On the test computers of GitHub it ran
-the three circuits with a link 17 to 103 times faster than the official JoSIM for the same system:
+the three circuits with a link 16 to 117 times faster than the official JoSIM for the same system:
 
 | Computer | JTL string | 4-bit adder | Partial products |
 |---|---:|---:|---:|
-| Linux, AMD EPYC 7763 | 46× | 18× | 23× |
-| Linux, ARM Neoverse-N2 | 53× | 18× | 23× |
-| macOS, Apple M1 | 103× | 25× | 48× |
-| macOS, Intel Core i7-8700B | 54× | 20× | 41× |
-| Windows, AMD EPYC 7763 | 41× | 17× | 21× |
+| Linux, Intel Xeon 6975P-C | 92× | 30× | 40× |
+| Linux, ARM Neoverse-V3 | 55× | 16× | 24× |
+| macOS, Apple M1 | 117× | 34× | 55× |
+| macOS, Intel Core i7-8700B | 72× | 22× | 53× |
+| Windows, AMD EPYC 9V45 | 50× | 20× | 27× |
 
 ## Can I trust the results?
 
@@ -103,7 +103,7 @@ the coarse one, or less**:
 | Circuit | Netlist's step | Off by, JoSIM 3.1.0 | Off by, Josaic in the same time or less | More accurate | WRspice check |
 |---|---:|---:|---:|---:|---:|
 | 4-bit Kogge–Stone adder, RSFQ | 0.25 ps | 159 fs | 0.009 fs at 0.005 ps | **10,000×** | 3.92 fs |
-| Partial-product generator, RSFQ | 0.25 ps | 49.3 fs | 0.041 fs at 0.0039 ps | **1,000×** | 5.13 fs |
+| Partial-product generator, RSFQ | 0.25 ps | 49.3 fs | 0.049 fs at 0.005 ps | **1,000×** | 5.13 fs |
 | JTL string, RSFQ | 0.25 ps | 88.6 fs | 0.040 fs at 0.0039 ps | **2,000×** | 2.07 fs |
 | Multiply–accumulate unit, RSFQ | 0.25 ps | 1,362 fs | 1.24 fs at 0.01 ps | **1,000×** | 42.8 fs |
 | Multiplexer, PCL | 0.1 ps | 34.1 fs | 0.038 fs at 0.0031 ps | **800×** | 1.59 fs |
@@ -124,7 +124,7 @@ less time for the red curve than JoSIM for the gold one.*
 
 At the same step, JoSIM and Josaic are off by the same amount. A good start for RSFQ circuits is a step of
 0.05 ps: it kept all pulses in these circuits within 41 fs, and Josaic still ran
-7 to 45 times faster than JoSIM at 0.25 ps. To check your own circuit, save the script
+8 to 56 times faster than JoSIM at 0.25 ps. To check your own circuit, save the script
 [`timestep.py`](benchmarks/accuracy/timestep.py). It runs a netlist at several steps and shows how far
 each result is off:
 
@@ -142,9 +142,9 @@ JoSIM does not tell you. Josaic prints a warning if the delays in your netlist f
 it suggests a better one. Two things help:
 
 - Choose a smaller timestep that divides your shortest delays. At 0.01 ps the outputs of the adder are
-  typically within 0.03 ps of the right time, and Josaic needs 37 seconds for it.
-- Or add `-A`. Josaic then uses the exact delays at any timestep, with the same fast engine. Each step takes
-  somewhat longer, up to about three times in a circuit like this one.
+  typically within 0.03 ps of the right time, and Josaic needs 35 seconds for it.
+- Or add `-A`. Josaic then uses the exact delays at any timestep, with the same fast engine. This adder then takes
+  about twice as long, 33 seconds, and its outputs are typically within 0.002 ps of the right time.
 
 All measurements are on the page [Accuracy](docs/accuracy.md).
 
@@ -290,7 +290,7 @@ have cores; [this helper](docs/sweeps.md) prepares and collects the runs.
 ## Limits
 
 Josaic takes the same netlists as JoSIM 3.1.0. All circuits in the tables above use the new engine, but some netlists
-cannot. The following run with older methods, which were still 1.3 to 2.2 times faster than JoSIM in our tests:
+cannot. The following run with older methods, which were still 1.8 to 5.6 times faster than JoSIM in our tests:
 
 - netlists without `.print`, `.plot` or `.save`, because then every signal is recorded;
 - junctions with a gate, with a temperature-dependent critical current, with several harmonics in the

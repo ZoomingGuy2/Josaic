@@ -158,16 +158,16 @@ The same names do not mean the same. To describe a Josaic model to the tunnel ju
 
 ## Run time
 
-In four circuits of 2,000 to 5,700 junctions, runs with this model take [1.3 to 1.9 times as long](performance.md#junction-models) as with `RTYPE=1`.
+In four circuits of 2,000 to 5,700 junctions, runs with this model take [1.5 to 3.0 times as long](performance.md#junction-models) as with `RTYPE=1`.
 
 The current of this model takes about four times the arithmetic of a sine. In the line above, extended to 300 junctions with
-four pulses running along it, a run takes 0.057 s instead of 0.018 s. Circuits with more inductors, resistors and
+four pulses running along it, a run takes 0.085 s instead of 0.019 s. Circuits with more inductors, resistors and
 lines per junction lose less. More exponentials cost more, and other numbers than 8 use a slower general loop.
 Domains with a tunnel junction count as resting once their phases repeat to within 10⁻⁸ radians per step
 (`tunnelRestTolerance` in the C++ API) instead of 10⁻¹², because the memory fades slowly.
 
 Noise costs about as much on top as it does for the RCSJ model, except for `quantum,shot`, which needs more filters: runs with it take
-[1.3 to 2.3 times as long](performance.md#junction-models) as with `RTYPE=1` and the same noise.
+[1.7 to 2.6 times as long](performance.md#junction-models) as with `RTYPE=1` and the same noise.
 
 ## Limits
 

@@ -13,19 +13,19 @@ programs got the same netlist, timestep and print step.
 
 | Circuit | Logic | Junctions | Timestep | Steps | JoSIM 3.1.0 | Josaic | Faster | Memory, JoSIM | Memory, Josaic | Largest difference |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| JTL string | RSFQ | 2,006 | 0.25 ps | 8,000 | 4.57 s | 0.067 s | 68× | 48 MiB | 37 MiB | 1 × 10⁻¹⁶ V |
-| Partial-product generator of an 8-bit multiplier | RSFQ | 3,904 | 0.25 ps | 4,000 | 5.62 s | 0.17 s | 32× | 88 MiB | 62 MiB | 1 × 10⁻¹³ V |
-| 4-bit Kogge–Stone adder | RSFQ | 2,095 | 0.25 ps | 4,000 | 2.53 s | 0.11 s | 23× | 65 MiB | 50 MiB | 1 × 10⁻¹⁴ V |
-| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 0.25 ps | 4,000 | 3.15 s | 0.25 s | 13× | 67 MiB | 54 MiB | identical |
-| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 0.25 ps | 24,000 | 54.4 s | 1.63 s | 33× | 141 MiB | 91 MiB | 1 × 10⁻¹¹ V |
-| Multiplexer | PCL | 1,060 | 0.1 ps | 23,450 | 6.79 s | 0.21 s | 33× | 37 MiB | 31 MiB | identical |
-| 8-bit Kogge–Stone adder | PCL | 1,105 | 0.02 ps | 658,100 | 189 s | 5.81 s | 32× | 141 MiB | 92 MiB | 1 × 10⁻¹⁰ V |
-| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 0.03125 ps | 48,000 | 231 s | 7.06 s | 33× | 10.9 GiB | 187 MiB | 2 × 10⁻¹¹ A |
+| JTL string | RSFQ | 2,006 | 0.25 ps | 8,000 | 4.57 s | 0.049 s | 94× | 48 MiB | 31 MiB | 1 × 10⁻¹⁶ V |
+| Partial-product generator of an 8-bit multiplier | RSFQ | 3,904 | 0.25 ps | 4,000 | 5.65 s | 0.13 s | 43× | 87 MiB | 48 MiB | 1 × 10⁻¹³ V |
+| 4-bit Kogge–Stone adder | RSFQ | 2,095 | 0.25 ps | 4,000 | 2.53 s | 0.088 s | 29× | 66 MiB | 33 MiB | 1 × 10⁻¹⁴ V |
+| the same with thermal noise at 4.2 K | RSFQ | 2,095 | 0.25 ps | 4,000 | 3.15 s | 0.16 s | 20× | 66 MiB | 33 MiB | identical |
+| Multiply–accumulate unit on a multi-chip module | RSFQ | 5,672 | 0.25 ps | 24,000 | 54.4 s | 1.38 s | 40× | 140 MiB | 76 MiB | 1 × 10⁻¹¹ V |
+| Multiplexer | PCL | 1,060 | 0.1 ps | 23,450 | 6.79 s | 0.18 s | 37× | 37 MiB | 27 MiB | identical |
+| 8-bit Kogge–Stone adder | PCL | 1,105 | 0.02 ps | 658,100 | 189 s | 5.82 s | 32× | 141 MiB | 96 MiB | 1 × 10⁻¹⁰ V |
+| 32-bit Kogge–Stone adder, first 1.5 ns | AQFP | 8,908 | 0.03125 ps | 48,000 | 231 s | 6.60 s | 35× | 10.9 GiB | 152 MiB | 2 × 10⁻¹¹ A |
 
 - The baseline is the official Linux x86-64 binary of the
   [JoSIM 3.1.0 release](https://github.com/JoeyDelp/JoSIM/releases/tag/v3.1.0), SHA-256
   `62b3c43fbea1ebb57e3685f52f0124e6d0f7b35901dac1a7a5c3efa2a622a6f8`.
-  Josaic is the Linux x86-64 package of version 0.1.0, which has the same engine as version 1.0.0.
+  Josaic is the Linux x86-64 package of version 1.3.0.
 - Both packages were built with GCC 8.3.1. To see how much the compiler matters,
   JoSIM 3.1.0 was also built from its source with GCC 16.2.1 for this processor
   (`-O3 -march=native`). It then needs between 9% less (partial-product generator) and 6% more time (multiply–accumulate unit)
@@ -33,11 +33,11 @@ programs got the same netlist, timestep and print step.
 - The computer is an Intel Core i9-12900K with Linux. All runs used one performance
   core (logical CPU 2), one after the other. JoSIM and Josaic took turns. A run counted only if all other
   programs together kept less than half a core busy. The table gives medians of five runs of each program,
-  three for the multiply–accumulate unit and two for the 8-bit adder. The AQFP adder ran once with JoSIM and
-  twice with Josaic; during these two runs other programs used other cores.
-- The clock was measured in every run by counting cycles. The median was 2.7 GHz for each
-  circuit and program, except for JoSIM with the multiply–accumulate unit: there the processor chose 2.5 GHz in
-  two of the three runs, which took 57.7 and 57.8 s. The table gives the third run, at 2.7 GHz.
+  two for the 8-bit adder with JoSIM.
+- The clock was measured in every run by counting cycles. The median was 2.6 to 2.7 GHz for each circuit and program.
+- All runs are from 2 January 2027, except JoSIM's with the multiply–accumulate unit and the AQFP adder. For these two the table gives its
+  fastest run, of 24 December 2026 at 2.7 GHz. In these circuits JoSIM waits so much for the memory that the processor often lowers its
+  clock: to 2.4 GHz in the first one, which then took 58 to 60 s, and to 2.0 GHz in the second, which took 289 s.
 - Memory is the peak resident memory (`ru_maxrss`).
 - The largest difference is taken over all printed values. "Identical" means that both
   output files are the same, byte for byte.
@@ -50,18 +50,17 @@ The other netlists are not public. The complete records of all runs are in
 [benchmarks/memory](https://github.com/ZoomingGuy2/Josaic/blob/master/benchmarks/memory/README.md).
 
 **Thermal noise.** The noisy row is the 4-bit adder with `.temp 4.2` and `.neb 1T`. It gains less because
-Josaic spends more than half of this run on random numbers, and those take 0.62 s in JoSIM and
-0.14 s in Josaic. Josaic draws the same numbers in the same order, so both output files are
-identical.
+the noise takes 0.62 s in JoSIM and 0.07 s in Josaic, nearly half of this run. Josaic draws the same random
+numbers in the same order, so both output files are identical.
 
 The other [kinds of noise](noise_sources.md) need more random numbers and more arithmetic. In this adder, at a timestep of
-0.05 ps and with `.neb 5T`, quantum noise, shot noise and 1/f noise each add 20 to 40% to the time of a run with thermal
-noise. With all three it takes about twice as long.
+0.05 ps and with `.neb 5T`, quantum noise and shot noise each add 40 to 45% to the time of a run with thermal noise, and 1/f noise
+adds 20%. With all three it takes 2.8 times as long.
 
 **AQFP.** Stock JoSIM keeps the history of all 7,517 lines for the whole run. For the complete
 3.6 ns that takes 26 GiB (an earlier run), more than was free on this computer, so the table
 compares the first 1.5 ns. Josaic keeps only what the lines and the requested outputs need:
-254 MiB for the complete run, which takes 16.2 s. How far the outputs of the complete runs
+152 MiB for the complete run, which takes 15.0 s. How far the outputs of the complete runs
 agree is described [here](accuracy.md#josaic-and-josim-at-the-same-timestep).
 
 ### Junction models
@@ -71,27 +70,26 @@ the [smooth gap](model_limits.md#smooth-gap), `RTYPE=2`, and the [microscopic tu
 
 | Circuit | Noise | `RTYPE=1` | `RTYPE=2` | `LEVEL=3` | `LEVEL=3` against `RTYPE=1` |
 |---|---|---:|---:|---:|---:|
-| JTL string | none | 0.0722 s | 0.0739 s | 0.134 s | 1.9× |
-| Partial-product generator | none | 0.173 s | 0.173 s | 0.284 s | 1.6× |
-| 4-bit Kogge–Stone adder | none | 0.109 s | 0.107 s | 0.182 s | 1.7× |
-| Multiply–accumulate unit | none | 1.16 s | 1.16 s | 1.55 s | 1.3× |
-| JTL string | thermal | 0.265 s | 0.270 s | 0.389 s | 1.5× |
-| Partial-product generator | thermal | 0.390 s | 0.394 s | 0.582 s | 1.5× |
-| 4-bit Kogge–Stone adder | thermal | 0.201 s | 0.201 s | 0.281 s | 1.4× |
-| Multiply–accumulate unit | thermal | 4.02 s | 4.01 s | 5.45 s | 1.4× |
-| JTL string | quantum and shot | 0.469 s | 0.466 s | 0.725 s | 1.5× |
-| Partial-product generator | quantum and shot | 0.724 s | 0.715 s | 1.66 s | 2.3× |
-| 4-bit Kogge–Stone adder | quantum and shot | 0.306 s | 0.305 s | 0.481 s | 1.6× |
-| Multiply–accumulate unit | quantum and shot | 7.41 s | 7.36 s | 9.62 s | 1.3× |
+| JTL string | none | 0.048 s | 0.048 s | 0.124 s | 2.6× |
+| Partial-product generator | none | 0.130 s | 0.130 s | 0.394 s | 3.0× |
+| 4-bit Kogge–Stone adder | none | 0.090 s | 0.091 s | 0.191 s | 2.1× |
+| Multiply–accumulate unit | none | 1.37 s | 1.37 s | 2.09 s | 1.5× |
+| JTL string | thermal | 0.214 s | 0.214 s | 0.375 s | 1.8× |
+| Partial-product generator | thermal | 0.338 s | 0.338 s | 0.681 s | 2.0× |
+| 4-bit Kogge–Stone adder | thermal | 0.158 s | 0.158 s | 0.292 s | 1.8× |
+| Multiply–accumulate unit | thermal | 3.86 s | 3.88 s | 6.60 s | 1.7× |
+| JTL string | quantum and shot | 0.535 s | 0.543 s | 1.30 s | 2.4× |
+| Partial-product generator | quantum and shot | 0.819 s | 0.820 s | 2.17 s | 2.6× |
+| 4-bit Kogge–Stone adder | quantum and shot | 0.372 s | 0.373 s | 0.784 s | 2.1× |
+| Multiply–accumulate unit | quantum and shot | 8.25 s | 8.27 s | 13.68 s | 1.7× |
 
-- **The smooth gap** costs nothing measurable in these circuits: all times are within 3% of those with `RTYPE=1`.
-- **The tunnel junction model** takes 1.3 to 1.9 times as long without noise, and 1.3 to 2.3 times with it. It runs on the fast engine too.
+- **The smooth gap** costs nothing measurable in these circuits: all times are within 2% of those with `RTYPE=1`.
+- **The tunnel junction model** takes 1.5 to 3.0 times as long without noise, and 1.7 to 2.6 times with it. It runs on the fast engine too.
 - The timestep is that of the netlist, 0.25 ps. Noise is at 4.2 K, with `.option noise=quantum,shot` for the last four rows. In each circuit
   the printed signals carry the same number of pulses with all three models.
 - The original partial-product generator has junctions with `RTYPE=0`, which has no gap. For this table they have a gap of 2.8 mV, IcRN = 1.6 mV and
   a subgap resistance ten times as large as RN.
-- **These times come from another computer** than those above, so compare them only with each other: one core of a cloud server with an Intel Xeon
-  at 2.3 GHz, with a build by GCC 13.3.0. They are medians of 5 to 15 runs, in turns.
+- The times are medians of seven runs, three for the multiply–accumulate unit, with the package and on the computer of the first table.
 
 ### Windows, macOS and ARM
 
@@ -102,53 +100,46 @@ provides for tests, against the official JoSIM 3.1.0 package for the same system
 
 | Computer | JTL string | 4-bit adder | Partial products | 4-bit adder, step 0.05 ps | 4-bit adder, noise |
 |---|---:|---:|---:|---:|---:|
-| Linux, AMD EPYC 7763 | 3.79 s → 0.082 s, **46×** | 2.23 s → 0.13 s, **18×** | 4.82 s → 0.21 s, **23×** | 10.0 s → 0.31 s, **32×** | 3.17 s → 0.27 s, **12×** |
-| Linux, ARM Neoverse-N2 | 4.12 s → 0.078 s, **53×** | 2.65 s → 0.15 s, **18×** | 5.45 s → 0.24 s, **23×** | 11.9 s → 0.45 s, **26×** | 3.34 s → 0.34 s, **9.8×** |
-| macOS, Apple M1 | 5.26 s → 0.051 s, **103×** | 3.14 s → 0.12 s, **25×** | 7.38 s → 0.15 s, **48×** | 13.7 s → 0.30 s, **45×** | 3.46 s → 0.25 s, **14×** |
-| macOS, Intel Core i7-8700B | 5.12 s → 0.095 s, **54×** | 2.92 s → 0.15 s, **20×** | 9.89 s → 0.24 s, **41×** | 14.4 s → 0.36 s, **39×** | 3.87 s → 0.37 s, **10×** |
-| Windows, AMD EPYC 7763 | 4.25 s → 0.10 s, **41×** | 2.49 s → 0.15 s, **17×** | 4.54 s → 0.22 s, **21×** | 11.2 s → 0.35 s, **32×** | 3.21 s → 0.36 s, **8.9×** |
+| Linux, Intel Xeon 6975P-C | 3.76 s → 0.041 s, **92×** | 2.09 s → 0.070 s, **30×** | 4.31 s → 0.11 s, **40×** | 9.46 s → 0.19 s, **51×** | 2.64 s → 0.12 s, **22×** |
+| Linux, ARM Neoverse-V3 | 2.62 s → 0.048 s, **55×** | 1.56 s → 0.099 s, **16×** | 3.46 s → 0.15 s, **24×** | 6.75 s → 0.33 s, **20×** | 2.03 s → 0.21 s, **9.8×** |
+| macOS, Apple M1 | 4.69 s → 0.040 s, **117×** | 2.62 s → 0.078 s, **34×** | 6.44 s → 0.12 s, **55×** | 11.8 s → 0.25 s, **48×** | 3.20 s → 0.15 s, **22×** |
+| macOS, Intel Core i7-8700B | 5.12 s → 0.071 s, **72×** | 2.92 s → 0.13 s, **22×** | 9.89 s → 0.18 s, **53×** | 14.4 s → 0.38 s, **38×** | 3.87 s → 0.21 s, **18×** |
+| Windows, AMD EPYC 9V45 | 2.34 s → 0.047 s, **50×** | 1.41 s → 0.072 s, **20×** | 2.74 s → 0.10 s, **27×** | 6.32 s → 0.17 s, **37×** | 1.77 s → 0.11 s, **17×** |
 
-Each time is the fastest of seven runs, or of three for JoSIM on Linux and Windows. These are virtual machines, so the numbers are
-less exact than those above. The last two columns are the 4-bit adder at a smaller timestep, and with thermal noise.
-On these computers the new engine is 3.0 to 13 times faster than the previous one (`-b`). At the timesteps
+Each time is the fastest of seven runs, or of three for JoSIM on Linux and Windows. Other programs share these computers, so the numbers are
+less exact than those above. JoSIM's times on the Intel Mac are from December 2026: in January this computer was busier, and JoSIM took 1.4 to 1.6 times as long. The last two columns are the 4-bit adder at a smaller timestep, and with thermal noise.
+On these computers the new engine is 3 to 16 times faster than the previous one (`-b`). At the timesteps
 of the netlists no printed voltage differs from JoSIM by more than 10⁻¹² V.
 
 ### Intel and AMD processors without AVX2
 
 There Josaic runs the [block solver](#block-solver) with portable code. To see what that means, the
-circuits of the first table were run with a build without the AVX2 parts, on the same computer. Both builds of
-Josaic in this table come from GCC 16.2.1:
+circuits of the first table were run with a build without the AVX2 parts, on the same computer and made with the compiler of the package:
 
 | Circuit | JoSIM 3.1.0 | Josaic, portable | Faster | Josaic, new engine |
 |---|---:|---:|---:|---:|
-| JTL string | 4.56 s | 1.00 s | 4.6× | 0.061 s |
-| Partial-product generator of an 8-bit multiplier | 5.64 s | 1.23 s | 4.6× | 0.15 s |
-| 4-bit Kogge–Stone adder | 2.53 s | 0.55 s | 4.6× | 0.10 s |
-| the same with thermal noise at 4.2 K | 3.19 s | 1.22 s | 2.6× | 0.24 s |
-| Multiply–accumulate unit on a multi-chip module | 57.7 s | 11.0 s | 4.8× | 1.64 s |
-| Multiplexer | 6.79 s | 0.90 s | 7.5× | 0.22 s |
-
-JoSIM ran the multiply–accumulate unit at 2.5 GHz here, everything else ran at 2.7 GHz. The factor of this row is for
-equal clocks.
+| JTL string | 4.57 s | 0.91 s | 5.0× | 0.049 s |
+| Partial-product generator of an 8-bit multiplier | 5.65 s | 1.10 s | 5.1× | 0.13 s |
+| 4-bit Kogge–Stone adder | 2.53 s | 0.51 s | 4.9× | 0.088 s |
+| the same with thermal noise at 4.2 K | 3.15 s | 1.16 s | 2.7× | 0.16 s |
+| Multiply–accumulate unit on a multi-chip module | 54.4 s | 10.8 s | 5.1× | 1.38 s |
+| Multiplexer | 6.79 s | 0.97 s | 7.0× | 0.18 s |
 
 A build with GCC (MinGW) on Windows uses this path on every processor.
 
 ### Circuits that the new engine does not take
 
 Some circuits run with other methods. The section on the
-[domain solver](#domain-solver) lists them. Examples, measured on the same core (the faster of two runs):
+[domain solver](#domain-solver) lists them. Examples, measured with the package on the same core:
 
 | Run | JoSIM 3.1.0 | Josaic | Faster |
 |---|---:|---:|---:|
-| 4-bit Kogge–Stone adder with one `noise` source | 2.53 s | 1.49 s | 1.7× |
-| … with one controlled source | 2.52 s | 1.49 s | 1.7× |
-| … without `.print`, so that every signal is recorded | 13.8 s | 6.15 s | 2.2× |
-
-These times come from a build with GCC 16.2.1. The package takes the same time to within 3 %, and a quarter less in
-the last row, because it writes numbers faster.
+| 4-bit Kogge–Stone adder with one `noise` source | 2.53 s | 1.40 s | 1.8× |
+| … with one controlled source | 2.52 s | 1.40 s | 1.8× |
+| … without `.print`, so that every signal is recorded | 13.9 s | 2.46 s | 5.6× |
 
 The block solver is faster if you build Josaic yourself with a recent GCC on Linux, because it then uses
-the vectorized sine of the system's math library: the 4-bit adder with `-A` and `-b` took 0.24 s with GCC 16.2.1, and 0.56 s with the package. The packages
+the vectorized sine of the system's math library: the 4-bit adder with `-A` and `-b` took 0.22 s with GCC 16.2.1, and 0.46 s with the package. The packages
 are built for older systems, which do not have it.
 
 ### Since version 0.0.4
@@ -175,8 +166,7 @@ nothing and 1.7×.
 
 ## Domain solver
 
-The domain solver is the new engine of version 0.1.0 and the default for phase-mode
-circuits. Before the run starts it
+The domain solver has been the default engine since version 0.1.0. Before the run starts it
 
 1. reduces the network to the branches with a memory (junctions, capacitors,
    resistors and lines) and the inductors between them, in extended precision;
@@ -238,14 +228,12 @@ With `-A`/`--accuracy` the delays of lines need not be whole steps. For a delay 
 arrives is interpolated between two steps, which takes hardly any time. A line shorter than a step connects its two
 ends within the step. The solver replaces it by equivalent branches: the inductance of the line between its ends, and its
 capacitance at each end, both with exactly the response of the interpolated line. Such lines no longer divide the circuit, so
-steps take longer. On one core of a cloud server, compared with rounded delays and with the block solver:
+steps take longer. With the package, compared with rounded delays and with the block solver:
 
 | Circuit | Rounded | Exact (`-A`) | Exact on the block solver (`-A -b`) |
 |---|---:|---:|---:|
-| 4-bit Kogge–Stone adder, step 0.25 ps, all lines longer than a step | 0.11 s | 0.15 s | 0.21 s |
-| 3,488 AQFP gates on one clock line of short segments, step 0.03125 ps, 500 ps | 1.6 s | 5.1 s | 13.5 s |
-
-The second circuit is artificial, with the gates and the segment delays of the 32-bit AQFP adder.
+| 4-bit Kogge–Stone adder, step 0.25 ps, all lines longer than a step | 0.087 s | 0.12 s | 0.46 s |
+| 32-bit AQFP adder with one clock line of 3,485 short segments, step 0.03125 ps, first 1.5 ns | 6.6 s | 14.2 s | 214 s |
 
 With `-j N`/`--threads N`, N threads share the work of every step. This helps long
 simulations of large circuits. The results are the same with any number of
@@ -256,7 +244,7 @@ busy computer, only one works. For sweeps, one process per core is better.
 
 The block solver is the engine of the versions up to 0.0.4. With `-b`/`--blocks`, and for
 circuits that the domain solver does not cover,
-eligible deterministic phase-mode circuits use a direct reduced layout and
+eligible deterministic circuits use a direct reduced layout and
 independent block execution. The CLI defaults to one worker (`--threads N`
 requests additional workers). Device kernels assemble directly in
 worker-local solver buffers. Each worker advances complete startup/transient
@@ -303,7 +291,7 @@ small independent components behind it. Both scalar and SIMD solves combine RHS
 projection and diagonal scaling
 in solver order. Padded groups pack uneven independent rows, and compact
 transform packets drive unrolled AVX2 projection and reconstruction. The
-phase-mode runtime also batches junction, shunt, capacitor and voltage-source
+runtime also batches junction, shunt, capacitor and voltage-source
 updates; steady-state packets omit histories used only for final diagnostics
 and flush them during the final steps. It reuses settled bias stamps and shares
 phase histories with eligible shunts. Reconstructed outputs are certified by

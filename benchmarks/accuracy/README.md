@@ -21,17 +21,17 @@ python3 benchmarks/accuracy/timestep.py build/dev/josaic test/ex_ksa4bit.cir \
 
 | Timestep | Run | Time | Largest error | Of peak | Largest pulse shift | Pulses | Missing |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 0.25 ps | default | 0.11 s | 295 µV | 28 % | 159 fs | 31 | 0 |
-| 0.125 ps | default | 0.15 s | 123 µV | 12 % | 106 fs | 31 | 0 |
-| 0.05 ps | default | 0.26 s | 54.4 µV | 5.2 % | 40.8 fs | 31 | 0 |
-| 0.025 ps | default | 0.46 s | 20.1 µV | 1.9 % | 14.7 fs | 31 | 0 |
-| 0.01 ps | default | 1.06 s | 303 nV | 0.029 % | 0.0278 fs | 31 | 0 |
-| 0.0025 ps | default | 4.02 s | reference | | | | |
-| 0.25 ps | -A | 0.24 s | 138 µV | 13 % | 26.8 fs | 31 | 0 |
-| 0.125 ps | -A | 0.43 s | 40 µV | 3.9 % | 13.6 fs | 31 | 0 |
-| 0.05 ps | -A | 0.98 s | 6.74 µV | 0.65 % | 1.26 fs | 31 | 0 |
-| 0.025 ps | -A | 1.92 s | 1.86 µV | 0.18 % | 0.166 fs | 31 | 0 |
-| 0.01 ps | -A | 1.05 s | 303 nV | 0.029 % | 0.0278 fs | 31 | 0 |
+| 0.25 ps | default | 0.09 s | 295 µV | 28 % | 159 fs | 31 | 0 |
+| 0.125 ps | default | 0.13 s | 123 µV | 12 % | 106 fs | 31 | 0 |
+| 0.05 ps | default | 0.25 s | 54.4 µV | 5.2 % | 40.8 fs | 31 | 0 |
+| 0.025 ps | default | 0.45 s | 20.1 µV | 1.9 % | 14.7 fs | 31 | 0 |
+| 0.01 ps | default | 1.03 s | 303 nV | 0.029 % | 0.0278 fs | 31 | 0 |
+| 0.0025 ps | default | 3.96 s | reference | | | | |
+| 0.25 ps | -A | 0.12 s | 138 µV | 13 % | 26.8 fs | 31 | 0 |
+| 0.125 ps | -A | 0.19 s | 40 µV | 3.9 % | 13.6 fs | 31 | 0 |
+| 0.05 ps | -A | 0.33 s | 6.74 µV | 0.65 % | 1.26 fs | 31 | 0 |
+| 0.025 ps | -A | 0.60 s | 1.86 µV | 0.18 % | 0.166 fs | 31 | 0 |
+| 0.01 ps | -A | 1.03 s | 303 nV | 0.029 % | 0.0278 fs | 31 | 0 |
 
 - *Largest error* is the largest difference to the reference over all printed values, for each unit.
 - *Largest pulse shift* is how far a pulse is off in time. A pulse is timed where its trace passes half of its

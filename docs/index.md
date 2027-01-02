@@ -15,7 +15,7 @@ josaic -o result.csv my_circuit.cir
 
 It works for RSFQ, AQFP, PCL, SQUIDs and everything else that is made of these parts. Josaic is a fork of
 [JoSIM](https://github.com/JoeyDelp/JoSIM) by Johannes Delport with a new engine:
-[typically 20 to 65 times faster](performance.md), with the same netlists, the same options and the same waveforms.
+[typically 20 to 90 times faster](performance.md), with the same netlists, the same options and the same waveforms.
 
 ## Where to start
 
