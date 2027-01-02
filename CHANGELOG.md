@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Every run calculates with phases. `-a 0` and `Analysis::Voltage` still record the node voltages of a netlist without `.print`,
-  and such runs are now as fast as the others. Their results differ from before by the error of the timestep.
+  and such runs are now as fast as the others. Their results differ from before only by rounding.
 - The `.iv` curves come from the same calculation, with differences far below the resolution of a plot.
 - Unbalanced braces in expressions are an error.
 - `-V 1` counts all compact devices of the previous engine and lines its table up on the right.
