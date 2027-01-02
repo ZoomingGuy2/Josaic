@@ -234,18 +234,13 @@ class Engine {
     SharedPlace place_shared(Places& places, const GroupPlan& p) {
         const Domain& d = *plan.domains[p.domain];
         const Layout& l = *p.layout;
-        const size_t stride = 4 * static_cast<size_t>(l.R);
+        const size_t stride = static_cast<size_t>(column_size(l.R, p.stack));
         SharedPlace o{};
         o.F = places.room(stride * d.n); o.N = places.room(stride * d.s); o.coef = places.keep(l.coef); o.limits = places.keep(l.limits);
         o.run = runs.size(); runs.insert(runs.end(), l.runs.begin(), l.runs.end());
         o.check = checks.size(); checks.insert(checks.end(), l.checks.begin(), l.checks.end());
         const auto put = [&](size_t at, const std::vector<double>& from, int columns) {
-            for (int j = 0; j < columns; ++j) {
-                for (int r = 0; r < d.n; ++r) {
-                    const double x = from[j * d.n + r];
-                    if (p.stack) { std::fill_n(places.operators.begin() + at + stride * j + 4 * r, 4, x); } else { places.operators[at + stride * j + r] = x; }
-                }
-            }
+            for (int j = 0; j < columns; ++j) { std::copy_n(from.begin() + j * d.n, d.n, places.operators.begin() + at + stride * j); }
         };
         put(o.F, d.F, d.n);
         put(o.N, d.N, d.s);
@@ -1095,7 +1090,7 @@ class Engine {
         double* quiet = static_cast<double*>(std::align(64, arenaSize * sizeof(double), start, room));
         double* slot = quiet + (g.slot - arena.get());
         const auto spread = [&](int k) { for (int p = parentFirst[k]; p < parentFirst[k + 1]; ++p) { reached[parent[p]] = 1; } };
-        for (int b = 0; b < g.s; ++b) { slot[g.stack ? 4 * b + q.lane : b] = g.N[4 * g.R * b + q.row]; }
+        for (int b = 0; b < g.s; ++b) { slot[g.stack ? 4 * b + q.lane : b] = separator_weight(q, b); }
         spread(q.group);
         Context& c = *other;
         const auto shifted = [&](const Upper& u) { Upper v = u; v.result = quiet + (u.result - arena.get()); return v; };
@@ -1120,10 +1115,13 @@ class Engine {
     double from_boundary(const Gap& q, const double* x) const {
         const Group& g = groups[q.group];
         double sum = 0;
-        for (int b = 0; b < g.s; ++b) { sum += g.N[4 * g.R * b + q.row] * x[g.boundary[g.stack ? 4 * b + q.lane : b]]; }
+        for (int b = 0; b < g.s; ++b) { sum += separator_weight(q, b) * x[g.boundary[g.stack ? 4 * b + q.lane : b]]; }
         return sum;
     }
-    const double* column(const Gap& q) const { return groups[q.group].F + 4 * groups[q.group].R * static_cast<ptrdiff_t>(q.column); }
+    // Operators of a stack have one number for all lanes.
+    static int row_in(const Group& g, int row) { return g.stack ? row / 4 : row; }
+    const double* column(const Gap& q) const { const Group& g = groups[q.group]; return g.F + column_size(g.R, g.stack) * static_cast<ptrdiff_t>(q.column); }
+    double separator_weight(const Gap& q, int b) const { const Group& g = groups[q.group]; return g.N[column_size(g.R, g.stack) * static_cast<ptrdiff_t>(b) + row_in(g, q.row)]; }
 
     // The step has been solved as if every junction were below its gap. Those that are not pass an additional current
     //     u = extra * (phase - past) + shift + noise,
@@ -1180,7 +1178,7 @@ class Engine {
                 for (size_t r = 0; r < m; ++r) {
                     const Gap& to = gaps[active[r] / 2];
                     double w = from_boundary(to, x.data());
-                    if (to.group == from.group && (!groups[to.group].stack || to.lane == from.lane)) { w += column(from)[to.row]; }
+                    if (to.group == from.group && (!groups[to.group].stack || to.lane == from.lane)) { w += column(from)[row_in(groups[to.group], to.row)]; }
                     w *= to.a * from.a;
                     if (r == c) { w += to.a * to.b; }
                     feedback[r * m + c] = steeper[r] * w + (r == c);
@@ -1209,8 +1207,8 @@ class Engine {
             if (q.state >= 0) { g.state[q.state] += change; }
             if (g.watch >= 0) { for (const auto& t : watches[g.watch].leaves) { if (!g.stack || t.lane == q.lane) { for (int r = 0; r < t.count; ++r) { t.partial[r / 4 * 8 + r % 4] += change * t.matrix[4 * (r / 4 * (t.n + t.s) + q.column) + r % 4]; } } } }
             const int by = g.stack ? 4 : 1;
-            for (int r = g.stack ? q.lane : 0; r < 4 * g.R; r += by) { g.phase[r] += F[r] * change; }
-            for (int b = 0; b < g.s; ++b) { g.slot[g.stack ? 4 * b + q.lane : b] += g.N[4 * g.R * b + q.row] * change; }
+            for (int r = g.stack ? q.lane : 0; r < 4 * g.R; r += by) { g.phase[r] += F[row_in(g, r)] * change; }
+            for (int b = 0; b < g.s; ++b) { g.slot[g.stack ? 4 * b + q.lane : b] += separator_weight(q, b) * change; }
             settled.erase(std::remove(settled.begin(), settled.end(), q.group), settled.end());
             extra[c] = change;
         }

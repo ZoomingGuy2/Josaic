@@ -165,6 +165,12 @@ JOSAIC_INLINE V excess(V x) {
     return mul(larger(magnitude(x), a), quotient(plus(all(2.0), e), minus(zero(), e)));
 }
 
+// An operator has one number per row. The rows of a stack are packets with four identical domains, so there a number is
+// loaded into all four lanes, which takes no longer than loading a packet and needs a quarter of the memory.
+template <bool Stack> constexpr int rowWidth = Stack ? 1 : 4; // numbers per packet of rows
+template <bool Stack> JOSAIC_INLINE V weights(const double* a) { if constexpr (Stack) { return all(*a); } else { return load(a); } }
+constexpr int column_size(int R, bool stack) { return stack ? 4 * packets(R) : 4 * R; } // of an operator with R packets of rows
+
 // M packets in registers. A recursive struct, because GCC keeps an array of packets in memory and stores every
 // accumulator back on every pass through a loop.
 template <int M> struct Packets {
@@ -174,16 +180,16 @@ template <int M> struct Packets {
     JOSAIC_INLINE void get(const double* y) { rest.get(y); top = load(y + 4 * (M - 1)); }
     JOSAIC_INLINE void put(double* y) const { rest.put(y); store(y + 4 * (M - 1), top); }
     JOSAIC_INLINE void add(const Packets& o) { rest.add(o.rest); top = plus(top, o.top); }
-    JOSAIC_INLINE void axpy(V x, const double* a, ptrdiff_t stride) { rest.axpy(x, a, stride); top = mla(x, load(a + stride * (M - 1)), top); }
-    JOSAIC_INLINE V dot(const double* a, ptrdiff_t stride, V sum) const { return mla(top, load(a + stride * (M - 1)), rest.dot(a, stride, sum)); }
+    template <bool Stack> JOSAIC_INLINE void axpy(V x, const double* a, ptrdiff_t stride) { rest.template axpy<Stack>(x, a, stride); top = mla(x, weights<Stack>(a + stride * (M - 1)), top); }
+    template <bool Stack> JOSAIC_INLINE V dot(const double* a, ptrdiff_t stride, V sum) const { return mla(top, weights<Stack>(a + stride * (M - 1)), rest.template dot<Stack>(a, stride, sum)); }
 };
 template <> struct Packets<0> {
     JOSAIC_INLINE void clear() {}
     JOSAIC_INLINE void get(const double*) {}
     JOSAIC_INLINE void put(double*) const {}
     JOSAIC_INLINE void add(const Packets&) {}
-    JOSAIC_INLINE void axpy(V, const double*, ptrdiff_t) {}
-    JOSAIC_INLINE V dot(const double*, ptrdiff_t, V sum) const { return sum; }
+    template <bool Stack> JOSAIC_INLINE void axpy(V, const double*, ptrdiff_t) {}
+    template <bool Stack> JOSAIC_INLINE V dot(const double*, ptrdiff_t, V sum) const { return sum; }
 };
 template <int M> JOSAIC_INLINE V packet(const Packets<M>& a, int k) { if constexpr (M == 0) { return zero(); } else { return k == M - 1 ? a.top : packet(a.rest, k); } }
 template <int M> JOSAIC_INLINE V sums(const Packets<M>& a) { // the horizontal sums of up to four packets
@@ -202,18 +208,18 @@ template <int M, bool Stack> JOSAIC_INLINE void product(const double* A, ptrdiff
     if constexpr (M <= 6) {
         Packets<M> b;
         b.clear();
-        for (; j + 2 <= n; j += 2, A += 2 * stride) { a.axpy(operand<Stack>(x, j), A, 4); b.axpy(operand<Stack>(x, j + 1), A + stride, 4); }
+        for (; j + 2 <= n; j += 2, A += 2 * stride) { a.template axpy<Stack>(operand<Stack>(x, j), A, rowWidth<Stack>); b.template axpy<Stack>(operand<Stack>(x, j + 1), A + stride, rowWidth<Stack>); }
         a.add(b);
-        if (j < n) { a.axpy(operand<Stack>(x, j), A, 4); }
-    } else { for (; j < n; ++j, A += stride) { a.axpy(operand<Stack>(x, j), A, 4); } }
+        if (j < n) { a.template axpy<Stack>(operand<Stack>(x, j), A, rowWidth<Stack>); }
+    } else { for (; j < n; ++j, A += stride) { a.template axpy<Stack>(operand<Stack>(x, j), A, rowWidth<Stack>); } }
     a.put(y);
 }
 // NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
 template <bool Stack> JOSAIC_INLINE void multiply(const double* A, int M, const double* x, int n, const double* y0, double* y) {
-    const ptrdiff_t stride = 4 * M;
+    const ptrdiff_t stride = column_size(M, Stack);
     int d = 0;
-    while (M - d > 12) { product<8, Stack>(A + 4 * d, stride, x, n, y0 + 4 * d, y + 4 * d); d += 8; }
-    A += 4 * d; y0 += 4 * d; y += 4 * d;
+    while (M - d > 12) { product<8, Stack>(A + rowWidth<Stack> * d, stride, x, n, y0 + 4 * d, y + 4 * d); d += 8; }
+    A += rowWidth<Stack> * d; y0 += 4 * d; y += 4 * d;
     switch (M - d) {
 #define JOSAIC_CASE(k) case k: product<k, Stack>(A, stride, x, n, y0, y); break;
         JOSAIC_CASE(1) JOSAIC_CASE(2) JOSAIC_CASE(3) JOSAIC_CASE(4) JOSAIC_CASE(5) JOSAIC_CASE(6)
@@ -495,9 +501,9 @@ template <bool Stack, int M> JOSAIC_INLINE void boundary_values(Packets<M>& x, c
 template <bool Stack, int M> JOSAIC_INLINE void add_columns(const double* X, const int* b, int k, const double* N, double* y, int R) {
     Packets<M> x;
     boundary_values<Stack>(x, X, b, k);
-    const ptrdiff_t stride = 4 * R;
-    const double* end = y + stride;
-    do { store(y, x.dot(N, stride, load(y))); y += 4; N += 4; } while (y != end);
+    const ptrdiff_t stride = column_size(R, Stack);
+    const double* end = y + 4 * static_cast<ptrdiff_t>(R);
+    do { store(y, x.template dot<Stack>(N, stride, load(y))); y += 4; N += rowWidth<Stack>; } while (y != end);
 }
 template <bool Stack, int K> JOSAIC_KERNEL void finish_group(const double* X, const Group& g) {
     [[maybe_unused]] const double* N = g.N;
@@ -505,7 +511,7 @@ template <bool Stack, int K> JOSAIC_KERNEL void finish_group(const double* X, co
     if constexpr (K == 0) { return; }
     else if constexpr (K <= 4) { add_columns<Stack, K>(X, g.boundary, 0, N, g.phase, R); }
     else {
-        for (int k = 0; k < g.s; k += 4, N += 16 * R) {
+        for (int k = 0; k < g.s; k += 4, N += 4 * static_cast<ptrdiff_t>(column_size(R, Stack))) {
             switch (g.s - k) {
                 case 1: add_columns<Stack, 1>(X, g.boundary, k, N, g.phase, R); break;
                 case 2: add_columns<Stack, 2>(X, g.boundary, k, N, g.phase, R); break;
@@ -526,18 +532,18 @@ inline auto finish_function(int s, bool stack) {
 template <bool Stack, int K> JOSAIC_INLINE void slot_rows(const double* N, int R, const double* J, const double* source, double* slot) {
     Packets<K> a;
     if constexpr (Stack) { a.get(source); } else { a.clear(); }
-    const ptrdiff_t stride = 4 * R;
-    const double* end = J + stride;
-    do { a.axpy(load(J), N, stride); J += 4; N += 4; } while (J != end);
+    const ptrdiff_t stride = column_size(R, Stack);
+    const double* end = J + 4 * static_cast<ptrdiff_t>(R);
+    do { a.template axpy<Stack>(load(J), N, stride); J += 4; N += rowWidth<Stack>; } while (J != end);
     if constexpr (Stack) { a.put(slot); } else { store(slot, plus(load(source), sums(a))); }
 }
 template <int M, bool Stack> JOSAIC_KERNEL void solve_group(const Group& g, const double* J) {
     const int R = M ? M : g.R;
-    if constexpr (M > 0) { product<M, Stack>(g.F, 4 * M, J, g.n, g.source, g.phase); } else { multiply<Stack>(g.F, R, J, g.n, g.source, g.phase); }
+    if constexpr (M > 0) { product<M, Stack>(g.F, column_size(M, Stack), J, g.n, g.source, g.phase); } else { multiply<Stack>(g.F, R, J, g.n, g.source, g.phase); }
     const double *N = g.N, *source = g.source + 4 * R;
     double* slot = g.slot;
     constexpr int width = Stack ? 16 : 4;
-    for (int k = 0; k < g.s; k += 4, N += 16 * R, source += width, slot += width) {
+    for (int k = 0; k < g.s; k += 4, N += 4 * static_cast<ptrdiff_t>(column_size(R, Stack)), source += width, slot += width) {
         switch (g.s - k) {
             case 1: slot_rows<Stack, 1>(N, R, J, source, slot); break;
             case 2: slot_rows<Stack, 2>(N, R, J, source, slot); break;
