@@ -313,9 +313,21 @@ Also keep in mind:
 
 JoSIM solves one large system of equations again at every timestep. Josaic cuts the circuit into
 small pieces, about the size of a gate, and solves the linear equations of each piece once, before the
-run starts. A timestep then takes a few multiplications of small matrices, four numbers at a
-time. Identical cells share their matrices, and parts of the circuit where nothing happens are skipped
-until a pulse arrives. [Runtime and memory](docs/performance.md#domain-solver) explains the details.
+run starts. A timestep then takes a few multiplications of small matrices. Several things keep it fast:
+
+- **Four at a time.** The engine uses the vector instructions of the processor and works on packets of four numbers. Identical
+  cells, such as the gates of an adder, are simulated four at a time.
+- **Identical cells share their matrices.** Each number is stored once for all of them, so more of the circuit fits into the
+  fast memory of the processor.
+- **Quiet parts are skipped** until a pulse arrives.
+- **Noise is calculated the same way.** The random currents of the junctions and resistors are filtered and added up
+  in packets of four, too.
+- **Only what you print is recorded.** Output values are put together from the results of a piece only where the netlist
+  asks for them.
+- **The start is short.** Josaic reads a junction model or a supply once for all equal cells, which matters in
+  runs of a fraction of a second.
+
+[Runtime and memory](docs/performance.md#domain-solver) explains the details.
 
 ## More
 

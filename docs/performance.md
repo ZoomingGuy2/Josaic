@@ -209,9 +209,20 @@ Long transients can spend nearly all their time in the step loop.
 A step then evaluates the branches, multiplies, and solves the equations between
 the domains, which are a few levels of small dense blocks. Nearly all of this runs
 in packets of four doubles. Identical domains, such as the cells of a repeated
-subcircuit, share their matrices and are processed four at a time. A group of
+subcircuit, share their matrices and are processed four at a time. Such a shared matrix
+holds every number once, and loading it copies it to all four lanes. A group of
 domains whose phases repeat to within 10⁻¹² radians is skipped until something at
 its boundary, or a source, moves again.
+
+The work around the steps is kept small too:
+
+- **Noise.** The random numbers are those of the other solvers, in the same order. Everything after that, the filters and
+  the sums over the sources of a branch, runs in packets of four. The sums of a group are formed just before its step,
+  while its data are in the cache.
+- **Recorded values.** A phase inside a domain is a sum over the currents and boundary values of this domain. Only the
+  sums for requested traces are formed, right after the step.
+- **Reading the netlist.** In a netlist without parameters, the text of a model or a supply means the same in every
+  copy of a subcircuit, so it is read once.
 
 The domain solver covers junctions with a single-harmonic current–phase relation, [microscopic tunnel junctions](tunnel_junctions.md),
 linear inductors with any mutual coupling, resistors, capacitors, lossless lines,
