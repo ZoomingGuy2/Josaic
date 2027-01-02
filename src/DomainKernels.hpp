@@ -593,6 +593,37 @@ JOSAIC_KERNEL inline void unsteady_noise(const Context& c, const Group& g, int t
         store(g.state + 4 * r->drive, J);
     }
 }
+// The noise of the sources that drive a packet of branches: between two ticks it is a line from `low` to `goal`, which
+// starts at the goal of the last line, or, without one, at the sum of `from`.
+struct LoudRow { double* data = nullptr; int lane = 0, first = 0, count = 0; }; // value and slope; four lanes from here; packets of sources
+struct NoiseMix { const double *gain, *fed; const int* source; double *level, *goal; }; // per source, per lane, per source, per lane
+JOSAIC_INLINE V sum_noise(const NoiseMix& m, const LoudRow& r, const double* x) {
+    V sum = zero();
+    for (int k = 4 * r.first; k < 4 * (r.first + r.count); k += 4) { const int* s = m.source + k; sum = mla(load(m.gain + k), collect(x + s[0], x + s[1], x + s[2], x + s[3]), sum); }
+    return sum;
+}
+// NOLINTNEXTLINE(readability-function-size): passed in registers, in the innermost loops
+JOSAIC_KERNEL inline void mix_noise(const NoiseMix& m, const LoudRow* r, const LoudRow* end, const double* from, const double* to) {
+    for (; r != end; ++r) {
+        const V low = from ? sum_noise(m, *r, from) : load_anywhere(m.goal + r->lane), goal = sum_noise(m, *r, to);
+        store_anywhere(m.level + r->lane, low);
+        store_anywhere(m.goal + r->lane, goal);
+        store(r->data, plus(load_anywhere(m.fed + r->lane), low));
+        store(r->data + 4, minus(goal, low));
+    }
+}
+// x / by, rounded as a division is: two corrections of x * (1 / by) leave nothing of its error, and take less time.
+JOSAIC_KERNEL inline void divide(double* x, size_t count, double by) {
+    const double inverse = 1 / by;
+    size_t k = 0;
+    for (; k + 4 <= count; k += 4) {
+        const V a = load_anywhere(x + k), b = all(by), y = all(inverse);
+        V q = mul(a, y);
+        q = mla(mls(q, b, a), y, q);
+        store_anywhere(x + k, mla(mls(q, b, a), y, q));
+    }
+    for (; k < count; ++k) { x[k] /= by; }
+}
 // The next numbers of the consecutive noise sources first ... last - 1, through the second-order stages of a filter that
 // shapes their spectrum. Sixteen sources pass all stages before the next ones do, and have their states next to each other.
 // Several threads may share the sources in any way: each source is rounded in the same way, alone or in a packet.
