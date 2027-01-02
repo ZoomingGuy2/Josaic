@@ -15,6 +15,18 @@ if(JOSAIC_SANITIZERS)
   add_link_options(-fsanitize=address,undefined -fno-sanitize-recover=all)
 endif()
 
+# Some tests run several threads. Plain counters lose counts there, so that a branch can look as if no test reached it. Counters that
+# are safe for threads take much longer, so only the modules with coverage limits of their own get them.
+if(JOSAIC_COVERAGE)
+  file(READ "${CMAKE_CURRENT_LIST_DIR}/../tools/coverage-policy.json" coverage_policy)
+  string(JSON critical_count LENGTH "${coverage_policy}" critical_modules)
+  math(EXPR critical_last "${critical_count} - 1")
+  foreach(critical_index RANGE ${critical_last})
+    string(JSON critical_module GET "${coverage_policy}" critical_modules ${critical_index})
+    set_property(SOURCE "${critical_module}" APPEND PROPERTY COMPILE_OPTIONS -fprofile-update=atomic)
+  endforeach()
+endif()
+
 function(josaic_instrument_target target)
   if(JOSAIC_COVERAGE)
     target_compile_options(${target} PRIVATE -fprofile-instr-generate -fcoverage-mapping)
